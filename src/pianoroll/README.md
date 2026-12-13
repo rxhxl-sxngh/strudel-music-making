@@ -25,3 +25,8 @@ Any source works if it provides `now()` (in cycles) and `pattern()` (anything wi
 
 Options (`new PianoRoll(canvas, source, { ... })`, or `roll.setOptions`):
 `cyclesBefore`, `cyclesAfter`, `minSemitones`, `keyboardWidth`, `drumLaneHeight`, `maxDrumFraction`, `palette`, `background`.
+
+## Inside the editor app
+
+`src/visuals.ts` uses `PianoRollRenderer` directly as the "Piano roll" visual: the app's painter hands it the haps
+Strudel already queried for `drawTime`, so no second query or animation loop is needed.
