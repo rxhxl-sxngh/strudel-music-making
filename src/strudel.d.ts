@@ -18,6 +18,7 @@ declare module '@strudel/codemirror' {
     drawContext?: CanvasRenderingContext2D;
     onDraw?: (haps: Hap[], time: number, painters: Painter[]) => void;
     editPattern?: (pattern: any) => any;
+    beforeEval?: (bag: { code: string }) => unknown;
     onUpdateState?: (state: ReplState) => void;
     solo?: boolean;
     bgFill?: boolean;
@@ -34,6 +35,8 @@ declare module '@strudel/codemirror' {
   export class StrudelMirror {
     constructor(options: StrudelMirrorOptions);
     code: string;
+    /** The underlying CodeMirror view. */
+    editor: { dispatch(spec: unknown): void; focus(): void };
     repl: { scheduler: { started: boolean; cps: number; now(): number }; stop(): void };
     evaluate(autostart?: boolean): Promise<void>;
     stop(): Promise<void>;

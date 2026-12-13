@@ -137,10 +137,32 @@ button:disabled {
 }
 
 .stage-pane {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
   overflow: hidden;
   background:
     radial-gradient(ellipse at center, rgba(95, 179, 255, 0.06), transparent 70%),
     #0c0e12;
+}
+
+.stage {
+  position: relative;
+  min-height: 0;
+}
+
+.layers-dock {
+  max-height: 40vh;
+  overflow: auto;
+  padding: 8px;
+  border-top: 1px solid var(--ui-border);
+  background: var(--ui-panel);
+}
+
+.layers-dock .layer-panel {
+  --foreground: var(--ui-text);
+  border: none;
+  background: none;
+  padding: 0 4px;
 }
 
 #test-canvas {
