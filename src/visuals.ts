@@ -1,0 +1,272 @@
+import { drawPianoroll } from '@strudel/draw';
+
+export type VisualMode = 'tracks' | 'orbit' | 'pianoroll' | 'off';
+
+export const visualModes: { id: VisualMode; label: string }[] = [
+  { id: 'tracks', label: 'Tracks' },
+  { id: 'orbit', label: 'Orbit' },
+  { id: 'pianoroll', label: 'Piano roll' },
+  { id: 'off', label: 'Off' },
+];
+
+const begin = (hap: Hap) => (hap.whole ?? hap.part).begin.valueOf();
+const end = (hap: Hap) => (hap.whole ?? hap.part).end.valueOf();
+
+/** The name a hap is grouped by: its sound, or "note" for unnamed synth notes. */
+export function trackName(hap: Hap): string {
+  const v = hap.value;
+  if (v && typeof v === 'object') {
+    const s = v.s ?? v.sound;
+    if (s !== undefined) return String(v.bank ? `${v.bank}_${s}` : s);
+    if (v.note !== undefined || v.n !== undefined || v.freq !== undefined) return 'note';
+  }
+  return typeof v === 'object' ? 'value' : String(v);
+}
+
+function hashHue(name: string): number {
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+  return (h * 137.508) % 360;
+}
+
+/** Colour for a hap: an explicit .color() wins, otherwise a stable hue per track. */
+export function hapColor(hap: Hap, lightness = 62): string {
+  const c = hap.value?.color;
+  if (typeof c === 'string') return c;
+  return `hsl(${hashHue(trackName(hap)).toFixed(0)} 85% ${lightness}%)`;
+}
+
+/** Keeps track rows stable between frames so lanes don't jump around. */
+class TrackOrder {
+  private order = new Map<string, number>();
+  index(name: string): number {
+    let i = this.order.get(name);
+    if (i === undefined) {
+      i = this.order.size;
+      this.order.set(name, i);
+    }
+    return i;
+  }
+  names(): string[] {
+    return [...this.order.keys()];
+  }
+  reset() {
+    this.order.clear();
+  }
+}
+
+const tracks = new TrackOrder();
+
+/** Forget the track layout, e.g. after new code is evaluated. */
+export function resetVisualState() {
+  tracks.reset();
+}
+
+function background(ctx: CanvasRenderingContext2D) {
+  const { width: w, height: h } = ctx.canvas;
+  ctx.clearRect(0, 0, w, h);
+}
+
+/**
+ * Tracks: one horizontal lane per sound, scrolling right to left past a
+ * fixed playhead. Hits light up as they play.
+ */
+function drawTracks(ctx: CanvasRenderingContext2D, time: number, haps: Hap[], drawTime: [number, number]) {
+  const { width: w, height: h } = ctx.canvas;
+  const dpr = window.devicePixelRatio || 1;
+  const [lookbehind, lookahead] = [Math.abs(drawTime[0]), drawTime[1]];
+  const span = lookbehind + lookahead;
+  const playheadX = (lookbehind / span) * w;
+  const toX = (t: number) => playheadX + ((t - time) / span) * w;
+
+  for (const hap of haps) tracks.index(trackName(hap));
+  const names = tracks.names();
+  const rows = Math.max(names.length, 1);
+  const pad = 6 * dpr;
+  const rowH = Math.min((h - pad * 2) / rows, 90 * dpr);
+  const top = (h - rowH * rows) / 2;
+
+  // cycle grid
+  ctx.lineWidth = 1 * dpr;
+  for (let c = Math.ceil(time - lookbehind); c <= time + lookahead; c++) {
+    const x = toX(c);
+    ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+    ctx.beginPath();
+    ctx.moveTo(x, top);
+    ctx.lineTo(x, top + rowH * rows);
+    ctx.stroke();
+    for (let q = 1; q < 4; q++) {
+      const xq = toX(c + q / 4);
+      ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+      ctx.beginPath();
+      ctx.moveTo(xq, top);
+      ctx.lineTo(xq, top + rowH * rows);
+      ctx.stroke();
+    }
+  }
+
+  // lane backgrounds
+  names.forEach((_, i) => {
+    ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.025)' : 'rgba(255,255,255,0.05)';
+    ctx.fillRect(0, top + i * rowH, w, rowH);
+  });
+
+  // haps
+  for (const hap of haps) {
+    const row = tracks.index(trackName(hap));
+    const x0 = toX(begin(hap));
+    const x1 = toX(end(hap));
+    const active = hap.isActive(time);
+    const past = end(hap) <= time;
+    const gain = Math.min(Number(hap.value?.gain ?? 1), 1.5);
+    const inset = rowH * (0.18 + (1 - Math.min(gain, 1)) * 0.2);
+    const y = top + row * rowH + inset;
+    const bh = rowH - inset * 2;
+    ctx.globalAlpha = active ? 1 : past ? 0.35 : 0.7;
+    ctx.fillStyle = hapColor(hap, active ? 72 : 58);
+    if (active) {
+      ctx.shadowColor = ctx.fillStyle;
+      ctx.shadowBlur = 18 * dpr;
+    }
+    ctx.beginPath();
+    ctx.roundRect(x0 + dpr, y, Math.max(x1 - x0 - 2 * dpr, 2 * dpr), bh, 4 * dpr);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+  ctx.globalAlpha = 1;
+
+  // labels
+  ctx.font = `${12 * dpr}px ui-monospace, monospace`;
+  ctx.textBaseline = 'middle';
+  names.forEach((name, i) => {
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    ctx.fillText(name, 8 * dpr, top + i * rowH + rowH / 2);
+  });
+
+  // playhead
+  ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+  ctx.lineWidth = 2 * dpr;
+  ctx.beginPath();
+  ctx.moveTo(playheadX, 0);
+  ctx.lineTo(playheadX, h);
+  ctx.stroke();
+}
+
+/**
+ * Orbit: one revolution is one cycle. Each sound gets its own ring, and
+ * hits sit at their position in the cycle while a hand sweeps around.
+ */
+function drawOrbit(ctx: CanvasRenderingContext2D, time: number, haps: Hap[]) {
+  const { width: w, height: h } = ctx.canvas;
+  const dpr = window.devicePixelRatio || 1;
+  const cx = w / 2;
+  const cy = h / 2;
+  const maxR = Math.min(w, h) * 0.45;
+  const minR = maxR * 0.25;
+
+  for (const hap of haps) tracks.index(trackName(hap));
+  const names = tracks.names();
+  const rings = Math.max(names.length, 1);
+  const ringStep = (maxR - minR) / rings;
+  const angle = (t: number) => (t - Math.floor(time)) * Math.PI * 2 - Math.PI / 2;
+
+  ctx.lineWidth = 1 * dpr;
+  for (let i = 0; i < rings; i++) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+    ctx.beginPath();
+    ctx.arc(cx, cy, minR + ringStep * (i + 0.5), 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  for (let q = 0; q < 4; q++) {
+    const a = (q / 4) * Math.PI * 2 - Math.PI / 2;
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * minR * 0.8, cy + Math.sin(a) * minR * 0.8);
+    ctx.lineTo(cx + Math.cos(a) * maxR, cy + Math.sin(a) * maxR);
+    ctx.stroke();
+  }
+
+  const cycleStart = Math.floor(time);
+  for (const hap of haps) {
+    const b = begin(hap);
+    const e = end(hap);
+    // show the current cycle, plus the tail of the last one fading out
+    const age = time - b;
+    if (b >= cycleStart + 1 || age > 1) continue;
+    const ring = tracks.index(trackName(hap));
+    const r = minR + ringStep * (ring + 0.5);
+    const active = hap.isActive(time);
+    const fade = b < cycleStart ? Math.max(0, 1 - (time - cycleStart) * 4) * 0.4 : 1;
+    const future = b > time;
+    ctx.globalAlpha = (active ? 1 : future ? 0.3 : 0.6) * fade;
+    ctx.strokeStyle = hapColor(hap, active ? 72 : 58);
+    ctx.lineCap = 'round';
+    ctx.lineWidth = ringStep * (active ? 0.7 : 0.45);
+    if (active) {
+      ctx.shadowColor = ctx.strokeStyle;
+      ctx.shadowBlur = 24 * dpr;
+    }
+    const a0 = angle(b) + 0.02;
+    const a1 = Math.max(angle(Math.min(e, b + 1)) - 0.02, a0 + 0.001);
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, a0, a1);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+  }
+  ctx.globalAlpha = 1;
+
+  // sweeping hand
+  const a = angle(time);
+  const grad = ctx.createLinearGradient(cx, cy, cx + Math.cos(a) * maxR, cy + Math.sin(a) * maxR);
+  grad.addColorStop(0, 'rgba(255,255,255,0)');
+  grad.addColorStop(1, 'rgba(255,255,255,0.85)');
+  ctx.strokeStyle = grad;
+  ctx.lineWidth = 2 * dpr;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.lineTo(cx + Math.cos(a) * maxR, cy + Math.sin(a) * maxR);
+  ctx.stroke();
+
+  // centre: cycle counter
+  ctx.fillStyle = 'rgba(255,255,255,0.8)';
+  ctx.font = `${Math.round(minR * 0.45)}px ui-monospace, monospace`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(String(Math.max(cycleStart, 0)), cx, cy);
+  ctx.textAlign = 'start';
+}
+
+function drawRoll(ctx: CanvasRenderingContext2D, time: number, haps: Hap[], drawTime: [number, number]) {
+  drawPianoroll({
+    ctx,
+    time,
+    haps,
+    drawTime,
+    fold: 1,
+    autorange: 1,
+    background: 'transparent',
+    active: '#ffd166',
+    inactive: '#5fb3ff',
+    playheadColor: 'rgba(255,255,255,0.8)',
+  });
+}
+
+/**
+ * Builds the painter the app adds to patterns that don't draw anything
+ * themselves. It reads the mode on every frame, so switching modes is instant.
+ */
+export function createDefaultPainter(getMode: () => VisualMode): Painter {
+  return (ctx, time, haps, drawTime) => {
+    background(ctx);
+    switch (getMode()) {
+      case 'tracks':
+        return drawTracks(ctx, time, haps, drawTime);
+      case 'orbit':
+        return drawOrbit(ctx, time, haps);
+      case 'pianoroll':
+        return drawRoll(ctx, time, haps, drawTime);
+      case 'off':
+        return;
+    }
+  };
+}

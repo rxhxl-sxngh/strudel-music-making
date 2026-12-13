@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Make songs with Strudel in the browser and watch them as they play." />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <title>Strudel Music Making</title>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo" aria-hidden="true"></span>
+        <span>Strudel Music Making</span>
+      </div>
+      <div class="controls">
+        <button id="play" class="primary" title="Play / update (Ctrl+Enter)">▶ Play</button>
+        <button id="stop" title="Stop (Ctrl+.)">■ Stop</button>
+        <label class="field">
+          <span>Example</span>
+          <select id="example"></select>
+        </label>
+        <label class="field">
+          <span>Visual</span>
+          <select id="visual"></select>
+        </label>
+        <button id="share" title="Copy a link to this code">Share</button>
+      </div>
+    </header>
+    <main class="workspace">
+      <section class="pane editor-pane" aria-label="Code editor">
+        <div id="editor"></div>
+      </section>
+      <section class="pane stage-pane" aria-label="Visuals">
+        <canvas id="test-canvas"></canvas>
+        <div id="stage-hint" class="stage-hint">Press ▶ Play or Ctrl+Enter to start</div>
+      </section>
+    </main>
+    <footer class="statusbar">
+      <span id="status" class="status">Loading sounds…</span>
+      <span class="credits">
+        Built on <a href="https://strudel.cc" target="_blank" rel="noopener">Strudel</a> ·
+        <a href="https://github.com/rxhxl-sxngh/strudel-music-making" target="_blank" rel="noopener">Source (AGPL-3.0)</a>
+      </span>
+    </footer>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
