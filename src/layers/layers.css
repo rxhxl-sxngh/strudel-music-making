@@ -1,0 +1,127 @@
+.layer-panel {
+  font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--foreground, #e6e6e6);
+  background: var(--lineBackground, rgba(255, 255, 255, 0.03));
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.layer-panel__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.layer-panel__header h2 {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.7;
+  margin: 0;
+}
+.layer-panel__clear {
+  font: inherit;
+  font-size: 11px;
+  background: none;
+  color: inherit;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 4px;
+  padding: 1px 8px;
+  cursor: pointer;
+}
+.layer-panel__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.layer-panel__row {
+  display: grid;
+  grid-template-columns: 10px minmax(80px, 1fr) 24px 24px 60px minmax(120px, 2fr) 44px;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  transition: opacity 0.2s;
+}
+.layer-panel__row[hidden] {
+  display: none;
+}
+.layer-panel__swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--layer-color);
+}
+.layer-panel__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.layer-panel__name.is-guessed {
+  font-style: italic;
+  opacity: 0.85;
+}
+.layer-panel__btn {
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.layer-panel__mute.is-on {
+  background: #e53935;
+  border-color: #e53935;
+  color: #fff;
+}
+.layer-panel__solo.is-on {
+  background: #fdd835;
+  border-color: #fdd835;
+  color: #111;
+}
+.layer-panel__meter {
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.layer-panel__meter-fill {
+  display: block;
+  height: 100%;
+  background: var(--layer-color);
+  transform-origin: left;
+  transform: scaleX(0);
+}
+.layer-panel__strip {
+  width: 100%;
+  height: 22px;
+  display: block;
+}
+.layer-panel__rate {
+  font-size: 11px;
+  opacity: 0.6;
+  text-align: right;
+}
+.layer-panel__row.is-silenced {
+  opacity: 0.35;
+}
+.layer-panel__row.is-silenced .layer-panel__meter-fill,
+.layer-panel__row.is-silenced .layer-panel__swatch {
+  filter: grayscale(1);
+}
+.layer-panel__row.is-resting .layer-panel__name {
+  opacity: 0.6;
+}
+.layer-panel__empty {
+  opacity: 0.6;
+  margin: 4px 0;
+}
+.layer-panel__empty[hidden] {
+  display: none;
+}
