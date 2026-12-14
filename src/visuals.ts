@@ -238,9 +238,11 @@ function drawOrbit(ctx: CanvasRenderingContext2D, time: number, haps: Hap[]) {
 }
 
 // Piano roll: pitched notes on a keyboard, drums in their own lanes below.
-// GUESS: it uses its own palette, assigned in order of appearance, rather than
-// hapColor's hashed hues, because hashed hues often give two sounds near-identical colours.
-const roll = new PianoRollRenderer({ background: 'transparent' });
+// It uses hapColor, so each sound keeps the same colour as in the Tracks and Orbit views.
+const roll = new PianoRollRenderer({
+  background: 'transparent',
+  colorOf: (hap) => hapColor(hap as Hap),
+});
 
 function drawRoll(ctx: CanvasRenderingContext2D, time: number, haps: Hap[], drawTime: [number, number]) {
   const dpr = window.devicePixelRatio || 1;
