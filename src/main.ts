@@ -20,6 +20,7 @@ import { ArrangePanel } from './arrange/ArrangePanel';
 import { JamPanel } from './jam/JamPanel';
 import { TakesPanel } from './takes/TakesPanel';
 import { createDefaultPainter, resetVisualState, visualModes, type VisualMode } from './visuals';
+import { LayerPanel } from './layers';
 
 const STORAGE_CODE = 'smm:code';
 const STORAGE_VISUAL = 'smm:visual';
@@ -125,6 +126,20 @@ const prebake = async () => {
   setStatus('Ready · Ctrl+Enter to play');
 };
 
+// ---- layer panel: one row per $: block or stack() part, with mute/solo and activity
+
+const layerPanel = new LayerPanel($('layers'), {
+  getTime: () => (editor.repl.scheduler.started ? editor.repl.scheduler.now() : null),
+  onSelectLayer: (layer) => {
+    editor.editor.dispatch({ selection: { anchor: layer.start, head: layer.end }, scrollIntoView: true });
+    editor.editor.focus();
+  },
+  // Without this, events of a part you just muted stay drawn for the next couple of cycles.
+  onAudibilityChange: () => {
+    if (editor.repl.scheduler.started) editor.drawer.invalidate(editor.repl.scheduler);
+  },
+});
+
 // ---- the workbench panels (built before the editor so their hooks exist)
 
 // The editor is created below; the panels reach it lazily through this host.
@@ -156,6 +171,8 @@ const editor = new StrudelMirror({
   solo: false,
   // Patterns that don't draw anything themselves get the app's visual.
   editPattern: (pattern) => {
+    // Mute/solo filters events but keeps painters, which travel in the query state.
+    pattern = layerPanel.editPattern(pattern);
     resetVisualState();
     return pattern.getPainters().length ? pattern : pattern.onPaint(defaultPainter);
   },
@@ -164,7 +181,10 @@ const editor = new StrudelMirror({
     for (const paint of painters) paint(drawContext, time, haps, DRAW_TIME);
   },
   onUpdateState,
-  beforeEval: () => arrange.beforeEval(),
+  beforeEval: (bag) => {
+    layerPanel.prepare(bag.code);
+    arrange.beforeEval();
+  },
   afterEval: (bag) => {
     arrange.afterEval();
     takes.afterEval(bag);

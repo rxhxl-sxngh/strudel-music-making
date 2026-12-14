@@ -51,6 +51,9 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
  * a row, each section a column, and a cell says whether that part plays
  * there. Changes apply on the next bar without re-evaluating the code.
  */
+/** Strudel's untouched Pattern.prototype.p, kept so each evaluation wraps it afresh. */
+let originalP: ((this: any, id: unknown) => any) | undefined;
+
 export class ArrangePanel {
   readonly root = el('div', 'arr');
   private state: Saved;
@@ -84,7 +87,8 @@ export class ArrangePanel {
 
   /** Wraps Strudel's `.p()` (what `$:` and `name:` compile to) so each block can be switched per section. */
   beforeEval = () => {
-    const original = Pattern.prototype.p;
+    // Wrap Strudel's own .p once, not the wrapper from the previous evaluation.
+    const original = (originalP ??= Pattern.prototype.p);
     const pending: Layer[] = (this.pending = []);
     const seen = new Map<string, number>();
     const self = this;

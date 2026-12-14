@@ -151,6 +151,22 @@ button:disabled {
   min-height: 120px;
 }
 
+.layers-dock {
+  flex: 0 1 auto;
+  max-height: 30%;
+  overflow: auto;
+  padding: 8px;
+  border-top: 1px solid var(--ui-border);
+  background: var(--ui-panel);
+}
+
+.layers-dock .layer-panel {
+  --foreground: var(--ui-text);
+  border: none;
+  background: none;
+  padding: 0 4px;
+}
+
 #test-canvas {
   position: absolute;
   inset: 0;

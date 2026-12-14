@@ -1,0 +1,373 @@
+import { parseLayers, layerAt, type Layer } from './parseLayers';
+
+/*
+ * Minimal shapes of the Strudel objects the panel touches. Typed loosely on
+ * purpose so this module has no runtime dependency on Strudel itself.
+ */
+type Num = number | { valueOf(): number };
+export interface HapLike {
+  whole?: { begin: Num; end: Num };
+  value: unknown;
+  context?: { locations?: { start: number; end: number }[] };
+  hasOnset(): boolean;
+}
+export interface PatternLike {
+  queryArc(begin: number, end: number): HapLike[];
+  filterHaps(fn: (hap: HapLike) => boolean): PatternLike;
+}
+
+export interface LayerPanelOptions {
+  /** Current position in cycles while playing, or null when stopped. */
+  getTime: () => number | null;
+  /** Called when the user clicks a layer's name, e.g. to select its code in the editor. */
+  onSelectLayer?: (layer: Layer) => void;
+  /** Called after mute/solo changes, e.g. to drop already-drawn future events of silenced parts. */
+  onAudibilityChange?: () => void;
+  /** How many past cycles the history strip shows. */
+  historyCycles?: number;
+}
+
+/** Events that carry no mini-notation location can't be traced to a layer; they go here. */
+const OTHER_KEY = '__other__';
+const PALETTE = ['#f9a03f', '#4fc3f7', '#ba68c8', '#81c784', '#f06292', '#ffd54f', '#4db6ac', '#9575cd', '#e57373', '#aed581'];
+
+interface Row {
+  key: string;
+  layer: Layer | null;
+  color: string;
+  el: HTMLElement;
+  nameEl: HTMLElement;
+  muteBtn: HTMLButtonElement;
+  soloBtn: HTMLButtonElement;
+  meterFill: HTMLElement;
+  rateEl: HTMLElement;
+  canvas: HTMLCanvasElement;
+  level: number;
+  /** Onsets in the current cycle, as [begin, end] fractions of the cycle. */
+  cycleEvents: [number, number][];
+  /** Event counts of past cycles, oldest first. */
+  history: number[];
+}
+
+export class LayerPanel {
+  readonly root: HTMLElement;
+  private opts: Required<Omit<LayerPanelOptions, 'onSelectLayer' | 'onAudibilityChange'>> & Pick<LayerPanelOptions, 'onSelectLayer' | 'onAudibilityChange'>;
+  private layers: Layer[] = [];
+  private pendingLayers: Layer[] | null = null;
+  private raw: PatternLike | null = null;
+  private muted = new Set<string>();
+  private soloed = new Set<string>();
+  private rows: Row[] = [];
+  private listEl: HTMLElement;
+  private emptyEl: HTMLElement;
+  private clearBtn: HTMLButtonElement;
+  private sawOther = false;
+  private lastTime: number | null = null;
+  private lastFrame = 0;
+  private currentCycle: number | null = null;
+  private raf = 0;
+
+  constructor(container: HTMLElement, options: LayerPanelOptions) {
+    this.opts = { historyCycles: 16, ...options };
+    this.root = document.createElement('section');
+    this.root.className = 'layer-panel';
+    this.root.innerHTML = `
+      <header class="layer-panel__header">
+        <h2>Layers</h2>
+        <button type="button" class="layer-panel__clear" hidden>Unmute all</button>
+      </header>
+      <ol class="layer-panel__list"></ol>
+      <p class="layer-panel__empty">Evaluate a pattern that uses <code>stack(...)</code> or <code>$:</code> blocks to see its layers here.</p>`;
+    this.listEl = this.root.querySelector('.layer-panel__list')!;
+    this.emptyEl = this.root.querySelector('.layer-panel__empty')!;
+    this.clearBtn = this.root.querySelector('.layer-panel__clear')!;
+    this.clearBtn.addEventListener('click', () => {
+      this.muted.clear();
+      this.soloed.clear();
+      this.refreshButtons();
+      this.opts.onAudibilityChange?.();
+    });
+    container.appendChild(this.root);
+    this.loop = this.loop.bind(this);
+    this.raf = requestAnimationFrame(this.loop);
+  }
+
+  /**
+   * Repl hooks. Spread into the StrudelMirror / repl options, or call them from
+   * your own hooks: `beforeEval` reads the code about to run, `editPattern`
+   * wraps the evaluated pattern so mute/solo apply live without re-evaluating.
+   */
+  get hooks() {
+    return {
+      beforeEval: ({ code }: { code: string }) => this.prepare(code),
+      editPattern: (pattern: PatternLike) => this.editPattern(pattern),
+    };
+  }
+
+  /** Parse the code that is about to be evaluated. Layers only switch once evaluation succeeds. */
+  prepare(code: string): void {
+    this.pendingLayers = parseLayers(code).layers;
+  }
+
+  editPattern(pattern: PatternLike): PatternLike {
+    if (this.pendingLayers) {
+      this.layers = this.pendingLayers;
+      this.pendingLayers = null;
+      this.sawOther = false;
+      this.rebuildRows();
+    }
+    this.raw = pattern;
+    this.currentCycle = null;
+    return pattern.filterHaps((hap) => this.isAudible(this.keyOf(this.layerIndexOf(hap))));
+  }
+
+  /** Index into the current layers for a hap, or -1 when it can't be traced. */
+  layerIndexOf(hap: HapLike): number {
+    const locs = hap.context?.locations;
+    if (locs) {
+      for (const loc of locs) {
+        const i = layerAt(this.layers, loc.start);
+        if (i !== -1) return i;
+      }
+    }
+    return -1;
+  }
+
+  getLayers(): readonly Layer[] {
+    return this.layers;
+  }
+
+  isAudible(key: string): boolean {
+    if (this.soloed.size) return this.soloed.has(key);
+    return !this.muted.has(key);
+  }
+
+  toggleMute(key: string): void {
+    if (this.muted.has(key)) this.muted.delete(key);
+    else this.muted.add(key);
+    this.refreshButtons();
+    this.opts.onAudibilityChange?.();
+  }
+
+  toggleSolo(key: string): void {
+    if (this.soloed.has(key)) this.soloed.delete(key);
+    else this.soloed.add(key);
+    this.refreshButtons();
+    this.opts.onAudibilityChange?.();
+  }
+
+  destroy(): void {
+    cancelAnimationFrame(this.raf);
+    this.root.remove();
+  }
+
+  private keyOf(index: number): string {
+    return index === -1 ? OTHER_KEY : this.layers[index].key;
+  }
+
+  private rebuildRows(): void {
+    const keys = new Set(this.layers.map((l) => l.key));
+    keys.add(OTHER_KEY);
+    // Forget mute/solo for layers that no longer exist.
+    for (const k of [...this.muted]) if (!keys.has(k)) this.muted.delete(k);
+    for (const k of [...this.soloed]) if (!keys.has(k)) this.soloed.delete(k);
+    const old = new Map(this.rows.map((r) => [r.key, r]));
+    this.listEl.textContent = '';
+    this.rows = this.layers.map((layer, i) => this.makeRow(layer.key, layer, PALETTE[i % PALETTE.length], old.get(layer.key)));
+    if (this.layers.length) this.rows.push(this.makeRow(OTHER_KEY, null, '#9e9e9e', old.get(OTHER_KEY)));
+    for (const r of this.rows) this.listEl.appendChild(r.el);
+    this.emptyEl.hidden = this.layers.length > 0;
+    this.refreshButtons();
+  }
+
+  private makeRow(key: string, layer: Layer | null, color: string, prev?: Row): Row {
+    const el = document.createElement('li');
+    el.className = 'layer-panel__row';
+    el.style.setProperty('--layer-color', color);
+    el.innerHTML = `
+      <span class="layer-panel__swatch"></span>
+      <span class="layer-panel__name"></span>
+      <button type="button" class="layer-panel__btn layer-panel__mute" title="Mute">M</button>
+      <button type="button" class="layer-panel__btn layer-panel__solo" title="Solo">S</button>
+      <span class="layer-panel__meter"><span class="layer-panel__meter-fill"></span></span>
+      <canvas class="layer-panel__strip"></canvas>
+      <span class="layer-panel__rate"></span>`;
+    const nameEl = el.querySelector<HTMLElement>('.layer-panel__name')!;
+    if (layer) {
+      nameEl.textContent = layer.name;
+      nameEl.title = (layer.nameGuessed ? 'Name guessed from the code\n\n' : '') + layer.text;
+      nameEl.classList.toggle('is-guessed', layer.nameGuessed);
+      nameEl.addEventListener('click', () => this.opts.onSelectLayer?.(layer));
+      if (layer.mutedInCode) {
+        el.classList.add('is-muted-in-code');
+        el.title = 'Muted in the code with an underscore';
+      }
+    } else {
+      nameEl.textContent = 'other';
+      nameEl.title = 'Events with no mini-notation string, so they cannot be traced to a layer (e.g. note(60))';
+      el.classList.add('is-other');
+      el.hidden = !this.sawOther;
+    }
+    const muteBtn = el.querySelector<HTMLButtonElement>('.layer-panel__mute')!;
+    const soloBtn = el.querySelector<HTMLButtonElement>('.layer-panel__solo')!;
+    muteBtn.addEventListener('click', () => this.toggleMute(key));
+    soloBtn.addEventListener('click', () => this.toggleSolo(key));
+    return {
+      key,
+      layer,
+      color,
+      el,
+      nameEl,
+      muteBtn,
+      soloBtn,
+      meterFill: el.querySelector('.layer-panel__meter-fill')!,
+      rateEl: el.querySelector('.layer-panel__rate')!,
+      canvas: el.querySelector('canvas')!,
+      level: 0,
+      cycleEvents: [],
+      history: prev?.history ?? [],
+    };
+  }
+
+  private refreshButtons(): void {
+    for (const r of this.rows) {
+      const muted = this.muted.has(r.key);
+      const soloed = this.soloed.has(r.key);
+      r.muteBtn.classList.toggle('is-on', muted);
+      r.soloBtn.classList.toggle('is-on', soloed);
+      r.muteBtn.setAttribute('aria-pressed', String(muted));
+      r.soloBtn.setAttribute('aria-pressed', String(soloed));
+      r.el.classList.toggle('is-silenced', !this.isAudible(r.key) || !!r.layer?.mutedInCode);
+    }
+    this.clearBtn.hidden = !this.muted.size && !this.soloed.size;
+  }
+
+  private query(begin: number, end: number): HapLike[] {
+    if (!this.raw || end <= begin) return [];
+    try {
+      return this.raw.queryArc(begin, end).filter((h) => h.whole && h.hasOnset());
+    } catch {
+      return [];
+    }
+  }
+
+  private markOther(): void {
+    if (this.sawOther) return;
+    this.sawOther = true;
+    const row = this.rows.find((r) => r.key === OTHER_KEY);
+    if (row) row.el.hidden = false;
+  }
+
+  /** Called when playback enters a new cycle: snapshot that cycle's events per layer. */
+  private enterCycle(cycle: number): void {
+    const prevCycle = this.currentCycle;
+    this.currentCycle = cycle;
+    const counts = new Map<string, number>();
+    const events = new Map<string, [number, number][]>();
+    for (const hap of this.query(cycle, cycle + 1)) {
+      const key = this.keyOf(this.layerIndexOf(hap));
+      if (key === OTHER_KEY) this.markOther();
+      const b = Number(hap.whole!.begin) - cycle;
+      const e = Number(hap.whole!.end) - cycle;
+      if (b < 0) continue;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+      let list = events.get(key);
+      if (!list) events.set(key, (list = []));
+      list.push([b, Math.min(1, e)]);
+    }
+    const max = this.opts.historyCycles;
+    for (const r of this.rows) {
+      r.cycleEvents = events.get(r.key) ?? [];
+      // Only extend history when moving forward one cycle; jumps restart it.
+      if (prevCycle !== null && cycle !== prevCycle + 1) r.history = [];
+      r.history.push(counts.get(r.key) ?? 0);
+      if (r.history.length > max) r.history.splice(0, r.history.length - max);
+      r.rateEl.textContent = r.cycleEvents.length ? `${r.cycleEvents.length}/cyc` : '–';
+      r.el.classList.toggle('is-resting', r.cycleEvents.length === 0);
+    }
+  }
+
+  private loop(now: number): void {
+    this.raf = requestAnimationFrame(this.loop);
+    const dt = this.lastFrame ? Math.min(0.1, (now - this.lastFrame) / 1000) : 0;
+    this.lastFrame = now;
+    const t = this.raw ? this.opts.getTime() : null;
+    const decay = Math.exp(-dt * 7);
+    for (const r of this.rows) r.level *= decay;
+
+    if (t === null || !Number.isFinite(t)) {
+      this.lastTime = null;
+    } else {
+      const cycle = Math.floor(t);
+      if (cycle !== this.currentCycle) this.enterCycle(cycle);
+      if (this.lastTime !== null && t > this.lastTime && t - this.lastTime < 1) {
+        for (const hap of this.query(this.lastTime, t)) {
+          const begin = Number(hap.whole!.begin);
+          if (begin < this.lastTime || begin >= t) continue;
+          const key = this.keyOf(this.layerIndexOf(hap));
+          const row = this.rows.find((r) => r.key === key);
+          if (!row) continue;
+          if (key === OTHER_KEY) this.markOther();
+          const v = hap.value as { gain?: unknown; velocity?: unknown } | null;
+          const gain = typeof v === 'object' && v && typeof v.gain === 'number' ? v.gain : 1;
+          const vel = typeof v === 'object' && v && typeof v.velocity === 'number' ? v.velocity : 1;
+          row.level = Math.max(row.level, Math.min(1, Math.max(0.35, gain * vel)));
+        }
+      }
+      this.lastTime = t;
+    }
+
+    const phase = t === null ? null : t - Math.floor(t);
+    for (const r of this.rows) {
+      if (r.el.hidden) continue;
+      r.meterFill.style.transform = `scaleX(${r.level.toFixed(3)})`;
+      this.drawStrip(r, phase);
+    }
+  }
+
+  private drawStrip(r: Row, phase: number | null): void {
+    const c = r.canvas;
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.round(c.clientWidth * dpr);
+    const h = Math.round(c.clientHeight * dpr);
+    if (!w || !h) return;
+    if (c.width !== w || c.height !== h) {
+      c.width = w;
+      c.height = h;
+    }
+    const ctx = c.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, w, h);
+    const histW = Math.round(w * 0.35);
+    const gap = Math.round(6 * dpr);
+    const cycW = w - histW - gap;
+
+    // History: one bar per past cycle, height = events that cycle.
+    const hist = r.history;
+    const max = Math.max(1, ...hist);
+    const slot = histW / this.opts.historyCycles;
+    ctx.fillStyle = r.color;
+    hist.forEach((count, i) => {
+      const x = histW - (hist.length - i) * slot;
+      const bh = count ? Math.max(2 * dpr, (count / max) * (h - 2 * dpr)) : 1 * dpr;
+      ctx.globalAlpha = i === hist.length - 1 ? 0.9 : 0.45;
+      ctx.fillRect(x + 1, h - bh, Math.max(1, slot - 2), bh);
+    });
+
+    // Current cycle: one block per event, lit once the playhead passes it.
+    const x0 = histW + gap;
+    ctx.globalAlpha = 0.12;
+    ctx.fillRect(x0, 0, cycW, h);
+    for (const [b, e] of r.cycleEvents) {
+      ctx.globalAlpha = phase !== null && phase >= b ? 0.95 : 0.35;
+      const x = x0 + b * cycW;
+      ctx.fillRect(x, h * 0.15, Math.max(2 * dpr, (e - b) * cycW - dpr), h * 0.7);
+    }
+    if (phase !== null) {
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(x0 + phase * cycW, 0, dpr, h);
+    }
+    ctx.globalAlpha = 1;
+  }
+}
