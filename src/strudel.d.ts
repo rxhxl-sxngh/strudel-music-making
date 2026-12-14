@@ -19,6 +19,8 @@ declare module '@strudel/codemirror' {
     onDraw?: (haps: Hap[], time: number, painters: Painter[]) => void;
     editPattern?: (pattern: any) => any;
     beforeEval?: (bag: { code: string }) => unknown;
+    afterEval?: (bag: { code: string; pattern: any; meta?: any }) => void;
+    onToggle?: (started: boolean) => void;
     onUpdateState?: (state: ReplState) => void;
     solo?: boolean;
     bgFill?: boolean;
@@ -87,3 +89,7 @@ interface Hap {
 }
 
 type Painter = (ctx: CanvasRenderingContext2D, time: number, haps: Hap[], drawTime: [number, number]) => void;
+
+declare module '@strudel/webaudio' {
+  export function superdough(value: Record<string, unknown>, t: number, hapDuration: number, cps?: number, cycle?: number): Promise<void>;
+}

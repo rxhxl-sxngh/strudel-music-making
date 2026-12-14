@@ -16,6 +16,9 @@ import {
 } from '@strudel/webaudio';
 import { registerSoundfonts } from '@strudel/soundfonts';
 import { examples } from './examples';
+import { ArrangePanel } from './arrange/ArrangePanel';
+import { JamPanel } from './jam/JamPanel';
+import { TakesPanel } from './takes/TakesPanel';
 import { createDefaultPainter, resetVisualState, visualModes, type VisualMode } from './visuals';
 import { LayerPanel } from './layers';
 
@@ -137,6 +140,25 @@ const layerPanel = new LayerPanel($('layers'), {
   },
 });
 
+// ---- the workbench panels (built before the editor so their hooks exist)
+
+// The editor is created below; the panels reach it lazily through this host.
+let editorRef: StrudelMirror | undefined;
+const host = {
+  now: () => (editorRef?.repl.scheduler.started ? editorRef.repl.scheduler.now() : 0),
+  cps: () => editorRef?.repl.scheduler.cps ?? 0.5,
+  isPlaying: () => !!editorRef?.repl.scheduler.started,
+  getCode: () => editorRef?.code ?? '',
+  setCode: (code: string) => {
+    editorRef?.setCode(code);
+    localStorage.setItem(STORAGE_CODE, code);
+  },
+  evaluate: () => void editorRef?.evaluate(),
+};
+const arrange = new ArrangePanel(host);
+const jam = new JamPanel(host);
+const takes = new TakesPanel(host);
+
 const editor = new StrudelMirror({
   root: $('editor'),
   initialCode: initialCode(),
@@ -148,7 +170,6 @@ const editor = new StrudelMirror({
   drawContext,
   solo: false,
   // Patterns that don't draw anything themselves get the app's visual.
-  beforeEval: layerPanel.hooks.beforeEval,
   editPattern: (pattern) => {
     // Mute/solo filters events but keeps painters, which travel in the query state.
     pattern = layerPanel.editPattern(pattern);
@@ -160,7 +181,38 @@ const editor = new StrudelMirror({
     for (const paint of painters) paint(drawContext, time, haps, DRAW_TIME);
   },
   onUpdateState,
+  beforeEval: (bag) => {
+    layerPanel.prepare(bag.code);
+    arrange.beforeEval();
+  },
+  afterEval: (bag) => {
+    arrange.afterEval();
+    takes.afterEval(bag);
+  },
+  onToggle: (started) => arrange.onToggle(started),
 });
+editorRef = editor;
+
+// ---- dock tabs
+
+const STORAGE_TAB = 'smm:tab';
+const dockEl = $<HTMLDivElement>('dock');
+const dockBody = $<HTMLDivElement>('dock-body');
+const panels: Record<string, HTMLElement> = { arrange: arrange.root, jam: jam.root, takes: takes.root };
+const tabs = [...dockEl.querySelectorAll<HTMLButtonElement>('[data-tab]')];
+function showTab(name: string) {
+  if (!panels[name]) name = 'arrange';
+  localStorage.setItem(STORAGE_TAB, name);
+  dockEl.classList.remove('collapsed');
+  dockBody.replaceChildren(panels[name]);
+  for (const t of tabs) t.setAttribute('aria-selected', String(t.dataset.tab === name));
+}
+tabs.forEach((t) => t.addEventListener('click', () => showTab(t.dataset.tab!)));
+$('dock-collapse').addEventListener('click', () => {
+  dockEl.classList.add('collapsed');
+  for (const t of tabs) t.setAttribute('aria-selected', 'false');
+});
+showTab(localStorage.getItem(STORAGE_TAB) ?? 'arrange');
 
 // Save as you type, but not on every keystroke.
 let saveTimer: number | undefined;

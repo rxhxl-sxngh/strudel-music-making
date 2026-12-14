@@ -18,6 +18,29 @@ $: note("<c2 eb2 f2 g2>*2")
 `,
   },
   {
+    name: 'Song sketch (try Arrange)',
+    code: `// A full loop with every part playing. Producers build this first,
+// then open Arrange, turn on Song mode and take parts away per section.
+// Naming each block (drums:, bass:, ...) names its row in Arrange.
+setcpm(122/4)
+
+drums: s("bd*4, [- cp]*2").gain(.9)
+
+hats: s("[- hh]*4, - - - oh").gain(.5)
+
+bass: note("<c2 c2 ab1 bb1>*8")
+  .s("sawtooth").lpf(600).decay(.12).sustain(0)
+
+chords: chord("<Cm7 Cm7 Ab^7 Bb7>")
+  .voicing().s("triangle").gain(.35).room(.6)
+  .attack(.05).release(.4)
+
+lead: n("<[0 ~ 2 4] [~ 4 2 ~] [5 4 2 0] [~ 2 ~ ~]>")
+  .scale("C4:minor:pentatonic")
+  .s("square").lpf(2400).decay(.15).sustain(.2).delay(.25)
+`,
+  },
+  {
     name: 'Night chords',
     code: `setcpm(84/4)
 

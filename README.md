@@ -18,6 +18,22 @@ sound in your pattern gets its own lane or ring, and hits light up as you hear t
   takes over the canvas. Underscore versions such as `._punchcard()` draw inline in the editor.
 - **Share** copies a link with your code in it. Your code is also saved in the browser as you type.
 
+### The workbench (under the visuals)
+
+These follow how producers actually work: build one full loop, then arrange it into a song;
+noodle over the loop until a melody sticks; keep versions and compare them.
+
+- **Arrange** turns a loop into a song. Each `$:` or named block (`drums: ...`) is a row, each
+  song section a column. Turn on **Song mode** and parts come and go by section, starting from a
+  common form (club track, pop song, beat tape, slow bloom) and its usual energy curve. Click a
+  section name to jump there, ⟲ to loop it while you work, and **Write into code** to bake the
+  arrangement into `.mask("<1!16 0!8 ...>")` calls. One cycle counts as one bar.
+- **Jam** plays notes from a scale on the A to ; keys in time with your loop. Nothing is
+  recorded until you press **Capture to code**, which turns the last bars you played into an
+  `n("...").scale(...)` block.
+- **Takes** keeps every version you ran, with a thumbnail and a line diff. Star the keepers,
+  and set any take as **B** to flip between it and your current code.
+
 ## Developing
 
 ```sh
@@ -36,6 +52,9 @@ Code layout:
 - `src/main.ts` sets up the editor, sounds, controls and canvas.
 - `src/visuals.ts` holds the built-in visuals. Each is a painter `(ctx, time, haps, drawTime)`.
 - `src/examples.ts` holds the starter songs.
+- `src/arrange/` is the Arrange panel. It wraps Strudel's `.p()` during evaluation so each
+  block can be filtered by song section without re-evaluating.
+- `src/jam/` is the Jam panel, `src/takes/` the Takes panel.
 
 ## Deploying
 
