@@ -21,6 +21,8 @@ export interface LayerPanelOptions {
   getTime: () => number | null;
   /** Called when the user clicks a layer's name, e.g. to select its code in the editor. */
   onSelectLayer?: (layer: Layer) => void;
+  /** Called after mute/solo changes, e.g. to drop already-drawn future events of silenced parts. */
+  onAudibilityChange?: () => void;
   /** How many past cycles the history strip shows. */
   historyCycles?: number;
 }
@@ -49,7 +51,7 @@ interface Row {
 
 export class LayerPanel {
   readonly root: HTMLElement;
-  private opts: Required<Omit<LayerPanelOptions, 'onSelectLayer'>> & Pick<LayerPanelOptions, 'onSelectLayer'>;
+  private opts: Required<Omit<LayerPanelOptions, 'onSelectLayer' | 'onAudibilityChange'>> & Pick<LayerPanelOptions, 'onSelectLayer' | 'onAudibilityChange'>;
   private layers: Layer[] = [];
   private pendingLayers: Layer[] | null = null;
   private raw: PatternLike | null = null;
@@ -83,6 +85,7 @@ export class LayerPanel {
       this.muted.clear();
       this.soloed.clear();
       this.refreshButtons();
+      this.opts.onAudibilityChange?.();
     });
     container.appendChild(this.root);
     this.loop = this.loop.bind(this);
@@ -143,12 +146,14 @@ export class LayerPanel {
     if (this.muted.has(key)) this.muted.delete(key);
     else this.muted.add(key);
     this.refreshButtons();
+    this.opts.onAudibilityChange?.();
   }
 
   toggleSolo(key: string): void {
     if (this.soloed.has(key)) this.soloed.delete(key);
     else this.soloed.add(key);
     this.refreshButtons();
+    this.opts.onAudibilityChange?.();
   }
 
   destroy(): void {

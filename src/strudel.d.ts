@@ -37,6 +37,8 @@ declare module '@strudel/codemirror' {
     code: string;
     /** The underlying CodeMirror view. */
     editor: { dispatch(spec: unknown): void; focus(): void };
+    /** Collects the events the visuals draw; invalidate() re-queries upcoming ones. */
+    drawer: { invalidate(scheduler?: unknown, t?: number): void };
     repl: { scheduler: { started: boolean; cps: number; now(): number }; stop(): void };
     evaluate(autostart?: boolean): Promise<void>;
     stop(): Promise<void>;

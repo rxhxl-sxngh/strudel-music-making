@@ -131,6 +131,10 @@ const layerPanel = new LayerPanel($('layers'), {
     editor.editor.dispatch({ selection: { anchor: layer.start, head: layer.end }, scrollIntoView: true });
     editor.editor.focus();
   },
+  // Without this, events of a part you just muted stay drawn for the next couple of cycles.
+  onAudibilityChange: () => {
+    if (editor.repl.scheduler.started) editor.drawer.invalidate(editor.repl.scheduler);
+  },
 });
 
 const editor = new StrudelMirror({
