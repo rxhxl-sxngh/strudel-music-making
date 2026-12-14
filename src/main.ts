@@ -17,6 +17,7 @@ import {
 import { registerSoundfonts } from '@strudel/soundfonts';
 import { examples } from './examples';
 import { createDefaultPainter, resetVisualState, visualModes, type VisualMode } from './visuals';
+import { LayerPanel } from './layers';
 
 const STORAGE_CODE = 'smm:code';
 const STORAGE_VISUAL = 'smm:visual';
@@ -122,6 +123,20 @@ const prebake = async () => {
   setStatus('Ready · Ctrl+Enter to play');
 };
 
+// ---- layer panel: one row per $: block or stack() part, with mute/solo and activity
+
+const layerPanel = new LayerPanel($('layers'), {
+  getTime: () => (editor.repl.scheduler.started ? editor.repl.scheduler.now() : null),
+  onSelectLayer: (layer) => {
+    editor.editor.dispatch({ selection: { anchor: layer.start, head: layer.end }, scrollIntoView: true });
+    editor.editor.focus();
+  },
+  // Without this, events of a part you just muted stay drawn for the next couple of cycles.
+  onAudibilityChange: () => {
+    if (editor.repl.scheduler.started) editor.drawer.invalidate(editor.repl.scheduler);
+  },
+});
+
 const editor = new StrudelMirror({
   root: $('editor'),
   initialCode: initialCode(),
@@ -133,7 +148,10 @@ const editor = new StrudelMirror({
   drawContext,
   solo: false,
   // Patterns that don't draw anything themselves get the app's visual.
+  beforeEval: layerPanel.hooks.beforeEval,
   editPattern: (pattern) => {
+    // Mute/solo filters events but keeps painters, which travel in the query state.
+    pattern = layerPanel.editPattern(pattern);
     resetVisualState();
     return pattern.getPainters().length ? pattern : pattern.onPaint(defaultPainter);
   },
