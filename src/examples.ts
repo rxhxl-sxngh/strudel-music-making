@@ -1,0 +1,63 @@
+export interface Example {
+  name: string;
+  code: string;
+}
+
+export const examples: Example[] = [
+  {
+    name: 'First beat',
+    code: `// Press Ctrl+Enter (Cmd+Enter on Mac) to play, Ctrl+. to stop.
+// Edit anything and press Ctrl+Enter again to update live.
+setcpm(120/4)
+
+$: s("bd*4, [- sd]*2, hh*8").gain(.9)
+
+$: note("<c2 eb2 f2 g2>*2")
+  .s("sawtooth").lpf(700)
+  .decay(.15).sustain(0)
+`,
+  },
+  {
+    name: 'Night chords',
+    code: `setcpm(84/4)
+
+$: chord("<Cm9 Fm9 Ab^7 G7>")
+  .voicing()
+  .s("gm_epiano1")
+  .gain(.6).room(.5)
+
+$: n("<0 2 4 [3 5]>*4")
+  .scale("C4:minor:pentatonic")
+  .s("triangle").delay(.3)
+  .color("orange")
+
+$: s("bd - [- bd] -, - sd, hh*8").gain(.8)
+`,
+  },
+  {
+    name: 'Polyrhythm',
+    code: `// Three loops of different lengths drifting against each other
+setcpm(100/4)
+
+$: s("bd(3,8), cp(2,8,2)")
+$: s("hh*<8 12>").gain(".4 .7").pan(sine)
+$: note("{c4 eb4 g4 bb4 d5}%8")
+  .s("square").lpf(sine.range(500, 3000).slow(4))
+  .decay(.1).sustain(0).gain(.5)
+`,
+  },
+  {
+    name: 'Visuals from code',
+    code: `// Patterns can draw their own visuals. When any pattern
+// calls .pianoroll() or .punchcard(), it takes over the canvas.
+// ._pianoroll() (with an underscore) draws inline, under the line.
+setcpm(110/4)
+
+$: note("c3 [e3 g3] <a3 b3> c4")
+  .s("sawtooth").lpf(1200).decay(.2).sustain(.2)
+  .pianoroll({ labels: 1, fold: 0 })
+
+$: s("bd*2, - cp, hh*4")._punchcard()
+`,
+  },
+];
