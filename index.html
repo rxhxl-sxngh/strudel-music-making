@@ -32,8 +32,19 @@
         <div id="editor"></div>
       </section>
       <section class="pane stage-pane" aria-label="Visuals">
-        <canvas id="test-canvas"></canvas>
-        <div id="stage-hint" class="stage-hint">Press ▶ Play or Ctrl+Enter to start</div>
+        <div class="stage">
+          <canvas id="test-canvas"></canvas>
+          <div id="stage-hint" class="stage-hint">Press ▶ Play or Ctrl+Enter to start</div>
+        </div>
+        <div id="dock" class="dock">
+          <div class="dock-tabs" role="tablist">
+            <button role="tab" data-tab="arrange" title="Lay your loop out as a song">Arrange</button>
+            <button role="tab" data-tab="jam" title="Play notes on your keyboard and capture them as code">Jam</button>
+            <button role="tab" data-tab="takes" title="Every version you played, with A/B compare">Takes</button>
+            <button class="dock-collapse" id="dock-collapse" title="Hide the panel">▾</button>
+          </div>
+          <div class="dock-body" id="dock-body"></div>
+        </div>
       </section>
     </main>
     <footer class="statusbar">
