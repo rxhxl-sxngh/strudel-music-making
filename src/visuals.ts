@@ -1,4 +1,4 @@
-import { drawPianoroll } from '@strudel/draw';
+import { PianoRollRenderer } from './pianoroll';
 
 export type VisualMode = 'tracks' | 'orbit' | 'pianoroll' | 'off';
 
@@ -60,6 +60,7 @@ const tracks = new TrackOrder();
 /** Forget the track layout, e.g. after new code is evaluated. */
 export function resetVisualState() {
   tracks.reset();
+  roll.reset();
 }
 
 function background(ctx: CanvasRenderingContext2D) {
@@ -236,19 +237,21 @@ function drawOrbit(ctx: CanvasRenderingContext2D, time: number, haps: Hap[]) {
   ctx.textAlign = 'start';
 }
 
+// Piano roll: pitched notes on a keyboard, drums in their own lanes below.
+// It uses hapColor, so each sound keeps the same colour as in the Tracks and Orbit views.
+const roll = new PianoRollRenderer({
+  background: 'transparent',
+  colorOf: (hap) => hapColor(hap as Hap),
+});
+
 function drawRoll(ctx: CanvasRenderingContext2D, time: number, haps: Hap[], drawTime: [number, number]) {
-  drawPianoroll({
-    ctx,
-    time,
-    haps,
-    drawTime,
-    fold: 1,
-    autorange: 1,
-    background: 'transparent',
-    active: '#ffd166',
-    inactive: '#5fb3ff',
-    playheadColor: 'rgba(255,255,255,0.8)',
-  });
+  const dpr = window.devicePixelRatio || 1;
+  const { width: w, height: h } = ctx.canvas;
+  roll.setOptions({ cyclesBefore: Math.abs(drawTime[0]), cyclesAfter: drawTime[1] });
+  ctx.save();
+  ctx.scale(dpr, dpr);
+  roll.render(ctx, w / dpr, h / dpr, time, haps);
+  ctx.restore();
 }
 
 /**
