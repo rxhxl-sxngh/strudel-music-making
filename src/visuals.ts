@@ -1,4 +1,5 @@
 import { PianoRollRenderer } from './pianoroll';
+import { HitList, type Emphasis, type LinkHap } from './codelink';
 
 export type VisualMode = 'tracks' | 'orbit' | 'pianoroll' | 'off';
 
@@ -56,6 +57,38 @@ class TrackOrder {
 }
 
 const tracks = new TrackOrder();
+
+// ---- code-to-sound linking: where each event was drawn, and which ones to spotlight
+
+/** Where every event was drawn this frame, so the pointer can find the code behind it. */
+export const stageHits = new HitList();
+
+interface StageLink {
+  emphasis(hap: LinkHap): Emphasis;
+  focusAge(): number;
+}
+let stageLink: StageLink | null = null;
+
+/** Lets the painters ask which events to spotlight (clicked code, hovered note). */
+export function connectStageLink(link: StageLink) {
+  stageLink = link;
+}
+
+const emphasisOf = (hap: Hap): Emphasis => stageLink?.emphasis(hap as unknown as LinkHap) ?? null;
+const DIM = 0.14;
+
+/** Outline a spotlighted event; it flares for a moment when the spotlight changes. */
+function spotlight(ctx: CanvasRenderingContext2D, dpr: number, stroke: () => void) {
+  const flare = Math.max(0, 1 - (stageLink?.focusAge() ?? 9) / 0.8);
+  ctx.save();
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = '#fff';
+  ctx.shadowColor = '#fff';
+  ctx.shadowBlur = (6 + 22 * flare) * dpr;
+  ctx.lineWidth = (1.5 + 2 * flare) * dpr;
+  stroke();
+  ctx.restore();
+}
 
 /** Forget the track layout, e.g. after new code is evaluated. */
 export function resetVisualState() {
@@ -123,16 +156,20 @@ function drawTracks(ctx: CanvasRenderingContext2D, time: number, haps: Hap[], dr
     const inset = rowH * (0.18 + (1 - Math.min(gain, 1)) * 0.2);
     const y = top + row * rowH + inset;
     const bh = rowH - inset * 2;
-    ctx.globalAlpha = active ? 1 : past ? 0.35 : 0.7;
+    const em = emphasisOf(hap);
+    const bw = Math.max(x1 - x0 - 2 * dpr, 2 * dpr);
+    ctx.globalAlpha = (active ? 1 : past ? 0.35 : 0.7) * (em === 'dim' ? DIM : 1);
     ctx.fillStyle = hapColor(hap, active ? 72 : 58);
-    if (active) {
+    if (active && em !== 'dim') {
       ctx.shadowColor = ctx.fillStyle;
       ctx.shadowBlur = 18 * dpr;
     }
     ctx.beginPath();
-    ctx.roundRect(x0 + dpr, y, Math.max(x1 - x0 - 2 * dpr, 2 * dpr), bh, 4 * dpr);
+    ctx.roundRect(x0 + dpr, y, bw, bh, 4 * dpr);
     ctx.fill();
     ctx.shadowBlur = 0;
+    if (em === 'focus') spotlight(ctx, dpr, () => ctx.stroke());
+    stageHits.rect(hap as unknown as LinkHap, x0 + dpr, y, bw, bh);
   }
   ctx.globalAlpha = 1;
 
@@ -199,11 +236,13 @@ function drawOrbit(ctx: CanvasRenderingContext2D, time: number, haps: Hap[]) {
     const active = hap.isActive(time);
     const fade = b < cycleStart ? Math.max(0, 1 - (time - cycleStart) * 4) * 0.4 : 1;
     const future = b > time;
-    ctx.globalAlpha = (active ? 1 : future ? 0.3 : 0.6) * fade;
+    const em = emphasisOf(hap);
+    ctx.globalAlpha = (active ? 1 : future ? 0.3 : 0.6) * fade * (em === 'dim' ? DIM : 1);
     ctx.strokeStyle = hapColor(hap, active ? 72 : 58);
     ctx.lineCap = 'round';
-    ctx.lineWidth = ringStep * (active ? 0.7 : 0.45);
-    if (active) {
+    const thick = ringStep * (active ? 0.7 : 0.45);
+    ctx.lineWidth = thick;
+    if (active && em !== 'dim') {
       ctx.shadowColor = ctx.strokeStyle;
       ctx.shadowBlur = 24 * dpr;
     }
@@ -213,6 +252,15 @@ function drawOrbit(ctx: CanvasRenderingContext2D, time: number, haps: Hap[]) {
     ctx.arc(cx, cy, r, a0, a1);
     ctx.stroke();
     ctx.shadowBlur = 0;
+    if (em === 'focus') {
+      spotlight(ctx, dpr, () => {
+        ctx.beginPath();
+        ctx.arc(cx, cy, r + thick / 2 + 2 * dpr, a0, a1);
+        ctx.stroke();
+      });
+    }
+    // fading tails of the last cycle aren't worth pointing at
+    if (b >= cycleStart) stageHits.arc(hap as unknown as LinkHap, cx, cy, r, Math.max(thick, ringStep * 0.6), a0, a1);
   }
   ctx.globalAlpha = 1;
 
@@ -242,12 +290,19 @@ function drawOrbit(ctx: CanvasRenderingContext2D, time: number, haps: Hap[]) {
 const roll = new PianoRollRenderer({
   background: 'transparent',
   colorOf: (hap) => hapColor(hap as Hap),
+  emphasisOf: (hap) => emphasisOf(hap as Hap),
+  focusAge: () => stageLink?.focusAge() ?? 9,
 });
 
 function drawRoll(ctx: CanvasRenderingContext2D, time: number, haps: Hap[], drawTime: [number, number]) {
   const dpr = window.devicePixelRatio || 1;
   const { width: w, height: h } = ctx.canvas;
-  roll.setOptions({ cyclesBefore: Math.abs(drawTime[0]), cyclesAfter: drawTime[1] });
+  roll.setOptions({
+    cyclesBefore: Math.abs(drawTime[0]),
+    cyclesAfter: drawTime[1],
+    // the roll draws in CSS pixels; hits are kept in canvas pixels
+    onNoteDrawn: (hap, x, y, nw, nh) => stageHits.rect(hap as LinkHap, x * dpr, y * dpr, nw * dpr, nh * dpr),
+  });
   ctx.save();
   ctx.scale(dpr, dpr);
   roll.render(ctx, w / dpr, h / dpr, time, haps);
@@ -261,6 +316,7 @@ function drawRoll(ctx: CanvasRenderingContext2D, time: number, haps: Hap[], draw
 export function createDefaultPainter(getMode: () => VisualMode): Painter {
   return (ctx, time, haps, drawTime) => {
     background(ctx);
+    stageHits.clear();
     switch (getMode()) {
       case 'tracks':
         return drawTracks(ctx, time, haps, drawTime);

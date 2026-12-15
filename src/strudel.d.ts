@@ -3,6 +3,7 @@
 
 declare module '@strudel/core' {
   export function evalScope(...modules: unknown[]): Promise<unknown>;
+  export function evaluate(code: string, transpiler?: unknown): Promise<{ pattern: any }>;
   export const Pattern: any;
 }
 
@@ -38,7 +39,9 @@ declare module '@strudel/codemirror' {
     constructor(options: StrudelMirrorOptions);
     code: string;
     /** The underlying CodeMirror view. */
-    editor: { dispatch(spec: unknown): void; focus(): void };
+    editor: import('@codemirror/view').EditorView;
+    /** Called by the drawer every frame with the events sounding now; lights up their code. */
+    highlight(haps: Hap[], time: number): void;
     /** Collects the events the visuals draw; invalidate() re-queries upcoming ones. */
     drawer: { invalidate(scheduler?: unknown, t?: number): void };
     repl: { scheduler: { started: boolean; cps: number; now(): number }; stop(): void };
