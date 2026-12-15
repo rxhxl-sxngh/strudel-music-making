@@ -30,6 +30,12 @@ export interface PianoRollOptions {
   palette: string[];
   background: string;
   colorOf?: (hap: HapLike, sound: string) => string | undefined;
+  /** 'focus' outlines a note, 'dim' fades it, e.g. to spotlight the notes from one piece of code. */
+  emphasisOf?: (hap: HapLike) => 'focus' | 'dim' | null;
+  /** Seconds since the spotlight changed; focused notes flare for a moment after a change. */
+  focusAge?: () => number;
+  /** Called with where each note was drawn (in the context's units), e.g. for hover hit-testing. */
+  onNoteDrawn?: (hap: HapLike, x: number, y: number, w: number, h: number) => void;
 }
 
 export const DEFAULT_PALETTE = [
@@ -55,6 +61,7 @@ interface NoteEvent {
   sound: string;
   color: string;
   gain: number;
+  hap: HapLike;
 }
 
 export class PianoRollRenderer {
@@ -108,7 +115,7 @@ export class PianoRollRenderer {
       seen.add(key);
       const color = typeof v.color === 'string' ? v.color : this.opts.colorOf?.(hap, sound) ?? this.colorFor(sound);
       const gain = typeof v.gain === 'number' ? Math.max(0.15, Math.min(1, v.gain)) : 1;
-      out.push({ begin, end, midi, sound, color, gain });
+      out.push({ begin, end, midi, sound, color, gain, hap });
     }
     return out;
   }
@@ -232,19 +239,34 @@ export class PianoRollRenderer {
       }
       const active = n.begin <= t && t < n.end;
       const future = n.begin > t;
-      ctx.globalAlpha = (future ? 0.3 : active ? 1 : 0.75) * n.gain;
+      const em = opts.emphasisOf?.(n.hap) ?? null;
+      ctx.globalAlpha = (future ? 0.3 : active ? 1 : 0.75) * n.gain * (em === 'dim' ? 0.14 : 1);
       ctx.fillStyle = n.color;
       if (active) {
-        ctx.shadowColor = n.color;
-        ctx.shadowBlur = 14;
+        if (em !== 'dim') {
+          ctx.shadowColor = n.color;
+          ctx.shadowBlur = 14;
+        }
         if (n.midi !== null) activeKeys.set(Math.round(n.midi), n.color);
         else activeDrums.add(n.sound);
       }
       roundRect(ctx, x0, y, w, h, Math.min(3, h / 2));
       ctx.fill();
       ctx.shadowBlur = 0;
+      if (em === 'focus') {
+        const flare = Math.max(0, 1 - (opts.focusAge?.() ?? 9) / 0.8);
+        ctx.save();
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = '#fff';
+        ctx.shadowColor = '#fff';
+        ctx.shadowBlur = 6 + 22 * flare;
+        ctx.lineWidth = 1.5 + 2 * flare;
+        ctx.stroke();
+        ctx.restore();
+      }
+      opts.onNoteDrawn?.(n.hap, x0, y, w, h);
       if (active) {
-        ctx.globalAlpha = 0.5;
+        ctx.globalAlpha = em === 'dim' ? 0.07 : 0.5;
         ctx.fillStyle = '#fff';
         const p = Math.min(1, (t - n.begin) / (n.end - n.begin));
         ctx.fillRect(x0, y, Math.max(1, w * p), Math.max(1, h * 0.25));
