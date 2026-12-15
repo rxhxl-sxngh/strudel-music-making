@@ -18,6 +18,15 @@ sound in your pattern gets its own lane or ring, and hits light up as you hear t
   takes over the canvas. Underscore versions such as `._punchcard()` draw inline in the editor.
 - **Share** copies a link with your code in it. Your code is also saved in the browser as you type.
 
+### Which code made that sound?
+
+- While music plays, the exact characters that made each sound glow in that sound's colour,
+  the same colour it has on the stage, and pop on every hit.
+- Hover a note on the stage (Tracks, Orbit or Piano roll) to outline the code that made it.
+  Click it to jump there.
+- Click a word inside a string in the code, like `sd` in `s("bd sd")`, to spotlight only the
+  notes it makes. Press Esc, type, or click the stage to clear.
+
 ### The workbench (under the visuals)
 
 These follow how producers actually work: build one full loop, then arrange it into a song;
@@ -55,6 +64,10 @@ Code layout:
 - `src/arrange/` is the Arrange panel. It wraps Strudel's `.p()` during evaluation so each
   block can be filtered by song section without re-evaluating.
 - `src/jam/` is the Jam panel, `src/takes/` the Takes panel.
+- `src/codelink/` links sounds to code. It reads the source offsets Strudel puts on every
+  event (`hap.context.locations`), keeps them mapped through edits in a CodeMirror field, and
+  takes over the editor's highlight hook. Painters report where they drew each event to its
+  `HitList` so the stage can find the event under the pointer.
 
 ## Deploying
 

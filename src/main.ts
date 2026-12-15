@@ -19,7 +19,18 @@ import { examples } from './examples';
 import { ArrangePanel } from './arrange/ArrangePanel';
 import { JamPanel } from './jam/JamPanel';
 import { TakesPanel } from './takes/TakesPanel';
-import { createDefaultPainter, resetVisualState, visualModes, type VisualMode } from './visuals';
+import {
+  connectStageLink,
+  createDefaultPainter,
+  hapColor,
+  resetVisualState,
+  stageHits,
+  trackName,
+  visualModes,
+  type VisualMode,
+} from './visuals';
+import { CodeLink, StageHover, type LinkHap } from './codelink';
+import { valueToMidi, midiToName } from './pianoroll/pitch';
 import { LayerPanel } from './layers';
 
 const STORAGE_CODE = 'smm:code';
@@ -186,12 +197,41 @@ const editor = new StrudelMirror({
     arrange.beforeEval();
   },
   afterEval: (bag) => {
+    codeLink.setLocations(bag.meta?.miniLocations);
     arrange.afterEval();
     takes.afterEval(bag);
   },
-  onToggle: (started) => arrange.onToggle(started),
+  onToggle: (started) => {
+    if (!started) codeLink.clearPlaying();
+    arrange.onToggle(started);
+  },
 });
 editorRef = editor;
+
+// ---- code-to-sound linking: sounding code glows, notes point back to their code
+
+const codeLink: CodeLink = new CodeLink(editor.editor, {
+  colorOf: (hap) => hapColor(hap as unknown as Hap),
+  onFocusChange: (label) => stageHover.showFocus(label),
+});
+// Replace Strudel's own outline highlight with ours, which uses each sound's colour.
+editor.highlight = (haps) => codeLink.highlight(haps as unknown as LinkHap[]);
+connectStageLink(codeLink);
+
+function hapLabel(hap: LinkHap): string {
+  const name = trackName(hap as unknown as Hap);
+  const midi = valueToMidi(hap.value);
+  return midi === null ? name : `${name} · ${midiToName(Math.round(midi))}`;
+}
+
+const stageHover: StageHover = new StageHover({
+  canvas,
+  container: canvas.parentElement!,
+  hits: stageHits,
+  link: codeLink,
+  labelOf: hapLabel,
+  colorOf: (hap) => hapColor(hap as unknown as Hap),
+});
 
 // ---- dock tabs
 

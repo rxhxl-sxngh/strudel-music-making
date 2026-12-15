@@ -1,0 +1,128 @@
+/* Code-to-sound linking. --cl is the colour of the sound a token is making. */
+
+/* A token that is sounding right now: a glow in its sound's colour, with a pop on every hit. */
+.cm-editor .cl-hit {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--cl) 28%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--cl) 75%, transparent), 0 0 12px color-mix(in srgb, var(--cl) 45%, transparent);
+  animation: cl-pop 0.32s ease-out;
+}
+
+@keyframes cl-pop {
+  from {
+    background: color-mix(in srgb, var(--cl) 70%, transparent);
+    box-shadow: 0 0 0 2px var(--cl), 0 0 22px var(--cl);
+  }
+}
+
+/* The line holding a sounding token gets a faint wash and an edge mark, so busy lines stand out. */
+.cm-editor .cm-line.cl-line {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--cl) 13%, transparent), transparent 60%);
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--cl) 80%, transparent);
+}
+
+/* The code behind the note under the pointer on the stage. */
+.cm-editor .cl-hover {
+  border-radius: 3px;
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+/* A token you clicked: its notes are spotlighted on the stage. */
+.cm-editor .cl-focus {
+  border-radius: 3px;
+  text-decoration: underline wavy var(--ui-warm, #ffd166);
+  text-underline-offset: 4px;
+  background: rgba(255, 209, 102, 0.14);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cm-editor .cl-hit {
+    animation: none;
+  }
+}
+
+/* Stage: tooltip for the hovered note, and the spotlight banner. */
+.cl-tip {
+  position: absolute;
+  z-index: 5;
+  max-width: 260px;
+  padding: 7px 10px;
+  border: 1px solid var(--ui-border, #2a2f3a);
+  border-radius: 8px;
+  background: rgba(17, 19, 24, 0.94);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45);
+  color: var(--ui-text, #e6e8ee);
+  font-size: 12px;
+  line-height: 1.45;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.cl-tip.show {
+  opacity: 1;
+}
+
+.cl-tip-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.cl-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.cl-tip code,
+.cl-banner code {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  font-family: ui-monospace, monospace;
+}
+
+.cl-tip-foot {
+  margin-top: 3px;
+  color: var(--ui-muted, #8a93a6);
+  font-size: 11px;
+}
+
+.cl-tip-foot:empty {
+  display: none;
+}
+
+.cl-dim {
+  color: var(--ui-muted, #8a93a6);
+}
+
+.cl-banner {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  top: 30px;
+  max-width: calc(100% - 20px);
+  padding: 5px 12px;
+  border: 1px solid rgba(255, 209, 102, 0.45);
+  border-radius: 999px;
+  background: rgba(17, 19, 24, 0.9);
+  color: var(--ui-text, #e6e8ee);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, -6px);
+  transition: opacity 0.15s, transform 0.15s;
+}
+
+.cl-banner.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
