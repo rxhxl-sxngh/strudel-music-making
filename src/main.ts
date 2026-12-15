@@ -1,4 +1,5 @@
 import './style.css';
+import { RhythmXray } from './xray/RhythmXray';
 import * as core from '@strudel/core';
 import * as draw from '@strudel/draw';
 import * as mini from '@strudel/mini';
@@ -21,7 +22,6 @@ import { JamPanel } from './jam/JamPanel';
 import { TakesPanel } from './takes/TakesPanel';
 import { createDefaultPainter, resetVisualState, visualModes, type VisualMode } from './visuals';
 import { LayerPanel } from './layers';
-import { RhythmXray } from './xray/RhythmXray';
 
 const STORAGE_CODE = 'smm:code';
 const STORAGE_VISUAL = 'smm:visual';
@@ -194,19 +194,6 @@ const editor = new StrudelMirror({
 });
 editorRef = editor;
 
-// ---- rhythm x-ray: how the "quoted pattern" at the cursor splits the loop
-
-new RhythmXray($('xray'), {
-  getView: () => editor.editor as any,
-  now: () => editor.repl.scheduler.now(),
-  cps: () => editor.repl.scheduler.cps,
-  isPlaying: () => editor.repl.scheduler.started,
-  onSelectRange: (from, to) => {
-    editor.editor.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true });
-    editor.editor.focus();
-  },
-});
-
 // ---- dock tabs
 
 const STORAGE_TAB = 'smm:tab';
@@ -227,6 +214,19 @@ $('dock-collapse').addEventListener('click', () => {
   for (const t of tabs) t.setAttribute('aria-selected', 'false');
 });
 showTab(localStorage.getItem(STORAGE_TAB) ?? 'arrange');
+
+// ---- rhythm x-ray: how the "quoted pattern" at the cursor splits the loop
+
+new RhythmXray($('xray'), {
+  getView: () => editor.editor as any,
+  now: () => editor.repl.scheduler.now(),
+  cps: () => editor.repl.scheduler.cps,
+  isPlaying: () => editor.repl.scheduler.started,
+  onSelectRange: (from, to) => {
+    editor.editor.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true });
+    editor.editor.focus();
+  },
+});
 
 // Save as you type, but not on every keystroke.
 let saveTimer: number | undefined;
