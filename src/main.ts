@@ -21,6 +21,9 @@ import { JamPanel } from './jam/JamPanel';
 import { TakesPanel } from './takes/TakesPanel';
 import { createDefaultPainter, resetVisualState, visualModes, type VisualMode } from './visuals';
 import { LayerPanel } from './layers';
+import { StarterPicker } from './starters/StarterPicker';
+import { isStarterCode } from './starters/starters';
+import { templates as arrangeForms } from './arrange/model';
 
 const STORAGE_CODE = 'smm:code';
 const STORAGE_VISUAL = 'smm:visual';
@@ -111,10 +114,13 @@ function onUpdateState(state: ReplState) {
 
 // ---- the editor + REPL
 
+let markScopeReady: () => void;
+const scopeReady = new Promise<void>((resolve) => (markScopeReady = resolve));
+
 const prebake = async () => {
   initAudioOnFirstClick();
   // Everything these modules export becomes available to code in the editor.
-  const modules = core.evalScope(core, draw, mini, tonal, webaudio);
+  const modules = core.evalScope(core, draw, mini, tonal, webaudio).then(() => markScopeReady());
   // GUESS: these sample packs are a sensible default set; swap or add more as the project grows.
   await Promise.all([
     modules,
@@ -248,6 +254,19 @@ shareBtn.addEventListener('click', async () => {
   }
   setTimeout(() => (shareBtn.textContent = 'Share'), 1600);
 });
+
+// ---- starter songs: a genre skeleton instead of a blank page
+
+const starterPicker = new StarterPicker({
+  ...host,
+  useForm: (id) => arrange.useForm(id),
+  formName: (id) => arrangeForms.find((f) => f.id === id)?.name,
+  ready: scopeReady,
+  isKnownCode: (code) => isStarterCode(code) || examples.some((ex) => ex.code === code),
+});
+$('new-song').addEventListener('click', () => starterPicker.open());
+// First visit (nothing saved, no shared link): offer a starter right away.
+if (!localStorage.getItem(STORAGE_CODE) && !location.hash.includes('code=')) starterPicker.open();
 
 // Escape hatch for debugging in the console.
 Object.assign(window, { strudelEditor: editor });
