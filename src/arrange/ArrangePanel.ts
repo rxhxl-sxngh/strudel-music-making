@@ -209,6 +209,14 @@ export class ArrangePanel {
     });
   }
 
+  /** Switch to a song form by id, e.g. the one a starter song suggests. Song mode stays as it was. */
+  useForm(id: string) {
+    const t = templates.find((x) => x.id === id);
+    if (!t) return;
+    this.notice = null;
+    this.applyTemplate(t);
+  }
+
   private applyTemplate(t: Template) {
     this.state = { ...this.fromTemplate(t, this.state.enabled) };
     this.loopSection = null;
