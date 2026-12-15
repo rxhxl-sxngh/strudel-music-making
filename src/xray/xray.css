@@ -1,0 +1,395 @@
+/* Rhythm x-ray: the strip under the code editor. */
+
+.editor-pane.with-xray {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.editor-pane.with-xray #editor {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.xray {
+  flex: 0 0 auto;
+  max-height: 48%;
+  overflow: auto;
+  border-top: 1px solid var(--ui-border);
+  background:
+    linear-gradient(180deg, rgba(95, 179, 255, 0.05), transparent 60px),
+    var(--ui-panel);
+  color: var(--ui-muted);
+  font-size: 12px;
+  padding: 6px 10px 8px;
+}
+
+.xray [hidden] {
+  display: none !important;
+}
+
+.xray-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.xray-toggle {
+  border: none;
+  background: none;
+  color: var(--ui-muted);
+  cursor: pointer;
+  padding: 0 2px;
+  font-size: 12px;
+}
+.xray-toggle::before {
+  content: '▾';
+}
+.xray.collapsed .xray-toggle::before {
+  content: '▸';
+}
+.xray.collapsed > :not(.xray-head) {
+  display: none !important;
+}
+
+.xray-title {
+  color: var(--ui-text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.xray-src {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-size: 13px;
+  color: var(--ui-muted);
+  cursor: pointer;
+}
+.xray-quote {
+  opacity: 0.6;
+}
+.xray-tok {
+  color: var(--c);
+  border-radius: 3px;
+  transition: background 0.15s;
+}
+.xray-tok.rest {
+  opacity: 0.7;
+}
+.xray-tok.mark {
+  background: color-mix(in srgb, var(--c) 30%, transparent);
+  outline: 1px solid var(--c);
+}
+
+.xray-meta {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.xray.playing .xray-meta {
+  color: var(--ui-accent);
+}
+
+.xray-loops {
+  display: flex;
+  gap: 2px;
+}
+.xray-loops button {
+  min-width: 20px;
+  padding: 1px 5px;
+  border: 1px solid var(--ui-border);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ui-muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+.xray-loops button.on {
+  border-color: var(--ui-accent);
+  color: var(--ui-text);
+}
+
+.xray-empty {
+  padding: 8px 2px 4px;
+  line-height: 1.5;
+}
+.xray-empty code,
+.xray-notes code {
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  color: var(--ui-warm);
+}
+
+.xray.stale .xray-body {
+  opacity: 0.75;
+}
+
+.xray-body {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin-top: 6px;
+}
+
+.xray-lanes {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-right: 4px;
+}
+
+.xray-ruler {
+  position: relative;
+  height: 14px;
+  font-size: 10px;
+}
+.xray-ruler span {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.xray-ruler span:first-child {
+  transform: none;
+}
+.xray-ruler span.end {
+  transform: translateX(-100%);
+}
+
+.xray-tree {
+  position: relative;
+}
+
+.xray-grid {
+  position: absolute;
+  top: 0;
+  bottom: -40px;
+  width: 0;
+  border-left: 1px dashed rgba(255, 255, 255, 0.08);
+  pointer-events: none;
+}
+
+.xray-box {
+  --c: var(--ui-muted);
+  position: absolute;
+  height: 21px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 0 3px;
+  border: 1px solid color-mix(in srgb, var(--c) 55%, transparent);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--c) 14%, transparent);
+  color: var(--ui-text);
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.12s,
+    box-shadow 0.12s,
+    transform 0.12s;
+  box-sizing: border-box;
+  margin-left: 1px;
+}
+.xray-box span {
+  overflow: hidden;
+  text-overflow: clip;
+}
+.xray-box:hover {
+  border-color: var(--ui-text);
+}
+.xray-box.group,
+.xray-box.repeat,
+.xray-box.alt,
+.xray-box.random,
+.xray-box.poly,
+.xray-box.euclid,
+.xray-box.slow {
+  background: rgba(255, 255, 255, 0.03);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: var(--ui-muted);
+  justify-content: flex-start;
+}
+.xray-box.repeat span::after {
+  content: '  repeat';
+  opacity: 0.6;
+}
+.xray-box.alt {
+  border-style: dashed;
+}
+.xray-box.alt span::after {
+  content: '  one per loop';
+  opacity: 0.6;
+}
+.xray-box.slow span::after {
+  content: '  spread over loops';
+  opacity: 0.6;
+}
+.xray-box.random span::after {
+  content: '  random pick';
+  opacity: 0.6;
+}
+.xray-box.rest {
+  background: repeating-linear-gradient(
+    -45deg,
+    transparent 0 4px,
+    rgba(255, 255, 255, 0.05) 4px 8px
+  );
+  border-color: rgba(255, 255, 255, 0.1);
+  border-style: dashed;
+  color: var(--ui-muted);
+}
+.xray-box.euclid span::after {
+  content: '  hits spread evenly';
+  opacity: 0.6;
+}
+.xray-box.skipped {
+  opacity: 0.35;
+  border-style: dashed;
+  text-decoration: line-through;
+}
+.xray-box.chance {
+  border-style: dashed;
+}
+.xray-box.slot:not(.lit) {
+  background: transparent;
+}
+.xray-box.slot {
+  border-color: color-mix(in srgb, var(--c) 40%, transparent);
+}
+.xray-box.copy-start {
+  box-shadow: inset 2px 0 0 rgba(255, 255, 255, 0.35);
+}
+.xray-box.lit {
+  background: color-mix(in srgb, var(--c) 55%, transparent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--c) 70%, transparent);
+  color: #0c0e12;
+}
+.xray-box.group.lit,
+.xray-box.repeat.lit,
+.xray-box.alt.lit,
+.xray-box.random.lit,
+.xray-box.euclid.lit,
+.xray-box.slow.lit {
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: none;
+  color: var(--ui-text);
+}
+
+.xray-events {
+  position: relative;
+  margin-top: 4px;
+  border-top: 1px solid var(--ui-border);
+}
+.xray-event {
+  position: absolute;
+  overflow: hidden;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--c) 45%, transparent);
+  border-left: 2px solid var(--c);
+  color: #0c0e12;
+  font-size: 10px;
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition:
+    background 0.1s,
+    box-shadow 0.1s;
+}
+.xray-event.held {
+  border-left-style: dotted;
+  opacity: 0.7;
+}
+.xray-event.lit {
+  background: var(--c);
+  box-shadow: 0 0 14px var(--c);
+}
+.xray-silent {
+  position: absolute;
+  left: 4px;
+  top: 6px;
+  font-style: italic;
+}
+
+.xray-playhead {
+  position: absolute;
+  top: 12px;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--ui-warm);
+  box-shadow: 0 0 8px var(--ui-warm);
+  pointer-events: none;
+  display: none;
+}
+.xray.playing .xray-playhead {
+  display: block;
+}
+
+.xray-clock {
+  flex: 0 0 auto;
+  width: 86px;
+  height: 86px;
+}
+.xray-face {
+  fill: rgba(255, 255, 255, 0.02);
+  stroke: rgba(255, 255, 255, 0.1);
+}
+.xray-tick {
+  stroke: rgba(255, 255, 255, 0.35);
+  stroke-width: 1.5;
+}
+.xray-arc {
+  fill: none;
+  stroke-width: 6;
+  stroke-linecap: round;
+  opacity: 0.45;
+  transition: opacity 0.1s;
+}
+.xray-arc.lit {
+  opacity: 1;
+  filter: drop-shadow(0 0 3px currentColor);
+}
+.xray-hand {
+  stroke: var(--ui-warm);
+  stroke-width: 2;
+  stroke-linecap: round;
+  display: none;
+}
+.xray.playing .xray-hand {
+  display: inline;
+}
+.xray-clock-text {
+  fill: var(--ui-muted);
+  font-size: 14px;
+  font-family: system-ui, sans-serif;
+}
+
+.xray-detail {
+  margin-top: 6px;
+  min-height: 16px;
+  color: var(--ui-text);
+}
+.xray-detail.warn {
+  color: var(--ui-warm);
+}
+.xray-detail.error {
+  color: var(--ui-error);
+}
+
+.xray-notes {
+  margin: 4px 0 0;
+  padding-left: 16px;
+  line-height: 1.5;
+}
+.xray-notes li::marker {
+  color: var(--ui-accent);
+}
