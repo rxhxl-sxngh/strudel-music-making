@@ -7,7 +7,7 @@ import { transpiler } from '@strudel/transpiler';
 import { examples } from '../examples.ts';
 import { keyOfCode } from '../key/songKey.ts';
 import { valueToMidi } from '../pianoroll/pitch.ts';
-import { ownCode, questCode, quests, applySolution, isQuestCode } from '../quests/quests.ts';
+import { ownCode, questCode, sets, applySolution, isQuestCode } from '../quests/quests.ts';
 import { applyPlan } from '../sounds/insert.ts';
 import { starterCode, starters } from '../starters/starters.ts';
 import { readCode, time } from './read.ts';
@@ -33,7 +33,7 @@ async function play(code: string, from: number, to: number): Promise<any[]> {
   return pattern.queryArc(from, to).filter((h: any) => h.hasOnset());
 }
 
-const questSong = applySolution(questCode(quests.length - 1), quests.length - 1);
+const [questSong, aliveSong] = sets.map(({ last }) => applySolution(questCode(last), last));
 const OWN = `setcpm(120/4)
 drums: s("bd*4, ~ sn ~ sn")
 bass: note("<d2 d2 f2 g2>").s("sawtooth").lpf(400)
@@ -95,10 +95,22 @@ test('a captured melody next to the old one: offers to mute the old one', async 
 
 test('the finished quest song: make it yours, then longer', () => {
   const code = ownCode(questSong);
-  assert.ok(isQuestCode(questSong) && !isQuestCode(code));
+  assert.ok(isQuestCode(questSong, 0) && !isQuestCode(code, 0));
   assert.doesNotMatch(code, /TODO|Quest/);
   assert.deepEqual(ids(code).slice(0, 2), ['yours', 'longer']);
   assert.deepEqual(step(code, 'longer').actions.map((a) => a.kind), ['timeline']);
+});
+
+test('the second quest song: melody and answer take turns, so neither is in the way', () => {
+  const code = ownCode(aliveSong);
+  assert.ok(isQuestCode(aliveSong, sets[1].first) && !isQuestCode(aliveSong, 0) && !isQuestCode(questSong, sets[1].first));
+  assert.match(code, /^\/\/ My song · D minor/);
+  assert.equal(ids(code)[0], 'yours');
+  const mine = code.replace('n("[4 3] [~ 2] 1 0")', 'n("4 ~ 2 1")');
+  assert.ok(!ids(mine).includes('two-leads'), String(ids(mine)));
+  assert.ok(ids(mine.replace('.mask("<0 1>")', '')).includes('two-leads'));
+  // The beat already changes and the filter already moves.
+  assert.ok(!ids(code).some((id) => ['variation', 'movement'].includes(id)));
 });
 
 test('sections: too short, no quiet start, no ending', () => {
@@ -126,7 +138,7 @@ test('variation, contrast and movement are recognised however they are written',
 
 test('every one-line change does what it says and settles its step, in every song the app ships', async () => {
   // Drawing calls need a canvas.
-  const songs = [...examples.map((e) => e.code).filter((c) => !c.includes('pianoroll')), ...starters.map((s) => starterCode(s)), ownCode(questSong), OWN];
+  const songs = [...examples.map((e) => e.code).filter((c) => !c.includes('pianoroll')), ...starters.map((s) => starterCode(s)), ownCode(questSong), ownCode(aliveSong), OWN];
   let tried = 0;
   for (const code of songs) {
     for (const s of steps(code)) {

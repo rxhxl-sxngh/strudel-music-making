@@ -1,8 +1,8 @@
-import { applySolution, questCode, quests } from '../src/quests/quests';
+import { applySolution, questCode, sets } from '../src/quests/quests';
 import { expect, test } from './app';
 
 test('finishing the quests on a phone brings the next step on screen', async ({ app, page }) => {
-  const last = quests.length - 1;
+  const last = sets[0].last;
   const code = applySolution(questCode(last), last);
   await page.addInitScript(
     ([code, index]) => localStorage.setItem('smm:quests', JSON.stringify({ active: true, index, done: [], stash: null, questCode: code })),

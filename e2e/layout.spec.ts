@@ -5,7 +5,7 @@ const SONG = `drums: s("bd*4, hh*8")
 bass: note("<c2 c2 ab1 bb1>").struct("x*8").s("sawtooth")
 chords: chord("<Cm Cm Ab Bb>").voicing().s("triangle").mask("<0!4 1!4>")
 lead: note("c4 eb4 g4").s("triangle")
-perc: s("~ rim")
+perc: s("~ rm")
 `;
 const TOOLS = ['quests', 'chords', 'jam', 'takes', 'sounds'];
 const box = async (page: Page, css: string) => (await page.locator(css).boundingBox())!;

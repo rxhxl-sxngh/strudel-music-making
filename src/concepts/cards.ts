@@ -72,7 +72,7 @@ export const cards: Card[] = [
   {
     id: 'chord', names: ['chord'], group: 'Make sound', title: 'Several notes at once',
     analogy: "chords['Cm7'].forEach(play)   // [0, 3, 7, 10]",
-    text: 'A chord is a list of notes played together, and the name looks the list up. The capital letter is the note it is built on, m makes it darker (minor), and a 7 or 9 adds notes for a richer, jazzier sound. ^7 is the dreamy kind. Follow it with .voicing() to get actual notes.',
+    text: 'A chord is a list of notes played together, and the name looks the list up. The capital letter is the note it is built on, m makes it darker (minor), and a 7 or 9 adds notes for a richer, jazzier sound. Some chords sound restless and pull towards the next one; others feel like arriving, and songs move between the two. ^7 is the dreamy kind. Follow it with .voicing() to get actual notes.',
     before: 'note("c4")', after: 'chord("Cm7").voicing()', see: ['voicing', 'arp', 'alternate'],
   },
   {
@@ -90,8 +90,8 @@ export const cards: Card[] = [
   },
   {
     id: 'signal', names: ['sine', 'cosine', 'saw', 'tri', 'square', 'rand', 'perlin', 'isaw'], group: 'Make sound', title: 'A value that moves by itself',
-    analogy: 'value = t => (Math.sin(2 * Math.PI * t) + 1) / 2',
-    text: 'A function of time that glides between 0 and 1 once per bar, for turning a setting automatically. saw climbs and drops back, tri goes up and down, square flips, rand jumps about, perlin wanders. Stretch it to the values you need with .range().',
+    analogy: 'saw = t => t % 1   // t in bars; sine is a smooth wave',
+    text: 'A function of time that glides between 0 and 1 once per bar, for turning a setting automatically. saw climbs and drops back (a build), tri goes up and down, square flips, rand jumps about, perlin wanders. Stretch it to the values you need with .range().',
     before: 's("hh*16")', after: 's("hh*16").gain(sine)', see: ['range', 'segment', 'gain'],
   },
   {
@@ -111,7 +111,7 @@ export const cards: Card[] = [
   {
     id: 'alternate', names: ['<>'], group: 'Mini-notation', title: 'Take turns, one per bar',
     analogy: 'items[bar % items.length]',
-    text: 'Each bar plays the next item, then it starts over. Use it for chords that change, a bass that moves, or a different ending every few bars.',
+    text: 'Each bar plays the next item, then it starts over. Use it for chords that change, a bass that moves, or a different ending every few bars. It also works on a number inside another pattern: x(<3 5>,8) plays 3 hits in one bar and 5 in the next.',
     before: 'note("c3")', after: 'note("<c3 eb3 g3 f3>")', cycles: 4, see: ['cat', 'every'],
   },
   {
@@ -165,13 +165,13 @@ export const cards: Card[] = [
   {
     id: 'euclid-mini', names: ['()'], group: 'Mini-notation', title: 'Spread hits evenly',
     analogy: 'slots.filter((_, i) => (i * 3) % 8 < 3)',
-    text: 'bd(3,8) cuts the time into 8 slots and spreads 3 hits over them as evenly as whole numbers allow. 8 does not divide by 3, so the gaps come out uneven, and that is what makes it groove. A third number shifts the start.',
+    text: 'bd(3,8) cuts the time into 8 slots and spreads 3 hits over them as evenly as whole numbers allow. 8 does not divide by 3, so the gaps come out uneven, and that is what makes it groove. A third number moves everything later by that many slots, so bd(3,8,1) fits into gaps that bd(3,8) leaves.',
     before: 's("bd*8")', after: 's("bd(3,8)")', see: ['euclid', 'struct'],
   },
   {
     id: 'polymeter', names: ['{}'], group: 'Mini-notation', title: 'Loop at its own length',
     analogy: 'items[step++ % items.length]',
-    text: '{a b c}%4 always plays 4 steps per bar and wraps around, however many items there are. Three items over four steps start somewhere new each bar, so the pattern drifts against the rest.',
+    text: '{a b c}%4 always plays 4 steps per bar and wraps around, however many items there are. Three items over four steps start somewhere new each bar, so the pattern drifts against the rest, and nothing repeats until both lengths fit together.',
     before: 'note("[c3 eb3 g3]")', after: 'note("{c3 eb3 g3}%4")', cycles: 3, see: ['alternate'],
   },
 
@@ -227,7 +227,7 @@ export const cards: Card[] = [
   {
     id: 'mask', names: ['mask'], group: 'Time', title: 'Let only some of it through',
     analogy: 'notes.filter(n => mask[n.time])',
-    text: 'An on/off switch: 1 lets the pattern through and 0 silences it. With < > it switches whole bars, so "<0!2 1!6>" is two bars off, then six bars on. That is how parts come and go in a song.',
+    text: 'An on/off switch: 1 lets the pattern through and 0 silences it. With < > it switches whole bars, so "<0!2 1!6>" is two bars off, then six bars on. That is how parts come and go in a song. Taking parts away for a moment also makes their return hit harder.',
     before: 's("hh*4")', after: 's("hh*4").mask("<1 0>")', cycles: 2, see: ['struct', 'alternate'],
   },
   {

@@ -236,7 +236,7 @@ export function planSound(code: string, caret: number, sound: Sound, variation =
 }
 
 /** Names from the plain sample pack that drum machines call something else. */
-const KIT_ALIAS: Record<string, string> = { sn: 'sd', rs: 'rim', ho: 'oh', hc: 'hh', '808bd': 'bd', '808sd': 'sd', '808oh': 'oh', '808hc': 'hh', clubkick: 'bd', popkick: 'bd', realclaps: 'cp' };
+const KIT_ALIAS: Record<string, string> = { sn: 'sd', rs: 'rim', rm: 'rim', ho: 'oh', hc: 'hh', '808bd': 'bd', '808sd': 'sd', '808oh': 'oh', '808hc': 'hh', clubkick: 'bd', popkick: 'bd', realclaps: 'cp' };
 
 export function planKit(code: string, caret: number, machine: Machine): Plan {
   const has = new Set(machine.parts.map((p) => p.part!));
