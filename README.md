@@ -155,8 +155,8 @@ and `@strudel/soundfonts`.
 
 Code layout:
 
-- `src/main.ts` sets up the editor, sounds, controls and canvas. Stage mode, the concept cards and the
-  sound browser are fetched after the app is ready to play, through `loadLater`.
+- `src/main.ts` sets up the editor, sounds, controls and canvas. Stage mode, the concept cards, the
+  Chords panel and the sound browser are fetched after the app is ready to play, through `loadLater`.
 - `vite.config.ts` leaves out parts of Strudel's packages the app never uses (`src/slimEditor.ts` stands in
   for them). To turn on autocomplete or Vim keys, start there.
 - `src/audio/output.ts` starts audio on the first tap or key press and puts a limiter between
