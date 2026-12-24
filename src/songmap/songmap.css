@@ -140,7 +140,8 @@ button.sm-label::before {
 
 .sm-row {
   position: relative;
-  height: 20px;
+  /* With the gap, 24px from line to line, so that a shaky hand hits the right one. */
+  height: 21px;
 }
 
 .sm-sections {
@@ -364,11 +365,11 @@ button.sm-label::before {
   }
 
   .songmap.open .sm-row {
-    height: 18px;
+    height: 22px;
   }
 
   .songmap.open .sm-lane .sm-name {
-    line-height: 16px;
+    line-height: 20px;
   }
 
   .songmap.open .sm-sections {

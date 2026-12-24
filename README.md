@@ -8,8 +8,9 @@ It is made for people who can code but don't know much about music.
 ![The editor on the left with the sounding code lit up, the layers of the song on the right, and the Guide below them](docs/images/app.jpg)
 
 The left side is a live-coding editor; the right side draws whatever is playing. Every
-layer of your code (each `$:` or `name:` block) gets its own lane and colour, the same one
-everywhere, and hits light up as you hear them.
+layer of your code gets its own lane and colour, the same one everywhere, and hits light up as you
+hear them. A layer is a `$:` or `name:` block, or a part of a song written like a program: variables
+put together with `arrange()` or `stack()`, or what a loop makes.
 
 ## Using it
 
@@ -18,7 +19,7 @@ everywhere, and hits light up as you hear them.
   editor (a starter, an example, a shared link, a quest, a take), the old one is kept there.
 - **Visual** switches how the music is drawn:
   - **Tracks**: one lane per layer, scrolling past a playhead. The drums in a layer get a row and a shade each.
-  - **Orbit**: one revolution per cycle, one ring per layer or drum.
+  - **Orbit**: one revolution per cycle, one ring per layer or drum, with its name beside it.
   - **Piano roll**: notes by pitch over time, in their layer's colour.
   - **Oscilloscope**: the sound wave itself, with the sounding notes below it.
   - **Off**.
@@ -119,7 +120,14 @@ make videos records the sound. Hide the code first if you want only the picture.
 - **Passing**: other notes of the key.
 - **Tense**: a semitone away from a home chord note, or outside the key. It wants to move.
 
+Home notes also carry a ring and tense ones a spark, so the colours aren't needed to tell them apart.
 The key comes from the `.scale()` in your code, or is guessed from the notes if there is none.
+
+### Keyboard and screen readers
+
+Everything works without a mouse: what can be dragged also has a slider or keys.
+The tools are one Tab stop, with the arrow keys to move along them. Screen readers hear what others see change: quest
+results, edits, mistakes. If your device asks for less motion, the app starts in Orbit, where the notes stand still.
 
 ### The timeline
 
@@ -136,8 +144,8 @@ the code and writes to the code, so typing and clicking are the same thing, and 
 - Click the bar numbers to play from there. The beat carries on.
 - Point at a block to outline its code, and click a part's name to go to it.
 - It also reads `arrange(...)`, `"<verse!8 drop!8>".pick({...})`, `cat(...)` and plain `<a b c d>` steps. Sections take their
-  names from the code, or else get letters, and the same letter means the same parts. Lengths written that way are changed
-  in the code.
+  names from the code, or else get letters, and the same letter means the same parts. What is written that way, which parts
+  play and for how long, is changed in the code; clicking a cell goes there.
 - While stopped it follows your typing. While playing it shows what you hear.
 
 ### Which code made that sound?

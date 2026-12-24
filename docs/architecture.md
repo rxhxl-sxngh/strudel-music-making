@@ -86,6 +86,7 @@ Sound goes through `src/audio/output.ts`: it starts audio on the first tap or ke
 ## Keyboard, screen readers and colour
 
 - What changes without a screen reader noticing goes through `announce(about, text)` in `access/`. Don't add live regions.
+- A button whose words change while it can be pressed uses `relabel()` from `dom.ts`: Safari drops the click otherwise.
 - What redraws itself hands the focus on, and what opens gives it back to its opener.
 - Nothing may be told by colour alone. Layer colours differ in lightness too, and `layers/tracks.test.ts` measures them as
   colour-blind eyes see them.

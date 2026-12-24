@@ -36,6 +36,20 @@ test('no known barriers on a first visit, at rest and while playing', async ({ a
   await noBarriers(app, 'playing');
 });
 
+test('no known barriers in an open timeline, also for a song put together with arrange()', async ({ app, page }) => {
+  await app.open({ song: `const beat = s("bd*4")\nconst low = note("c2*4").s("sawtooth")\nconst high = note("c5*8").s("triangle")\narrange([2, stack(beat, low)], [2, stack(beat, low, high)])` });
+  await app.play();
+  await page.locator('.sm-toggle').click();
+  await expect(page.locator('.sm-lane')).toHaveCount(3);
+  await noBarriers(app, 'the timeline');
+  // Along the cells to a section where the part plays, and into the code that says so.
+  await page.locator('.sm-lane').nth(2).locator('.sm-block').first().focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(app.editor).toBeFocused();
+  expect(await page.evaluate(() => getSelection()!.toString())).toContain('high');
+});
+
 test('no known barriers in the tools and a quest', async ({ app, page }) => {
   await app.open({ song: SONG });
   for (const [tool, ready] of [
@@ -163,6 +177,24 @@ test('layers can be found in the code, muted and heard alone from the keyboard',
   await layers.getByRole('button', { name: 'bass', exact: true }).press('Enter');
   await expect(app.editor).toBeFocused();
   expect(await page.evaluate(() => getSelection()!.toString())).toContain('note("<c2');
+});
+
+test('the keyboard stays on its layer when a loop makes more of them', async ({ app, page }) => {
+  const loop = (waves: string) => `for (const wave of [${waves}]) {\n  $: note("c3*2").s(wave)\n}`;
+  await app.open({ song: loop('"sine", "square"') });
+  await app.play();
+  const mute = page.locator('#layers').getByRole('button', { name: /mute square/i });
+  await mute.press('Enter');
+  await expect(mute).toHaveAttribute('aria-pressed', 'true');
+  // Played from code, since clicking or typing would move the focus.
+  await page.evaluate((code) => {
+    const { strudelEditor: s } = window as any;
+    s.editor.dispatch({ changes: { from: 0, to: s.editor.state.doc.length, insert: code } });
+    return s.evaluate();
+  }, loop('"sawtooth", "sine", "square"'));
+  await expect(page.locator('.layer-panel__row:visible')).toHaveCount(3);
+  await expect(mute).toBeFocused();
+  await expect(mute).toHaveAttribute('aria-pressed', 'true');
 });
 
 test.describe('with less motion', () => {
