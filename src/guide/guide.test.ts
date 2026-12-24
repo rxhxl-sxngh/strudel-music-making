@@ -72,6 +72,7 @@ test('the bass it offers plays the root of each of your chords', async () => {
 });
 
 test('untouched starters and quest answers are told apart from your own code', () => {
+  for (const s of starters) assert.match(step(starterCode(s), 'yours').see, /what the starter wrote/, s.name);
   for (const s of starters) assert.equal(ids(starterCode(s))[0], 'yours', s.name);
   for (const s of starters) assert.equal(ids(starterCode(s, true))[0], 'yours', s.name);
   const s = step(questSong, 'yours');

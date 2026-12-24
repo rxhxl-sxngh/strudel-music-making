@@ -57,6 +57,9 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
 /** Strudel's untouched Pattern.prototype.p, kept so each evaluation wraps it afresh. */
 let originalP: ((this: any, id: unknown) => any) | undefined;
 
+/** How far into the song to look for a part's first notes. */
+const LOOK_BARS = 64;
+
 export class ArrangePanel {
   readonly root = el('div', 'arr');
   private state: Saved;
@@ -103,7 +106,8 @@ export class ArrangePanel {
       if (typeof id !== 'string' || id.startsWith('_') || id.endsWith('_')) return original.call(this, id);
       let haps: Hap[] = [];
       try {
-        haps = this.queryArc(0, 4).filter((h: Hap) => h.hasOnset());
+        // A part that is held back for the first sections still has a role, a colour and a weight.
+        for (let from = 0; from < LOOK_BARS && !haps.length; from += 4) haps = this.queryArc(from, from + 4).filter((h: Hap) => h.hasOnset());
       } catch {
         // Some patterns can't be queried outside the scheduler; they still play.
       }

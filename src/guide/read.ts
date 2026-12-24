@@ -53,15 +53,17 @@ const SOUND_NUMBERS = /\.(?:attack|att|decay|dec|sustain|sus|release|rel|gain|lp
 /** The same notes and hits give the same text here, however they are laid out, shaped, and whichever bars they play in. */
 const fingerprint = (text: string) => withoutComments(text).trimEnd().replace(/;$/, '').replace(LAST_MASK, '').replace(SOUND_NUMBERS, '').replace(/\s+/g, '');
 
-let shipped: Map<string, Origin> | undefined;
-function originOf(text: string): Origin | null {
+let shipped: Map<string, Set<Origin>> | undefined;
+/** Everywhere this part could come from: a plain beat is in more than one of the app's songs. */
+function originsOf(text: string): Set<Origin> {
   if (!shipped) {
-    shipped = new Map();
-    for (const ex of examples) for (const l of parseLayers(ex.code).layers) shipped.set(fingerprint(l.text), 'example');
-    for (const s of starters) for (const l of s.layers) shipped.set(fingerprint(l.code), 'starter');
-    for (const q of quests) for (const body of Object.values(q.solution)) shipped.set(fingerprint(body), 'quests');
+    const all = (shipped = new Map<string, Set<Origin>>());
+    const add = (code: string, origin: Origin) => void all.set(fingerprint(code), (all.get(fingerprint(code)) ?? new Set()).add(origin));
+    for (const ex of examples) for (const l of parseLayers(ex.code).layers) add(l.text, 'example');
+    for (const s of starters) for (const l of s.layers) add(l.code, 'starter');
+    for (const q of quests) for (const body of Object.values(q.solution)) add(body, 'quests');
   }
-  return shipped.get(fingerprint(text)) ?? null;
+  return shipped.get(fingerprint(text)) ?? new Set();
 }
 
 const PITCHED = /(?<![\w$])(?:note|chord|freq)\(|\.scale\(|\.voicings?\(/;
@@ -96,8 +98,12 @@ export function readCode(code: string): Reading | null {
     if (!text || (kind === 'none' && /^(?:await\s+)?(?:setcp[ms]|samples|hush|register)\b/.test(text))) return [];
     const own = label && !/^[_S]?\$_?$/.test(label) ? label : undefined;
     const role = roleOf(own, text);
-    return [{ name: guessed ? roleLabels[role] : name, label: own, role, start, end: start + text.length, text, origin: originOf(text) }];
+    return [{ name: guessed ? roleLabels[role] : name, label: own, role, start, end: start + text.length, text, origin: null }];
   });
+  const origins = parts.map((p) => originsOf(p.text));
+  // The song most parts could come from is the one they do come from.
+  const likely = (['quests', 'starter', 'example'] as const).map((o) => [o, origins.filter((s) => s.has(o)).length] as const).sort((a, b) => b[1] - a[1]).map(([o]) => o);
+  parts.forEach((p, i) => (p.origin = likely.find((o) => origins[i].has(o)) ?? null));
   const cps = tempoOf(code) ?? DEFAULT_CPS;
   return { code, kind, parts, song: parts.length ? song : null, seconds: parts.length ? song.bars / cps : 0 };
 }

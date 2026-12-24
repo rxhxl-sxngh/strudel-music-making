@@ -120,3 +120,12 @@ test('the picture in Shape is in view on a laptop', async ({ app, page }) => {
   await app.openTab('shape');
   await expect(page.locator('.shp-plot').first()).toBeInViewport({ ratio: 1 });
 });
+
+test('a part that comes in late keeps its colour in Arrange', async ({ app, page }) => {
+  await app.open({ song: 'drums: s("bd*4")\nlead: note("c4*4").s("square")\n  .mask("<0!16 1!16>")' });
+  await app.openTab('arrange');
+  await app.play();
+  const colour = await page.locator('.layer-panel__row', { hasText: 'lead' }).locator('.layer-panel__swatch').evaluate((e) => getComputedStyle(e).backgroundColor);
+  const cell = page.locator('.arr-rowhead', { hasText: 'lead' }).locator('.role');
+  await expect.poll(() => cell.evaluate((e) => { const d = document.createElement('i'); d.style.color = getComputedStyle(e).getPropertyValue('--role'); document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; })).toBe(colour);
+});
