@@ -90,8 +90,6 @@ export interface Token {
   end: number;
   text: string;
   rest: boolean;
-  /** Index into the palette; tokens with the same text share a color. */
-  color: number;
 }
 
 export interface Note {
@@ -155,9 +153,8 @@ export function analyze(content: string, cycle = 0): Xray {
     return [loc.start.offset - 1 + lead, loc.start.offset - 1 + raw.trimEnd().length];
   };
 
-  // Tokens: every value atom, in source order, colored by its text.
+  // Tokens: every value atom, in source order.
   const tokens: Token[] = [];
-  const colorIndex = new Map<string, number>();
   const valueAtoms = new Set<number>();
   const walk = (node: Ast) => {
     if (!node || typeof node !== 'object') return;
@@ -166,8 +163,7 @@ export function analyze(content: string, cycle = 0): Xray {
       const t = String(node.source_);
       valueAtoms.add(start);
       const rest = isRest(t);
-      if (!rest && !colorIndex.has(t)) colorIndex.set(t, colorIndex.size);
-      tokens.push({ start, end: start + t.length, text: t, rest, color: rest ? -1 : colorIndex.get(t)! });
+      tokens.push({ start, end: start + t.length, text: t, rest });
       return;
     }
     if (node.type_ === 'element') return walk(node.source_);
