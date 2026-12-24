@@ -91,8 +91,10 @@ export class App {
     return control;
   }
 
-  openTab(name: string) {
-    return this.page.locator(`#dock [data-tab="${name}"]`).click();
+  /** Open a tool under the visuals. Clicking the one that is open would close it. */
+  async openTab(name: string) {
+    const tab = this.page.locator(`#dock [data-tab="${name}"]`);
+    if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click();
   }
 }
 

@@ -393,3 +393,20 @@
 .xray-notes li::marker {
   color: var(--ui-accent);
 }
+
+/* Nothing to show yet: one quiet line. */
+@media (min-width: 801px) and (min-height: 501px) {
+  .xray:has(> .xray-empty:not([hidden])) {
+    display: flex;
+    gap: 12px;
+    align-items: baseline;
+    padding-block: 6px;
+  }
+
+  .xray > .xray-empty {
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}

@@ -25,9 +25,13 @@ export interface LayerPanelOptions {
   onSelectLayer?: (layer: Layer) => void;
   /** Called after mute/solo changes, e.g. to drop already-drawn future events of silenced parts. */
   onAudibilityChange?: () => void;
+  /** Show a full row per layer, not just a chip with its name, mute and solo. Remembered once the user picks. */
+  startOpen?: boolean;
   /** How many past cycles the history strip shows. */
   historyCycles?: number;
 }
+
+const STORAGE = 'smm:layers';
 
 /** Events that carry no mini-notation location can't be traced to a layer; they go here. */
 const OTHER_KEY = '__other__';
@@ -60,7 +64,7 @@ interface Onset {
 
 export class LayerPanel {
   readonly root: HTMLElement;
-  private opts: Required<Omit<LayerPanelOptions, 'onSelectLayer' | 'onAudibilityChange'>> & Pick<LayerPanelOptions, 'onSelectLayer' | 'onAudibilityChange'>;
+  private opts: Required<Omit<LayerPanelOptions, 'startOpen' | 'onSelectLayer' | 'onAudibilityChange'>> & Pick<LayerPanelOptions, 'onSelectLayer' | 'onAudibilityChange'>;
   private layers: Layer[] = [];
   private pendingLayers: Layer[] | null = null;
   private trackList = new TrackList();
@@ -98,11 +102,11 @@ export class LayerPanel {
     this.root.className = 'layer-panel';
     this.root.innerHTML = `
       <header class="layer-panel__header">
-        <h2>Layers</h2>
+        <h2><button type="button" class="layer-panel__toggle"></button></h2>
         <button type="button" class="layer-panel__clear" hidden>Unmute all</button>
       </header>
       <ol class="layer-panel__list"></ol>
-      <p class="layer-panel__empty">Evaluate a pattern that uses <code>stack(...)</code> or <code>$:</code> blocks to see its layers here.</p>`;
+      <p class="layer-panel__empty">Press Play, and each part of your song shows up here to mute or hear alone.</p>`;
     this.listEl = this.root.querySelector('.layer-panel__list')!;
     this.emptyEl = this.root.querySelector('.layer-panel__empty')!;
     this.clearBtn = this.root.querySelector('.layer-panel__clear')!;
@@ -112,9 +116,24 @@ export class LayerPanel {
       this.refreshButtons();
       this.opts.onAudibilityChange?.();
     });
+    const saved = localStorage.getItem(STORAGE);
+    this.setOpen(saved ? saved === 'open' : (options.startOpen ?? true));
+    this.root.querySelector('.layer-panel__toggle')!.addEventListener('click', () => {
+      const open = this.root.classList.contains('is-compact');
+      this.setOpen(open);
+      localStorage.setItem(STORAGE, open ? 'open' : 'closed');
+    });
     container.appendChild(this.root);
     this.loop = this.loop.bind(this);
     this.raf = requestAnimationFrame(this.loop);
+  }
+
+  private setOpen(open: boolean): void {
+    this.root.classList.toggle('is-compact', !open);
+    const toggle = this.root.querySelector<HTMLButtonElement>('.layer-panel__toggle')!;
+    toggle.textContent = `${open ? '▾' : '▸'} Layers`;
+    toggle.title = open ? 'Show only names, mute and solo' : 'Show what every layer plays';
+    toggle.setAttribute('aria-expanded', String(open));
   }
 
   /**

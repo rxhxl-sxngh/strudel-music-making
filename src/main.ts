@@ -51,6 +51,7 @@ import type { StageMode } from './stagemode';
 import { previewHaps } from './stagemode/preview';
 import { loadLater } from './loadLater';
 import { SongMap, seekTo } from './songmap';
+import { Splitter } from './layout/Splitter';
 import { NumberScrub } from './scrub';
 import { loadSoundPacks } from './sounds/packs';
 import type { Plan } from './sounds/insert';
@@ -181,6 +182,8 @@ const prebake = async () => {
 // ---- layer panel: one row per $: block or stack() part, with mute/solo and activity
 
 const layerPanel = new LayerPanel($('layers'), {
+  // The stage already draws every layer. A phone's page scrolls, so there the rows cost nothing.
+  startOpen: !!phoneLayout?.matches,
   getTime: () => (editor.repl.scheduler.started ? editor.repl.scheduler.now() : null),
   onSelectLayer: (layer) => {
     editor.editor.dispatch({ selection: { anchor: layer.start, head: layer.end }, scrollIntoView: true });
@@ -412,7 +415,7 @@ if (isTouch) {
   // Phone screens are narrow: wrap long lines instead of making people scroll sideways.
   editor.changeSetting('isLineWrappingEnabled', true);
   editor.changeSetting('fontSize', 16);
-  hintEl.textContent = 'Tap ▶ Play to start';
+  $('stage-hint-text').textContent = 'Tap ▶ Play to start';
 }
 
 // ---- code-to-sound linking: sounding code glows, notes point back to their code
@@ -512,9 +515,10 @@ scrub = new NumberScrub(editor.editor, {
   onLayer: (key) => layerPanel.setTweaked(key),
 });
 
-// ---- dock tabs
+// ---- dock tabs: one tool at a time, or none, which leaves the space to the visuals
 
-const STORAGE_TAB = 'smm:tab';
+/** The open tool, or '' when the user closed it. */
+const STORAGE_TAB = 'smm:tool';
 const dockEl = $<HTMLDivElement>('dock');
 const dockBody = $<HTMLDivElement>('dock-body');
 /** What to do when the tab of a part that loads later is opened. */
@@ -537,9 +541,26 @@ const tabs = [...dockEl.querySelectorAll<HTMLButtonElement>('[data-tab]')];
 const questSlot = $('quest-slot');
 const workspace = document.querySelector<HTMLElement>('.workspace')!;
 let openTab = '';
+const questHint = $('stage-hint-quests');
+/** An open quest gets more room. Beginners find the quests on the empty stage, until they have done one or have them open. */
+function updateQuestState() {
+  dockEl.classList.toggle('in-quest', openTab === 'quests' && quests.isOpen);
+  questHint.hidden = openTab === 'quests' || quests.isOpen || quests.progress.done > 0;
+}
+questHint.querySelector('button')!.addEventListener('click', () => {
+  showTab('quests');
+  quests.start();
+});
 function collapseDock() {
   dockEl.classList.add('collapsed');
+  dockBody.replaceChildren();
   for (const t of tabs) t.setAttribute('aria-selected', 'false');
+  updateQuestState();
+}
+function closeTool() {
+  openTab = '';
+  localStorage.setItem(STORAGE_TAB, '');
+  collapseDock();
 }
 function showTab(name: string) {
   if (!panels[name]) name = 'quests';
@@ -550,16 +571,50 @@ function showTab(name: string) {
   dockBody.replaceChildren(panels[name]);
   fillPanel.get(panels[name])?.();
   for (const t of tabs) t.setAttribute('aria-selected', String(t.dataset.tab === name));
+  updateQuestState();
 }
-tabs.forEach((t) => t.addEventListener('click', () => showTab(t.dataset.tab!)));
+for (const t of tabs) {
+  t.addEventListener('click', () => {
+    // Next to the visuals a second click gives them the space back. On a phone there is nothing to win.
+    if (t.dataset.tab === openTab && !phoneLayout?.matches) closeTool();
+    else showTab(t.dataset.tab!);
+  });
+}
 $('dock-collapse').addEventListener('click', () => {
-  openTab = '';
-  collapseDock();
+  const tab = tabs.find((t) => t.dataset.tab === openTab);
+  closeTool();
+  tab?.focus();
 });
-showTab(localStorage.getItem(STORAGE_TAB) ?? 'quests');
+const lastTool = localStorage.getItem(STORAGE_TAB) ?? (phoneLayout?.matches ? 'quests' : '');
+if (lastTool) showTab(lastTool);
+else collapseDock();
+
+// ---- dividers: how much room the code and the open tool get
+
+workspace.append(
+  new Splitter({
+    area: workspace,
+    axis: 'x',
+    variable: '--code-width',
+    storageKey: 'smm:code-width',
+    label: 'Width of the code',
+    range: { min: 28, max: 70 },
+  }).root,
+);
+dockEl.prepend(
+  new Splitter({
+    area: document.querySelector<HTMLElement>('.stage-pane')!,
+    axis: 'y',
+    variable: '--tool-height',
+    storageKey: 'smm:tool-height',
+    label: 'Height of the open tool',
+    range: { min: 25, max: 70 },
+  }).root,
+);
 
 // On a phone the dock is a long scroll below the code, so an open quest moves up next to it.
 placeQuests = () => {
+  updateQuestState();
   const up = !!phoneLayout?.matches && quests.isOpen;
   if (up !== questSlot.hidden) return;
   questSlot.hidden = !up;
