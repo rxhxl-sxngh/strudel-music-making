@@ -126,7 +126,10 @@ export const test = base.extend<{ sites: SiteMode; app: App }>({
     await fakeSampleSites(context, sites);
     await page.addInitScript(meterSpeakers);
     const errors: string[] = [];
-    page.on('pageerror', (e) => errors.push(String(e)));
+    page.on('pageerror', (e) => {
+      // Safari reports every download that fails here, also when the app catches it.
+      if (!/^(FetchEvent\.respondWith received an error|Fetch API cannot load)/.test(String(e))) errors.push(String(e));
+    });
     await use(new App(page));
     expect(errors, 'errors nothing in the app caught').toEqual([]);
   },

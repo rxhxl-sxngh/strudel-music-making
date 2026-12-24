@@ -91,6 +91,11 @@ export class Recorder {
     }
   }
 
+  /** A recording is being made, or is waiting to be downloaded. */
+  get holdsWork() {
+    return this.state !== 'idle' || this.popover.isOpen;
+  }
+
   /** A getter, so the check after an await sees the state as it is then. */
   private get isWaiting() {
     return this.state === 'waiting';

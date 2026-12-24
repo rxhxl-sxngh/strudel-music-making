@@ -1,4 +1,6 @@
 import { getAudioContext, soundMap, superdough } from '@strudel/webaudio';
+import { fileOf } from '../audio/preload';
+import { failureOf } from '../offline/soundFetch';
 import type { Machine, Sound } from './catalog';
 
 /** Cut group for previews, so a new one stops a long sample still ringing from the last. */
@@ -6,6 +8,13 @@ const CUT = 'sound-browser';
 
 /** The newest preview wins: slow downloads of older ones stay silent. */
 let latest = 0;
+
+/** Plays one event. Rejects if its file can't be fetched right now, rather than wait until it can. */
+function playEvent(value: Record<string, unknown>, at: number, seconds: number): Promise<unknown> {
+  const file = fileOf(value);
+  const playing = superdough({ ...value }, at, seconds);
+  return file ? Promise.race([playing, failureOf(file)]) : playing;
+}
 
 /**
  * Plays, and tries once more shortly after if that fails: when a preview is the
@@ -29,7 +38,7 @@ async function attempt(id: number, play: () => Promise<void>): Promise<void> {
 async function trigger(value: Record<string, unknown>, delay: number, seconds: number): Promise<boolean> {
   const ac = getAudioContext();
   const at = ac.currentTime + delay;
-  await superdough({ ...value }, at, seconds);
+  await playEvent(value, at, seconds);
   return ac.currentTime < at;
 }
 
@@ -91,9 +100,9 @@ async function playBeat(id: number, machine: Machine): Promise<void> {
   }
   if (!hits.length) return playSound(id, machine.parts[0], 0);
   // Fetch every file first: a beat with half its drums still loading tells you nothing.
-  await Promise.all([...new Set(hits.map((h) => h.s))].map((s) => superdough({ s, gain: 0 }, getAudioContext().currentTime + 0.01, 0.01)));
+  await Promise.all([...new Set(hits.map((h) => h.s))].map((s) => playEvent({ s, gain: 0 }, getAudioContext().currentTime + 0.01, 0.01)));
   if (id !== latest) return;
-  await Promise.all(hits.map((h) => superdough({ s: h.s, gain: h.gain }, getAudioContext().currentTime + h.at, 0.2)));
+  await Promise.all(hits.map((h) => playEvent({ s: h.s, gain: h.gain }, getAudioContext().currentTime + h.at, 0.2)));
 }
 
 const LOAD_LIMIT = 6000;
@@ -105,6 +114,6 @@ export async function loadSoundsOf(haps: { value: Record<string, unknown> }[]): 
   const ac = getAudioContext();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error('sounds took too long')), LOAD_LIMIT)));
-  const all = Promise.all([...wanted.values()].map((value) => superdough({ ...value, gain: 0 }, ac.currentTime + 0.01, 0.01)));
+  const all = Promise.all([...wanted.values()].map((value) => playEvent({ ...value, gain: 0 }, ac.currentTime + 0.01, 0.01)));
   await Promise.race([all, late]).finally(() => clearTimeout(timer));
 }

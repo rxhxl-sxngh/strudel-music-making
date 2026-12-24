@@ -4,6 +4,11 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="description" content="Make songs with Strudel in the browser and watch them as they play." />
+    <!-- The build writes its name here; see scripts/offlinePlugin.ts. -->
+    <meta name="build" content="dev" />
+    <meta name="theme-color" content="#181b22" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <!-- Lists of sample sounds, fetched while the code downloads. Same addresses as in main.ts and sounds/packs.ts. -->
     <link rel="preload" as="fetch" crossorigin href="https://raw.githubusercontent.com/tidalcycles/dirt-samples/main/strudel.json" />
@@ -32,6 +37,7 @@
           <button id="stage-mode" title="Fullscreen: every layer of your code plays its own visual">⛶ Stage</button>
           <button id="record">● Record</button>
           <button id="share" title="Get a link that opens this song">Share</button>
+          <button id="install" hidden>Install app</button>
         </div>
       </div>
     </header>

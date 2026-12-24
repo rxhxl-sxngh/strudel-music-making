@@ -15,7 +15,7 @@ const map = (names: string[], base: string) => ({
 });
 
 /** A 440 Hz tone, 0.2 s, 16-bit mono. */
-function tone(): Buffer {
+export function tone(): Buffer {
   const rate = 22050;
   const frames = rate / 5;
   const wav = Buffer.alloc(44 + frames * 2);

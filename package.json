@@ -9,7 +9,7 @@
     "dev": "vite",
     "build": "npm run typecheck && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.worker.json",
     "test": "node --test \"src/**/*.test.ts\"",
     "measure": "node scripts/measure.ts",
     "loudness": "node scripts/loudness.ts",

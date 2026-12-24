@@ -1,0 +1,63 @@
+/* The strip takes the status line's row in the page's grid, which moves one down. */
+.app-notes {
+  grid-row: 4;
+  min-width: 0;
+}
+
+.app-notes ~ .statusbar {
+  grid-row: 5;
+}
+
+.app-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0;
+  padding: 6px max(16px, env(safe-area-inset-right)) 6px max(16px, env(safe-area-inset-left));
+  border-top: 1px solid var(--ui-border);
+  background: #222733;
+  font-size: 13px;
+}
+
+.app-note[hidden] {
+  display: none;
+}
+
+.app-note > span {
+  flex: 1 1 220px;
+}
+
+p.app-note {
+  color: var(--ui-warm);
+}
+
+/* Phones have room for one note. The new version can wait until the sounds are there. */
+@media (max-width: 800px), (max-height: 500px) {
+  .app-note:not([hidden]) + .app-note {
+    display: none;
+  }
+
+  .app-note {
+    padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right));
+  }
+
+  .app-note > span {
+    flex-basis: 100%;
+  }
+}
+
+/* Only in the More menu of small screens. */
+#install {
+  display: none;
+}
+
+@media (max-width: 1180px), (max-height: 500px) {
+  #install:not([hidden]) {
+    display: block;
+  }
+}
+
+.popover .install-note {
+  color: var(--ui-muted);
+}

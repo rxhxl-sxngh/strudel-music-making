@@ -42,6 +42,21 @@ The code and the visuals come first; everything else opens when you want it.
 - Drag the line between code and visuals, or the top edge of an open tool. The arrow keys work too, and a
   double-click resets. All of this is remembered.
 
+### Installing it, and working offline
+
+- **iPhone and iPad**: open the browser's Share menu and choose **Add to Home Screen**. **Android**: **⋯ More**, then
+  **Install app**. **Computers**: the install button in the address bar of Chrome or Edge.
+- After one visit the app opens without a connection, installed or not. Sounds work offline once they have been
+  loaded on that device; the ones played longest ago go when they take more than 200 MB.
+- If a sound can't be loaded, a line at the bottom names it. The app keeps trying, and it comes in by itself.
+- A new version is fetched in the background and used the next time the app opens. If you are in the middle of
+  something, a note offers to switch; nothing reloads by itself after you have touched the page.
+- On an iPhone the installed app has its own storage, so songs made in Safari have to be copied over.
+
+For developers: `src/offline/worker/sw.ts` is the service worker, and `scripts/offlinePlugin.ts` adds it to the build
+(there is none under `npm run dev`). To turn it all off, set `OFFLINE` to `false` in `src/offline/switch.ts` and release.
+**Never remove or rename `sw.js`**: browsers that have the worker would be stuck with it.
+
 ### When something is wrong
 
 Run code with a mistake in it and a note appears under the line, in plain words, with a wavy line
