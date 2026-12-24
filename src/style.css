@@ -26,7 +26,7 @@ body {
 
 body {
   display: grid;
-  grid-template-rows: auto 1fr auto;
+  grid-template-rows: auto 1fr auto auto;
   height: 100vh;
   height: 100dvh;
 }
@@ -63,6 +63,16 @@ body {
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
+}
+
+/* In the bar on wide screens; see the phone section for the menu it turns into. */
+.more-menu {
+  display: contents;
+}
+
+#more,
+.symbols[hidden] {
+  display: none;
 }
 
 button,
@@ -189,7 +199,25 @@ button:disabled {
   opacity: 0;
 }
 
+/* Named rows, because the symbol row is usually hidden. */
+.symbols {
+  grid-row: 3;
+  display: flex;
+  gap: 4px;
+  padding: 4px 6px;
+  border-top: 1px solid var(--ui-border);
+  background: var(--ui-panel);
+}
+
+.symbols button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0;
+  font: 16px ui-monospace, monospace;
+}
+
 .statusbar {
+  grid-row: 4;
   display: flex;
   justify-content: space-between;
   gap: 12px;
@@ -733,7 +761,7 @@ button.primary.small {
 @media (max-width: 800px), (max-height: 500px) {
   body {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
   }
 
   .topbar {
@@ -744,34 +772,72 @@ button.primary.small {
     display: none;
   }
 
-  /* One row that scrolls sideways, however many buttons it holds. */
+  /* Play, Stop, New song and More always fit; the rest is in the More menu. */
   .controls {
     flex: 1 1 auto;
     min-width: 0;
     flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
   }
 
   .controls > * {
     flex: none;
-  }
-
-  #play,
-  #stop {
-    position: sticky;
-    z-index: 1;
+    white-space: nowrap;
   }
 
   #play {
-    left: 0;
     min-width: 96px;
-    box-shadow: -8px 0 0 var(--ui-panel);
   }
 
-  #stop {
-    left: 104px;
-    box-shadow: -8px 0 0 var(--ui-panel), 8px 0 8px var(--ui-panel);
+  #more {
+    display: block;
+    margin-left: auto;
+  }
+
+  /* A recording or its countdown must not be out of sight. */
+  .controls:has(#record.recording) #more {
+    border-color: var(--ui-error);
+    background: #3a2026;
+  }
+
+  .controls:has(#record.waiting) #more {
+    border-color: var(--ui-warm);
+  }
+
+  .more-menu {
+    display: none;
+  }
+
+  .more-menu.open {
+    position: fixed;
+    z-index: 30;
+    top: 56px;
+    right: max(8px, env(safe-area-inset-right));
+    display: grid;
+    gap: 8px;
+    width: min(280px, calc(100vw - 16px));
+    max-height: calc(100dvh - 64px);
+    overflow: auto;
+    padding: 12px;
+    border: 1px solid var(--ui-border);
+    border-radius: 10px;
+    background: var(--ui-panel);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+  }
+
+  .more-menu .field {
+    display: grid;
+    grid-template-columns: 64px minmax(0, 1fr);
+  }
+
+  .more-menu > button {
+    text-align: left;
+  }
+
+  /* What people look for first goes on top. */
+  .more-menu #stage-mode,
+  .more-menu #record,
+  .more-menu #share {
+    order: -1;
   }
 
   .workspace {
@@ -789,8 +855,18 @@ button.primary.small {
     height: max(220px, 42dvh);
   }
 
+  /* With a quest above it, the editor is only as tall as its code. */
+  #quest-slot:not([hidden]) ~ .editor-pane.with-xray #editor {
+    height: auto;
+    max-height: max(220px, 42dvh);
+  }
+
   .editor-pane .xray {
     max-height: none;
+  }
+
+  .editor-pane .xray-head {
+    flex-wrap: wrap;
   }
 
   .stage-pane {
@@ -863,6 +939,56 @@ button.primary.small {
 
   .credits {
     flex: none;
+  }
+
+  .typing .credits {
+    display: none;
+  }
+}
+
+/* A phone on its side: the quest and its code fit next to each other. */
+@media (min-width: 600px) and (max-height: 500px) {
+  .workspace:has(> #quest-slot:not([hidden])) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    /* Full-height rows; auto ones would squeeze the editor to fit the screen. */
+    grid-auto-rows: max-content;
+  }
+
+  .workspace > #quest-slot:not([hidden]) ~ .stage-pane {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 430px) {
+  .topbar .controls {
+    gap: 6px;
+  }
+
+  .controls > button {
+    padding: 6px 9px;
+  }
+}
+
+@media (max-width: 360px) {
+  #stop .word,
+  #more .word {
+    display: none;
+  }
+
+  #stop,
+  #more {
+    min-width: 44px;
+  }
+
+  .dock-tabs {
+    gap: 0;
+    padding: 4px 4px 0;
+  }
+
+  .dock-tabs button {
+    padding: 6px 4px;
+    font-size: 13px;
   }
 }
 

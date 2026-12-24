@@ -49,6 +49,22 @@ for (const s of starters) {
   }
 }
 
+test('music starts within the first few lines, before the explanations', () => {
+  for (const s of starters) {
+    const lines = starterCode(s).split('\n');
+    assert.ok(lines.findIndex((l) => l.startsWith('drums:')) <= 4, s.name);
+  }
+});
+
+test('comments wrap by hand on a laptop and are left to the editor on a phone', () => {
+  for (const s of starters) {
+    const comments = (code: string) => code.split('\n').filter((l) => l.startsWith('//'));
+    assert.ok(comments(starterCode(s)).every((l) => l.length <= 57));
+    assert.equal(comments(starterCode(s, true)).length, 2 + 2 * s.layers.length);
+    assert.ok(isStarterCode(starterCode(s, true)));
+  }
+});
+
 test('every starter has drums, bass, chords and melody', () => {
   for (const s of starters) assert.deepEqual(s.layers.map((l) => l.label), ['drums', 'bass', 'chords', 'melody']);
 });

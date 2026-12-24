@@ -283,8 +283,49 @@
   font: 12px/1.5 ui-monospace, monospace;
 }
 
-.starter-quests {
-  margin-left: 10px;
+/* ---- phones: the open quest sits above the code, so it has to be short */
+
+#quest-slot {
+  padding: 8px 12px 10px;
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-panel);
+}
+
+#quest-slot[hidden],
+.stage-mode-on #quest-slot {
+  display: none;
+}
+
+.quests.compact .quest-ruler,
+.quests.compact .quest-message {
+  margin-left: 76px;
+}
+
+.quests.compact .quest-lane {
+  grid-template-columns: 76px minmax(0, 1fr);
+}
+
+.quests.compact .quest-legend {
+  margin-left: 0;
+}
+
+.quests.compact .quest-verdict {
+  margin: 6px 0;
+}
+
+.quest-all {
+  margin: 4px 0 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--ui-border);
+}
+
+details.quest-idea {
+  margin-bottom: 6px;
+}
+
+details.quest-idea summary {
+  padding: 4px 0;
+  cursor: pointer;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -3,7 +3,7 @@ import { transpiler } from '@strudel/transpiler';
 import { valueToMidi } from '../pianoroll/pitch';
 import { capturePatterns, checkQuest, eventsOf, type LaneResult, type Layers, type Mark } from './check';
 import { answerText, applySolution, CPS, findLayer, isQuestCode, questCode, quests, solvedLayers, type Lane, type Quest } from './quests';
-import { playKey } from '../touch';
+import { pressPlay } from '../touch';
 import './quests.css';
 
 const STORAGE = 'smm:quests';
@@ -29,6 +29,8 @@ export interface QuestHost {
   playPattern(pattern: unknown, cps: number): void;
   /** Put the cursor somewhere in the editor. */
   focusAt(offset: number): void;
+  /** A quest was opened or left, so the panel may belong somewhere else on the page. */
+  onOpenChange(): void;
   /** Resolves once Strudel's functions are in scope, so targets can be built. */
   ready: Promise<void>;
 }
@@ -87,6 +89,9 @@ export class QuestPanel {
   private listening = false;
   /** Set when this run is the one that solved the quest, for the celebration. */
   private justPassed = false;
+  private isCompact = false;
+  private stepsOpen = false;
+  private ideaOpen = false;
   private captured = new Map<string, any>();
   private targets = new Map<number, Promise<Layers>>();
   private playheads: HTMLElement[] = [];
@@ -108,6 +113,41 @@ export class QuestPanel {
 
   private get passed() {
     return !!this.results?.length && this.results.every((r) => r.pass);
+  }
+
+  /** A quest is open and its song is in the editor. */
+  get isOpen() {
+    return this.inQuest;
+  }
+
+  get progress() {
+    return { done: this.state.done.length, total: quests.length, next: this.state.index + 1 };
+  }
+
+  /** The short form for phones: the quest list and the explanation fold away. */
+  get compact() {
+    return this.isCompact;
+  }
+
+  set compact(on: boolean) {
+    if (on === this.isCompact) return;
+    this.isCompact = on;
+    this.render();
+  }
+
+  /** Open the quest the player is on, and let them hear where it starts. */
+  start() {
+    if (this.inQuest) return;
+    this.resume();
+    const code = this.host.getCode();
+    void this.host.ready.then(() => {
+      if (this.inQuest && this.host.getCode() === code) this.host.evaluate();
+    });
+  }
+
+  private resume() {
+    if (this.state.questCode) this.open(this.state.index, this.state.questCode);
+    else this.go(this.state.index);
   }
 
   // ---- hooks for the REPL
@@ -168,6 +208,7 @@ export class QuestPanel {
     this.state.away = shared || !isQuestCode(this.host.getCode());
     this.error = false;
     this.save();
+    this.host.onOpenChange();
     void this.showTarget();
   }
 
@@ -240,10 +281,12 @@ export class QuestPanel {
     this.state = { ...this.state, active: true, away: false, index, questCode: code };
     this.hintsShown = 0;
     this.answerShown = false;
+    this.stepsOpen = false;
     this.listening = false;
     this.error = false;
     this.save();
     void this.showTarget();
+    this.host.onOpenChange();
     this.root.parentElement?.scrollTo(0, 0);
     this.focusLayer(code);
     // Running it straight away shows the tests failing, which says what is left to do.
@@ -260,8 +303,6 @@ export class QuestPanel {
   }
 
   private focusLayer(code: string) {
-    // On a touch screen this would pop up the keyboard over the quest.
-    if (matchMedia('(pointer: coarse)').matches) return;
     const layer = findLayer(code, this.quest.layer);
     if (layer) this.host.focusAt(layer.end);
   }
@@ -276,7 +317,9 @@ export class QuestPanel {
       this.host.openSong(stash);
       if (this.host.isPlaying()) this.host.evaluate();
     }
+    this.stepsOpen = false;
     this.render();
+    this.host.onOpenChange();
   }
 
   // ---- state
@@ -304,7 +347,9 @@ export class QuestPanel {
 
   private render() {
     this.playheads = [];
-    this.root.replaceChildren(this.stepper(), ...(this.state.active ? this.questView() : this.intro()));
+    this.root.classList.toggle('compact', this.isCompact);
+    const view = this.state.active ? this.questView() : this.intro();
+    this.root.replaceChildren(...(this.isCompact ? [] : [this.stepper()]), ...view);
   }
 
   private stepper() {
@@ -332,7 +377,7 @@ export class QuestPanel {
     const started = this.state.done.length > 0 || this.state.questCode !== null;
     const actions = el('div', 'quest-actions');
     const start = button('primary', started ? `Continue with quest ${this.state.index + 1}` : 'Start with one kick', () =>
-      this.state.questCode ? this.open(this.state.index, this.state.questCode) : this.go(this.state.index),
+      this.start(),
     );
     start.dataset.test = 'quests-start';
     actions.append(start);
@@ -360,12 +405,32 @@ export class QuestPanel {
       'Your quest song is kept, so you can continue later',
     );
     leave.dataset.test = 'quests-leave';
-    head.append(leave);
-
-    const parts: HTMLElement[] = [head, el('p', 'quest-goal', q.goal)];
-    const idea = el('p', 'quest-idea');
-    idea.append(el('b', '', 'In code terms: '), q.idea);
-    parts.push(idea);
+    const parts: HTMLElement[] = [head];
+    if (this.isCompact) {
+      const toggle = button('small quest-toggle', `${index + 1} of ${quests.length} ${this.stepsOpen ? '▴' : '▾'}`, () => {
+        this.stepsOpen = !this.stepsOpen;
+        this.render();
+        this.root.querySelector<HTMLElement>('.quest-toggle')?.focus();
+      });
+      toggle.setAttribute('aria-expanded', String(this.stepsOpen));
+      toggle.setAttribute('aria-label', `Quest ${index + 1} of ${quests.length}. All quests`);
+      head.append(toggle);
+      if (this.stepsOpen) {
+        const all = el('div', 'quest-all');
+        all.append(this.stepper(), leave);
+        parts.push(all);
+      }
+      const idea = el('details', 'quest-idea');
+      idea.open = this.ideaOpen;
+      idea.addEventListener('toggle', () => (this.ideaOpen = idea.open));
+      idea.append(el('summary', '', 'What is this in code terms?'), el('p', '', q.idea));
+      parts.push(el('p', 'quest-goal', q.goal), idea);
+    } else {
+      head.append(leave);
+      const idea = el('p', 'quest-idea');
+      idea.append(el('b', '', 'In code terms: '), q.idea);
+      parts.push(el('p', 'quest-goal', q.goal), idea);
+    }
     if (this.state.away) parts.push(this.awayNotice());
     parts.push(this.ghost(), this.verdict(), this.actions());
     if (!this.state.away && (this.hintsShown || this.answerShown)) parts.push(this.help());
@@ -490,18 +555,18 @@ export class QuestPanel {
       line.classList.add('fail');
       line.textContent = 'The code has an error, so the tests did not run. The message is at the bottom left of the page.';
     } else if (this.listening) {
-      line.textContent = this.state.away ? 'You are hearing the target.' : `You are hearing the target. To go back to your version, ${playKey}.`;
+      line.textContent = this.state.away ? 'You are hearing the target.' : `You are hearing the target. To go back to your version, ${pressPlay}.`;
     } else if (this.state.away) {
       line.textContent = 'The tests run again once the quest song is back in the editor.';
     } else if (this.untested || !this.results) {
-      line.textContent = `Edit the code, then ${playKey} to hear it and run the tests.`;
+      line.textContent = `Edit the code, then ${pressPlay} to hear it and run the tests.`;
     } else if (this.passed) {
       line.classList.add('pass');
       line.append(el('b', '', last ? 'You made a song. ' : 'All tests pass. '), this.quest.won);
       if (last) line.append(' It is yours to keep changing: Share copies a link to it, and Takes has every version you ran.');
     } else {
       const ok = this.results.filter((r) => r.pass).length;
-      line.textContent = `${ok} of ${this.results.length} ${this.results.length === 1 ? 'test' : 'tests'} passing. Edit the code and ${playKey} to run again.`;
+      line.textContent = `${ok} of ${this.results.length} ${this.results.length === 1 ? 'test' : 'tests'} passing. Edit the code and ${pressPlay} to test it again.`;
     }
     return line;
   }

@@ -261,13 +261,12 @@ export const starters: Starter[] = [
   },
 ];
 
-/** Wraps a comment to about 57 columns (the editor pane's width), each line starting with "// ". */
-function comment(text: string, prefix = ''): string {
-  const words = (prefix + text).split(' ');
+/** Wraps a comment to `width` columns, each line starting with "// ". */
+function comment(text: string, width: number): string {
   const lines: string[] = [];
   let line = '';
-  for (const w of words) {
-    if (line && (line + ' ' + w).length > 54) {
+  for (const w of text.split(' ')) {
+    if (line && (line + ' ' + w).length > width) {
       lines.push(line);
       line = w;
     } else line = line ? `${line} ${w}` : w;
@@ -276,25 +275,29 @@ function comment(text: string, prefix = ''): string {
   return lines.map((l) => `// ${l}`).join('\n');
 }
 
-/** The editor code for a starter. */
-export function starterCode(s: Starter): string {
+/** Fits the editor pane on a laptop. */
+const WIDE = 54;
+
+/**
+ * The editor code for a starter. The music comes first and each layer's notes
+ * sit under it, so the first thing on screen, even on a phone, is code that
+ * plays. With `softWrap`, comments stay on one line for an editor that wraps
+ * long lines itself; hard-wrapped ones would break twice on a narrow screen.
+ */
+export function starterCode(s: Starter, softWrap = false): string {
+  const width = softWrap ? Infinity : WIDE;
   const head = [
     `// ${s.name} starter · ${s.bpm} BPM · ${s.key}`,
-    comment(s.vibe),
-    comment(
-      'Four layers, each named by a label (drums:, bass:, ...). The layer panel lets you mute or solo each one. Change one thing, press Play (or Ctrl+Enter), listen.',
-    ),
-    '',
-    `// ${s.bpm} beats a minute, 4 beats a bar: one cycle = one bar`,
-    `setcpm(${s.bpm}/4)`,
+    '// Change one thing, press Play, listen.',
+    `setcpm(${s.bpm}/4) // one loop = one bar`,
   ];
   const body = s.layers.map((l) =>
-    [comment(l.what, `${l.label.toUpperCase()}: `), comment(l.tryThis, 'Try: '), `${l.label}: ${l.code}`].join('\n'),
+    [`${l.label}: ${l.code}`, comment(l.what, width), comment(`Try: ${l.tryThis}`, width)].join('\n'),
   );
   return [...head, ...body.map((b) => `\n${b}`)].join('\n') + '\n';
 }
 
 /** True when this exact code is one of the starters, unedited. */
 export function isStarterCode(code: string): boolean {
-  return starters.some((s) => starterCode(s) === code);
+  return starters.some((s) => starterCode(s) === code || starterCode(s, true) === code);
 }
