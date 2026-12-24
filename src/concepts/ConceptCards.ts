@@ -1,5 +1,6 @@
 import { StateEffect, StateField, type Range } from '@codemirror/state';
 import { Decoration, EditorView, type DecorationSet } from '@codemirror/view';
+import { playEvents, type Preview } from '../audio/playEvents';
 import { cardById, cards, type Card } from './cards.ts';
 import { artPicture, eventPictures, toEvents, type PicHost } from './picture.ts';
 import { findSpots, spotAt, type Spot } from './spots.ts';
@@ -50,10 +51,6 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
   if (cls) e.className = cls;
   if (text !== undefined) e.textContent = text;
   return e;
-}
-
-interface Preview {
-  stop(): void;
 }
 
 export class ConceptCards {
@@ -376,45 +373,27 @@ export class ConceptCards {
     return b;
   }
 
-  /** Schedules events just ahead of time, so closing the card stops the sound within a moment. */
   private startPreview(haps: Hap[], cycles: number, pic: HTMLElement, done: () => void): Preview {
-    const cps = (cycles > 2 ? 1.5 : 1) / LOOP_SECONDS;
-    const queue = haps.filter((h) => h.whole && h.hasOnset()).sort((a, b) => a.whole!.begin.valueOf() - b.whole!.begin.valueOf());
     const head = pic.querySelector<SVGElement>('.cc-playhead');
-    const start = this.host.audioTime() + 0.12;
-    // One loop is short; play it twice so the ear gets a second look.
-    const total = cycles === 1 ? 2 : cycles;
-    let pass = 0;
-    let next = 0;
-    let timer: number | undefined;
-    const stop = () => {
-      clearInterval(timer);
-      head?.classList.remove('on');
-      if (this.preview === preview) this.preview = null;
-      done();
-    };
-    const preview: Preview = { stop };
-    const tick = () => {
-      const now = this.host.audioTime();
-      const loops = (now - start) * cps;
-      while (pass * cycles < total) {
-        if (next >= queue.length) {
-          next = 0;
-          pass++;
-          continue;
+    const preview: Preview = playEvents(this.host, haps, {
+      cycles,
+      cps: (cycles > 2 ? 1.5 : 1) / LOOP_SECONDS,
+      // One loop is short; play it twice so the ear gets a second look.
+      passes: cycles === 1 ? 2 : 1,
+      onTick: (loops) => {
+        if (head) {
+          const x = Number(head.dataset.left) + (((Math.max(0, loops) % cycles) / cycles) * Number(head.dataset.width));
+          head.setAttribute('transform', `translate(${x - Number(head.dataset.left)} 0)`);
+          head.classList.toggle('on', loops >= 0);
         }
-        const at = start + (pass * cycles + queue[next].whole!.begin.valueOf()) / cps;
-        if (at > now + 0.15) break;
-        this.host.playHap(queue[next++], Math.max(at, now + 0.01), cps);
-      }
-      if (head) {
-        const x = Number(head.dataset.left) + (((Math.max(0, loops) % cycles) / cycles) * Number(head.dataset.width));
-        head.setAttribute('transform', `translate(${x - Number(head.dataset.left)} 0)`);
-        head.classList.toggle('on', loops >= 0);
-      }
-      if (loops >= total || this.host.isPlaying()) stop();
-    };
-    timer = window.setInterval(tick, 30);
+        return !this.host.isPlaying();
+      },
+      onStop: () => {
+        head?.classList.remove('on');
+        if (this.preview === preview) this.preview = null;
+        done();
+      },
+    });
     return preview;
   }
 

@@ -1,6 +1,7 @@
 import './sounds.css';
 import { soundMap } from '@strudel/webaudio';
 import { buildMachines, buildSounds, categories, matches, type CategoryId, type Machine, type Sound } from './catalog';
+import type { Key } from '../key';
 import { planKit, planSound, type Plan } from './insert';
 import { machineMap } from './packs';
 import { previewKit, previewSound } from './preview';
@@ -18,6 +19,8 @@ export interface SoundBrowserHost {
   getCode(): string;
   getCaret(): number;
   isPlaying(): boolean;
+  /** The key picked for the song, if any, for new melodies in code that names no scale. */
+  getKey(): Key | undefined;
   /** Apply the plan's edits to the editor as one undoable step, and play them if the song is playing. */
   apply(plan: Plan): void;
 }
@@ -295,7 +298,7 @@ export class SoundBrowser {
     const key = `${caret}\u0000${code}`;
     if (key === this.planKey) return;
     this.planKey = key;
-    this.plan = p.kind === 'kit' ? planKit(code, caret, p.machine) : planSound(code, caret, p.sound, p.variation);
+    this.plan = p.kind === 'kit' ? planKit(code, caret, p.machine) : planSound(code, caret, p.sound, p.variation, this.host.getKey());
     this.insertBtn.textContent = this.plan.label;
     this.note.textContent = this.plan.note ?? '';
   }

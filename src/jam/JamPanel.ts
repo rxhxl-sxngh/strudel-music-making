@@ -1,4 +1,6 @@
 import { getAudioContext, superdough } from '@strudel/webaudio';
+import type { KeyStore, Mode } from '../key';
+import { modeOfSteps } from '../key/songKey';
 import { isTouch } from '../touch';
 
 /**
@@ -107,11 +109,13 @@ export class JamPanel {
   private pads: HTMLButtonElement[] = [];
   private strip = document.createElement('canvas');
   private msg = el('p', 'jam-msg');
+  private rootSelect?: HTMLSelectElement;
+  private scaleSelect?: HTMLSelectElement;
   private octaveShift = 0;
   /** Fallback clock for when the loop isn't playing. */
   private freeStart = performance.now();
 
-  constructor(private host: JamHost) {
+  constructor(private host: JamHost, private songKey: KeyStore) {
     this.settings = { root: 0, scale: 'minor:pentatonic', sound: 'triangle', octave: 4, bars: 2, grid: 8 };
     try {
       Object.assign(this.settings, JSON.parse(localStorage.getItem(STORAGE) ?? '{}'));
@@ -119,6 +123,7 @@ export class JamPanel {
       // keep defaults
     }
     this.build();
+    songKey.onChange(() => this.followKey());
     const tick = () => {
       this.drawStrip();
       requestAnimationFrame(tick);
@@ -139,6 +144,27 @@ export class JamPanel {
     localStorage.setItem(STORAGE, JSON.stringify(this.settings));
   }
 
+  /** Play in the song's key. A scale that already fits it stays, so your choice of five or seven notes holds. */
+  private followKey() {
+    const { root, mode } = this.songKey.key;
+    this.settings.root = root;
+    if (!this.fits(mode)) this.settings.scale = mode === 'dorian' ? 'dorian' : `${mode}:pentatonic`;
+    this.save();
+    this.rootSelect!.value = String(root);
+    this.scaleSelect!.value = this.settings.scale;
+    this.renderPads();
+  }
+
+  private fits(mode: Mode) {
+    const five = this.scale.length < 7;
+    return five ? (modeOfSteps(this.scale) === 'major') === (mode === 'major') : modeOfSteps(this.scale) === mode;
+  }
+
+  private pickKey() {
+    const mode = this.songKey.key.mode;
+    this.songKey.pick({ root: this.settings.root, mode: this.fits(mode) ? mode : modeOfSteps(this.scale) });
+  }
+
   private build() {
     const bar = el('div', 'jam-bar');
     const select = (label: string, options: [string, string][], value: string, onChange: (v: string) => void, title = '') => {
@@ -152,15 +178,23 @@ export class JamPanel {
       });
       s.title = title;
       f.append(el('span', '', label), s);
+      if (label === 'Key') this.rootSelect = s;
+      if (label === 'Scale') this.scaleSelect = s;
       return f;
     };
     bar.append(
-      select('Key', ROOTS.map((r, i) => [String(i), r]), String(this.settings.root), (v) => (this.settings.root = Number(v)), 'The home note'),
+      select('Key', ROOTS.map((r, i) => [String(i), r]), String(this.settings.root), (v) => {
+        this.settings.root = Number(v);
+        this.pickKey();
+      }, 'The home note of your song'),
       select(
         'Scale',
         Object.keys(scales).map((k) => [k, scaleLabels[k]]),
         this.settings.scale,
-        (v) => (this.settings.scale = v),
+        (v) => {
+          this.settings.scale = v;
+          this.pickKey();
+        },
         'Only notes from this scale are on the keys, so nothing sounds wrong',
       ),
       select('Sound', SOUNDS.map((s) => [s, s]), this.settings.sound, (v) => (this.settings.sound = v)),

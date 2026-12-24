@@ -190,16 +190,16 @@ export const starters: Starter[] = [
       {
         label: 'bass',
         role: 'bass',
-        what: '*8 repeats each bar\'s note eight times. That steady pulse is what makes synthpop drive forward.',
-        tryThis: 'change *8 to *16, or to "<a1 f1 c2 g1>*[8 4]" to change it up.',
-        code: `note("<a1 f1 c2 g1>*8")
+        what: 'struct("x*8") plays each bar\'s note eight times. That steady pulse is what makes synthpop drive forward.',
+        tryThis: 'change "x*8" to "x*16", or to "x*4" to calm it down.',
+        code: `note("<a1 f1 c2 g1>").struct("x*8")
   .s("sawtooth").lpf(800).decay(.12).sustain(.3).gain(1.4)`,
       },
       {
         label: 'chords',
         role: 'chords',
         what: 'Am, F, C, G: the most reused chord loop in pop. Same chords as the bass notes, so they agree.',
-        tryThis: 'reorder them to "<F G Am C>" and change the bass to "<f1 g1 a1 c2>*8" to match.',
+        tryThis: 'reorder them to "<F G Am C>" and change the bass to "<f1 g1 a1 c2>" to match.',
         code: `chord("<Am F C G>").voicing()
   .s("sawtooth").lpf(1400).attack(.05).release(.3).gain(.2).room(.5)`,
       },

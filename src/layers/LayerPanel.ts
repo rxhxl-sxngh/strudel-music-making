@@ -72,6 +72,8 @@ export class LayerPanel {
   private raw: PatternLike | null = null;
   private muted = new Set<string>();
   private soloed = new Set<string>();
+  /** Layers kept quiet for a moment, whatever their mute and solo buttons say. */
+  private hushed: ReadonlySet<string> = new Set();
   private rows: Row[] = [];
   private listEl: HTMLElement;
   private emptyEl: HTMLElement;
@@ -226,8 +228,23 @@ export class LayerPanel {
   }
 
   isAudible(key: string): boolean {
+    if (this.hushed.has(key)) return false;
     if (this.soloed.size) return this.soloed.has(key);
     return !this.muted.has(key);
+  }
+
+  /** Keeps these layers quiet until the returned function is called, without touching mute and solo. */
+  hush(keys: string[]): () => void {
+    const mine = new Set(keys);
+    const set = (hushed: ReadonlySet<string>) => {
+      this.hushed = hushed;
+      this.refreshButtons();
+      this.opts.onAudibilityChange?.();
+    };
+    set(mine);
+    return () => {
+      if (this.hushed === mine) set(new Set());
+    };
   }
 
   toggleMute(key: string): void {

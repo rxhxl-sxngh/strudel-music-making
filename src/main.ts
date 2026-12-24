@@ -17,7 +17,7 @@ import {
   superdough,
   webaudioOutput,
 } from '@strudel/webaudio';
-import { ensureMaster, unlockAudioOnGesture } from './audio/output';
+import { ensureMaster, setOrbitLevel, unlockAudioOnGesture } from './audio/output';
 import { focusUnlessTouch, isTouch, phoneLayout, playKey } from './touch';
 import { fitAboveKeyboard, MoreMenu, SymbolKeys } from './phone';
 import { examples } from './examples';
@@ -53,6 +53,9 @@ import { loadLater } from './loadLater';
 import { SongMap, seekTo } from './songmap';
 import { NumberScrub } from './scrub';
 import { loadSoundPacks } from './sounds/packs';
+import type { Plan } from './sounds/insert';
+import type { ChordPanel } from './chords';
+import { KeyStore } from './key';
 import { StarterPicker } from './starters/StarterPicker';
 import { isStarterCode } from './starters/starters';
 import { templates as arrangeForms } from './arrange/model';
@@ -195,6 +198,9 @@ connectTracks((hap) => layerPanel.trackOf(hap));
 // ---- harmony colours: pitched notes coloured by how they sit in the song's key
 
 const harmony = new Harmony();
+// The one key the song is in: Chords, Jam, Sounds and the harmony colours all use it.
+const songKey = new KeyStore();
+songKey.onChange(() => harmony.prefer(songKey.picked));
 connectHarmony((hap, lightness) => harmony.colorOf(hap, lightness));
 bindHarmonyButton($('harmony'), harmony);
 canvas.parentElement!.after(harmonyLegend(harmony));
@@ -226,6 +232,9 @@ function openSong(code: string, shared = false) {
   $('editor').scrollTo(0, 0);
   share?.songReplaced();
   quests.songReplaced(shared);
+  songKey.songReplaced();
+  songKey.refresh(code);
+  chordPanel?.songReplaced();
 }
 const songHost = { ...host, setCode: (code: string) => openSong(code) };
 
@@ -241,7 +250,7 @@ const rerun = () => {
 const editHost = { ...host, evaluate: rerun };
 
 const arrange = new ArrangePanel({ ...editHost, blockColor: (hap) => layerPanel.blockColor(hap) });
-const jam = new JamPanel(editHost);
+const jam = new JamPanel(editHost, songKey);
 const takes = new TakesPanel({ ...songHost, look: (hap) => ({ row: placeOf(hap).row, color: layerColor(hap) }) });
 const quests = new QuestPanel({
   ...host,
@@ -287,15 +296,52 @@ const editDiff = new EditDiff({
 });
 const defaultPainter = editDiff.wrap(createDefaultPainter(() => visualMode));
 
-const sounds = loadLater(async () => new (await import('./sounds')).SoundBrowser({
+/** For panels that write into the code at the cursor. */
+const insertHost = {
   ...host,
   getCaret: () => editorRef?.editor.state.selection.main.head ?? 0,
-  apply: ({ changes, select }) => {
+  apply: ({ changes, select }: Plan) => {
     editorRef?.editor.dispatch({ changes, selection: { anchor: select.from, head: select.to }, scrollIntoView: true, userEvent: 'input.sound' });
     localStorage.setItem(STORAGE_CODE, host.getCode());
     rerun();
   },
-}));
+};
+
+/** For playing snippets outside the song. */
+const snippetHost = {
+  run: async (code: string) => {
+    await scopeReady;
+    return (await core.evaluate(code, transpiler)).pattern;
+  },
+  audioTime: () => getAudioContext().currentTime,
+  startAudio: async () => {
+    ensureMaster();
+    await Promise.all([initAudio(), getAudioContext().resume()]);
+  },
+  playHap: (hap: any, at: number, cps: number) => {
+    // superdough writes to the value it is given, and previews replay their events.
+    superdough({ ...hap.value }, at, hap.duration / cps, cps, hap.whole.begin.valueOf()).catch((e) => console.warn('snippet preview', e));
+  },
+};
+
+const sounds = loadLater(
+  async () => new (await import('./sounds')).SoundBrowser({ ...insertHost, getKey: () => songKey.picked ?? undefined }),
+);
+
+let chordPanel: ChordPanel | undefined;
+const chords = loadLater(async () => {
+  const [{ ChordPanel }, { loadSoundsOf }] = await Promise.all([import('./chords'), import('./sounds/preview')]);
+  return (chordPanel = new ChordPanel(
+    {
+      ...insertHost,
+      ...snippetHost,
+      load: loadSoundsOf,
+      setLevel: setOrbitLevel,
+      quiet: (keys) => layerPanel.hush(keys),
+    },
+    songKey,
+  ));
+});
 
 let lastPreview: Hap[] = [];
 
@@ -356,7 +402,12 @@ const editor = new StrudelMirror({
   },
 });
 editorRef = editor;
-if (opened && 'song' in opened) quests.songReplaced(true);
+songKey.refresh(editor.code);
+setInterval(() => songKey.refresh(editor.code), 300);
+if (opened && 'song' in opened) {
+  quests.songReplaced(true);
+  songKey.songReplaced();
+}
 if (isTouch) {
   // Phone screens are narrow: wrap long lines instead of making people scroll sideways.
   editor.changeSetting('isLineWrappingEnabled', true);
@@ -466,14 +517,21 @@ scrub = new NumberScrub(editor.editor, {
 const STORAGE_TAB = 'smm:tab';
 const dockEl = $<HTMLDivElement>('dock');
 const dockBody = $<HTMLDivElement>('dock-body');
-const soundsPanel = document.createElement('div');
-soundsPanel.style.display = 'contents';
+/** What to do when the tab of a part that loads later is opened. */
+const fillPanel = new Map<HTMLElement, () => void>();
+function later(load: () => Promise<{ root: HTMLElement }>): HTMLElement {
+  const slot = document.createElement('div');
+  slot.style.display = 'contents';
+  fillPanel.set(slot, () => void load().then((part) => slot.replaceChildren(part.root), loadFailed));
+  return slot;
+}
 const panels: Record<string, HTMLElement> = {
   quests: quests.root,
   arrange: arrange.root,
+  chords: later(chords),
   jam: jam.root,
   takes: takes.root,
-  sounds: soundsPanel,
+  sounds: later(sounds),
 };
 const tabs = [...dockEl.querySelectorAll<HTMLButtonElement>('[data-tab]')];
 const questSlot = $('quest-slot');
@@ -490,7 +548,7 @@ function showTab(name: string) {
   localStorage.setItem(STORAGE_TAB, name);
   dockEl.classList.remove('collapsed');
   dockBody.replaceChildren(panels[name]);
-  if (name === 'sounds') sounds().then((browser) => soundsPanel.replaceChildren(browser.root), loadFailed);
+  fillPanel.get(panels[name])?.();
   for (const t of tabs) t.setAttribute('aria-selected', String(t.dataset.tab === name));
 }
 tabs.forEach((t) => t.addEventListener('click', () => showTab(t.dataset.tab!)));
@@ -543,24 +601,13 @@ new RhythmXray($('xray'), {
 // ---- concept cards: hover or tap a function to see it as code you know
 
 const conceptCards = loadLater(async () => new (await import('./concepts')).ConceptCards(editor.editor, {
-  run: async (code) => (await core.evaluate(code, transpiler)).pattern,
+  ...snippetHost,
   ready: scopeReady,
   isPlaying: () => editor.repl.scheduler.started,
   // Its examples aren't part of the song, so they have no layer.
   colorOf: (hap) => soundColor(hap),
   nameOf: trackName,
   midiOf: (hap) => valueToMidi(hap.value),
-  audioTime: () => getAudioContext().currentTime,
-  startAudio: async () => {
-    ensureMaster();
-    await Promise.all([initAudio(), getAudioContext().resume()]);
-  },
-  playHap: (hap, at, cps) => {
-    // superdough writes to the value it is given, and previews replay their events.
-    superdough({ ...hap.value }, at, hap.duration / cps, cps, hap.whole.begin.valueOf()).catch((e) =>
-      console.warn('concept card preview', e),
-    );
-  },
 }));
 
 // ---- phones: the More menu, and a row of pattern symbols while the keyboard is up
@@ -654,7 +701,7 @@ if (!localStorage.getItem(STORAGE_CODE) && !opened) starterPicker.open(true);
 /** Fetch what isn't needed to start playing, once there is a quiet moment. */
 function loadExtras() {
   const idle = window.requestIdleCallback ?? ((run: () => void) => setTimeout(run, 200));
-  for (const load of [conceptCards, loadStageMode, sounds]) {
+  for (const load of [conceptCards, loadStageMode, chords, sounds]) {
     idle(() => void load().catch((e) => console.warn('a part of the app failed to load', e)));
   }
 }
