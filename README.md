@@ -27,6 +27,14 @@ sound in your pattern gets its own lane or ring, and hits light up as you hear t
 - Click a word inside a string in the code, like `sd` in `s("bd sd")`, to spotlight only the
   notes it makes. Press Esc, type, or click the stage to clear.
 
+### Drag a number to hear it
+
+- Drag any number in the code left or right, like the 800 in `lpf(800)`, the `.4` in `room(.4)`, the
+  tempo or the 4 in `"hh*4"`, and hear it change as you drag. A bubble says what more and less sound like, and
+  the layer you are changing lights up. Hold Shift to move faster, Alt to move finer, Esc to cancel.
+- With the cursor on a number, Alt+= and Alt+- step it up and down.
+- One drag is one undo step and one entry in Takes. Dragging up or down still selects text.
+
 ### The workbench (under the visuals)
 
 These follow how producers actually work: build one full loop, then arrange it into a song;
@@ -42,6 +50,9 @@ noodle over the loop until a melody sticks; keep versions and compare them.
   `n("...").scale(...)` block.
 - **Takes** keeps every version you ran, with a thumbnail and a line diff. Star the keepers,
   and set any take as **B** to flip between it and your current code.
+- **Sounds** lists every drum machine, sample, synth and instrument. Click one to hear it (or walk through them with
+  the arrow keys), then press the blue button, which says what it will do at your cursor: swap the sound there, swap a
+  melody's instrument, put a whole drum machine on your drums with `.bank(...)`, or add a new layer.
 
 ## Developing
 
@@ -68,6 +79,11 @@ Code layout:
   event (`hap.context.locations`), keeps them mapped through edits in a CodeMirror field, and
   takes over the editor's highlight hook. Painters report where they drew each event to its
   `HitList` so the stage can find the event under the pointer.
+- `src/scrub/` is number dragging. `numbers.ts` finds the numbers and decides range and step from the call around
+  them; add an entry to its table to teach it a new function.
+- `src/sounds/` is the Sounds panel. `catalog.ts` holds names and descriptions, `insert.ts` decides what inserting
+  does. Drum machines load from [dough-samples](https://github.com/felixroos/dough-samples) and
+  [tidal-drum-machines](https://github.com/ritchse/tidal-drum-machines).
 
 ## Deploying
 

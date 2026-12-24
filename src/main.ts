@@ -33,6 +33,8 @@ import {
 import { CodeLink, StageHover, type LinkHap } from './codelink';
 import { valueToMidi, midiToName } from './pianoroll/pitch';
 import { LayerPanel } from './layers';
+import { NumberScrub } from './scrub';
+import { SoundBrowser, loadSoundPacks } from './sounds';
 import { StarterPicker } from './starters/StarterPicker';
 import { isStarterCode } from './starters/starters';
 import { templates as arrangeForms } from './arrange/model';
@@ -110,6 +112,7 @@ function setStatus(text: string, kind: 'idle' | 'playing' | 'error' = 'idle') {
 }
 
 let soundsReady = false;
+let scrub: NumberScrub | undefined;
 
 function onUpdateState(state: ReplState) {
   playBtn.classList.toggle('playing', state.started);
@@ -118,7 +121,7 @@ function onUpdateState(state: ReplState) {
   if (state.error) {
     setStatus(String(state.error.message ?? state.error), 'error');
   } else if (state.started) {
-    setStatus(state.isDirty ? 'Playing · code changed, press Ctrl+Enter to update' : 'Playing', 'playing');
+    setStatus(state.isDirty && !scrub?.active ? 'Playing · code changed, press Ctrl+Enter to update' : 'Playing', 'playing');
   } else if (soundsReady) {
     setStatus('Stopped · Ctrl+Enter to play');
   }
@@ -139,6 +142,7 @@ const prebake = async () => {
     registerSynthSounds(),
     registerSoundfonts(),
     samples('github:tidalcycles/dirt-samples').catch((e) => console.warn('dirt-samples failed to load', e)),
+    loadSoundPacks().catch((e) => console.warn('drum machines failed to load', e)),
   ]);
   soundsReady = true;
   setStatus('Ready · Ctrl+Enter to play');
@@ -176,6 +180,15 @@ const host = {
 const arrange = new ArrangePanel(host);
 const jam = new JamPanel(host);
 const takes = new TakesPanel(host);
+const sounds = new SoundBrowser({
+  ...host,
+  getCaret: () => editorRef?.editor.state.selection.main.head ?? 0,
+  apply: ({ changes, select }) => {
+    editorRef?.editor.dispatch({ changes, selection: { anchor: select.from, head: select.to }, scrollIntoView: true, userEvent: 'input.sound' });
+    localStorage.setItem(STORAGE_CODE, host.getCode());
+    if (host.isPlaying()) host.evaluate();
+  },
+});
 
 const editor = new StrudelMirror({
   root: $('editor'),
@@ -206,7 +219,8 @@ const editor = new StrudelMirror({
   afterEval: (bag) => {
     codeLink.setLocations(bag.meta?.miniLocations);
     arrange.afterEval();
-    takes.afterEval(bag);
+    // Mid-drag values aren't takes; the value you let go on is.
+    if (!scrub?.active) takes.afterEval(bag);
   },
   onToggle: (started) => {
     if (!started) codeLink.clearPlaying();
@@ -240,12 +254,24 @@ const stageHover: StageHover = new StageHover({
   colorOf: (hap) => hapColor(hap as unknown as Hap),
 });
 
+// ---- number scrubbing: drag a number in the code to hear it change
+
+scrub = new NumberScrub(editor.editor, {
+  isPlaying: host.isPlaying,
+  preview: () => editor.repl.evaluate(editor.code),
+  commit: () => {
+    localStorage.setItem(STORAGE_CODE, editor.code);
+    if (host.isPlaying()) editor.evaluate();
+  },
+  onLayer: (key) => layerPanel.setTweaked(key),
+});
+
 // ---- dock tabs
 
 const STORAGE_TAB = 'smm:tab';
 const dockEl = $<HTMLDivElement>('dock');
 const dockBody = $<HTMLDivElement>('dock-body');
-const panels: Record<string, HTMLElement> = { arrange: arrange.root, jam: jam.root, takes: takes.root };
+const panels: Record<string, HTMLElement> = { arrange: arrange.root, jam: jam.root, takes: takes.root, sounds: sounds.root };
 const tabs = [...dockEl.querySelectorAll<HTMLButtonElement>('[data-tab]')];
 function showTab(name: string) {
   if (!panels[name]) name = 'arrange';
