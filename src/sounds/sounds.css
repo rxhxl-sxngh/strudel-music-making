@@ -1,0 +1,249 @@
+.snd {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.snd-bar {
+  display: flex;
+  gap: 8px;
+}
+
+.snd-bar input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: 13px;
+  padding: 5px 10px;
+  color: var(--ui-text);
+  background: #0c0e12;
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+}
+
+.snd-bar input:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 0;
+}
+
+.snd-cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.snd-cat {
+  padding: 2px 10px;
+  font-size: 12px;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ui-muted);
+}
+
+.snd-cat.on {
+  color: var(--ui-text);
+  border-color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 18%, transparent);
+}
+
+.snd-about {
+  margin: 0;
+  color: var(--ui-muted);
+  font-size: 12px;
+}
+
+.snd-list {
+  height: clamp(130px, 26vh, 300px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.snd-empty {
+  color: var(--ui-muted);
+  font-size: 12px;
+}
+
+.snd-kit {
+  padding: 8px 2px;
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.snd-kit-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.snd-kit-play {
+  flex: none;
+}
+
+.snd-kit-name {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  align-items: baseline;
+  font-size: 13px;
+}
+
+.snd-kit-name span {
+  color: var(--ui-muted);
+  font-size: 12px;
+}
+
+.snd-pads {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.snd-pad {
+  --role: var(--ui-muted);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 58px;
+  padding: 3px 8px 4px;
+  border-left: 3px solid var(--role);
+  font-size: 12px;
+  line-height: 1.25;
+}
+
+.snd-pad code,
+.snd-card code {
+  color: var(--ui-text);
+}
+
+.snd-pad small,
+.snd-card small {
+  color: var(--ui-muted);
+  font-size: 11px;
+}
+
+.snd-pad[data-role='kick'] { --role: #ff8a5b; }
+.snd-pad[data-role='snare'] { --role: #ffd166; }
+.snd-pad[data-role='hat'],
+.snd-pad[data-role='openhat'] { --role: #5fe0b0; }
+.snd-pad[data-role='perc'] { --role: #b388ff; }
+.snd-pad[data-role='cymbal'] { --role: #5fb3ff; }
+
+.snd-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 5px;
+  padding: 2px;
+}
+
+.snd-card {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  padding: 5px 9px;
+  text-align: left;
+}
+
+.snd-card-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.snd-card code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+}
+
+.snd-card-about {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  color: var(--ui-muted);
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.snd-pad.found {
+  border-color: var(--ui-accent);
+}
+
+.snd .picked {
+  border-color: var(--ui-warm);
+  background: color-mix(in srgb, var(--ui-warm) 16%, #222733);
+}
+
+.snd .loading {
+  animation: snd-loading 0.7s ease-in-out infinite alternate;
+}
+
+.snd .failed {
+  border-color: var(--ui-error);
+}
+
+@keyframes snd-loading {
+  to {
+    opacity: 0.45;
+  }
+}
+
+.snd-tray {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  background: #1e222b;
+  font-size: 12px;
+}
+
+.snd-tray.empty {
+  color: var(--ui-muted);
+}
+
+.snd-stepper {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.snd-stepper[hidden],
+.snd-insert[hidden] {
+  display: none;
+}
+
+.snd-step {
+  min-width: 64px;
+  text-align: center;
+  color: var(--ui-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.snd-note {
+  color: var(--ui-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snd .loading {
+    animation: none;
+    opacity: 0.6;
+  }
+}
+
+@media (pointer: coarse) {
+  .snd-cat {
+    padding: 7px 12px;
+  }
+
+  .snd-pad,
+  .snd-card {
+    min-height: 44px;
+  }
+}

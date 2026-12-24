@@ -12,6 +12,7 @@ import { getDrawContext } from '@strudel/draw';
 import { transpiler } from '@strudel/transpiler';
 import {
   getAudioContext,
+  initAudio,
   registerSynthSounds,
   samples,
   superdough,
@@ -22,6 +23,7 @@ import { ensureMaster, unlockAudioOnGesture } from './audio/output';
 import { focusUnlessTouch, isTouch, playKey } from './touch';
 import { examples } from './examples';
 import { ArrangePanel } from './arrange/ArrangePanel';
+import { Shelf } from './shelf/shelf';
 import { JamPanel } from './jam/JamPanel';
 import { TakesPanel } from './takes/TakesPanel';
 import {
@@ -41,6 +43,8 @@ import { LayerPanel } from './layers';
 import { QuestPanel } from './quests/QuestPanel';
 import { Harmony, bindHarmonyButton, harmonyLegend } from './harmony';
 import { StageMode, previewHaps } from './stagemode';
+import { NumberScrub } from './scrub';
+import { SoundBrowser, loadSoundPacks } from './sounds';
 import { StarterPicker } from './starters/StarterPicker';
 import { isStarterCode } from './starters/starters';
 import { templates as arrangeForms } from './arrange/model';
@@ -69,6 +73,7 @@ function initialCode(): string {
   const saved = localStorage.getItem(STORAGE_CODE);
   if (opened && 'song' in opened) {
     setAside(saved, opened.song.code);
+    if (saved !== opened.song.code) shelf.keep(saved);
     localStorage.setItem(STORAGE_CODE, opened.song.code);
     return opened.song.code;
   }
@@ -108,6 +113,7 @@ function setStatus(text: string, kind: 'idle' | 'playing' | 'error' = 'idle') {
 }
 
 let soundsReady = false;
+let scrub: NumberScrub | undefined;
 
 function onUpdateState(state: ReplState) {
   playBtn.classList.toggle('playing', state.started);
@@ -117,7 +123,7 @@ function onUpdateState(state: ReplState) {
     quests.onError();
     setStatus(String(state.error.message ?? state.error), 'error');
   } else if (state.started) {
-    setStatus(state.isDirty ? `Playing · code changed, ${playKey} to update` : 'Playing', 'playing');
+    setStatus(state.isDirty && !scrub?.active ? `Playing · code changed, ${playKey} to update` : 'Playing', 'playing');
   } else if (soundsReady) {
     setStatus(`Stopped · ${playKey} to play`);
   }
@@ -139,6 +145,7 @@ const prebake = async () => {
     registerSynthSounds(),
     registerSoundfonts(),
     samples('github:tidalcycles/dirt-samples').catch((e) => console.warn('dirt-samples failed to load', e)),
+    loadSoundPacks().catch((e) => console.warn('drum machines failed to load', e)),
   ]);
   soundsReady = true;
   setStatus(`Ready · ${playKey} to play`);
@@ -180,11 +187,40 @@ const host = {
   },
   evaluate: () => void editorRef?.evaluate(),
 };
-const arrange = new ArrangePanel(host);
-const jam = new JamPanel(host);
-const takes = new TakesPanel(host);
+
+const isKnownCode = (code: string) => isStarterCode(code) || examples.some((ex) => ex.code === code);
+const shelf = new Shelf(localStorage, isKnownCode);
+
+/** Put a different song in the editor. The one that was there goes on the shelf, so it can't be lost. */
+function openSong(code: string, shared = false) {
+  const old = host.getCode();
+  if (old !== code) shelf.keep(old);
+  host.setCode(code);
+  share?.songReplaced();
+  quests.songReplaced(shared);
+}
+const songHost = { ...host, setCode: (code: string) => openSong(code) };
+
+/**
+ * Re-run after an edit made for the user (a dragged number, an inserted sound).
+ * Something can be playing while the editor holds a shared song nobody has
+ * agreed to run yet, a quest's target for one, so being audible isn't enough.
+ */
+const mayRerun = () => host.isPlaying() && !share?.isUnplayed;
+const rerun = () => {
+  if (mayRerun()) host.evaluate();
+};
+const editHost = { ...host, evaluate: rerun };
+
+const arrange = new ArrangePanel(editHost);
+const jam = new JamPanel(editHost);
+const takes = new TakesPanel(songHost);
 const quests = new QuestPanel({
   ...host,
+  openSong: (code) => openSong(code),
+  keep: (code) => shelf.keep(code),
+  isKnownCode,
+  stop: () => void editorRef?.stop(),
   ready: scopeReady,
   check: () => void editorRef?.evaluate(false),
   playPattern: (pattern, cps) => {
@@ -197,6 +233,7 @@ const quests = new QuestPanel({
     editorRef?.editor.focus();
   },
 });
+let share: Share | undefined;
 
 // ---- edit diff: after a re-run, ghosts of removed notes and marks on new ones, for one loop
 
@@ -206,9 +243,19 @@ const editDiff = new EditDiff({
   hits: stageHits,
   identify: (hap) => ({ name: trackName(hap), midi: valueToMidi(hap.value) }),
   pitchName: midiToName,
-  onGhostsGone: resetVisualState,
+  onGhostsGone: () => resetVisualState(),
 });
 const defaultPainter = editDiff.wrap(createDefaultPainter(() => visualMode));
+
+const sounds = new SoundBrowser({
+  ...host,
+  getCaret: () => editorRef?.editor.state.selection.main.head ?? 0,
+  apply: ({ changes, select }) => {
+    editorRef?.editor.dispatch({ changes, selection: { anchor: select.from, head: select.to }, scrollIntoView: true, userEvent: 'input.sound' });
+    localStorage.setItem(STORAGE_CODE, host.getCode());
+    rerun();
+  },
+});
 
 const editor = new StrudelMirror({
   root: $('editor'),
@@ -226,7 +273,7 @@ const editor = new StrudelMirror({
     const preview = previewHaps(pattern);
     // Mute/solo filters events but keeps painters, which travel in the query state.
     pattern = layerPanel.editPattern(pattern);
-    resetVisualState();
+    resetVisualState(preview);
     harmony.listen(preview);
     stageMode.assignRoles(preview);
     return pattern.getPainters().length ? pattern : pattern.onPaint(defaultPainter);
@@ -248,18 +295,21 @@ const editor = new StrudelMirror({
     codeLink.setLocations(bag.meta?.miniLocations);
     soundColors.setPattern(bag.code, bag.pattern);
     arrange.afterEval();
-    takes.afterEval(bag);
+    // Mid-drag values aren't takes; the value you let go on is.
+    if (!scrub?.active) takes.afterEval(bag);
     void quests.afterEval(bag);
     editDiff.afterEval(bag);
-    share.afterEval();
+    share?.afterEval();
   },
   onToggle: (started) => {
     if (!started) codeLink.clearPlaying();
     arrange.onToggle(started);
     recorder.onToggle(started);
+    quests.onToggle(started);
   },
 });
 editorRef = editor;
+if (opened && 'song' in opened) quests.songReplaced(true);
 if (isTouch) {
   // Phone screens are narrow: wrap long lines instead of making people scroll sideways.
   editor.changeSetting('isLineWrappingEnabled', true);
@@ -307,6 +357,7 @@ const stageMode: StageMode = new StageMode({
   cps: () => editor.repl.scheduler.cps,
   isPlaying: () => editor.repl.scheduler.started,
   play: () => void editor.evaluate(),
+  mustWaitForPlay: () => !!share?.isUnplayed,
   stop: () => void editor.stop(),
   colorOf: (hap) => hapColor(hap),
   soundOf: trackName,
@@ -315,12 +366,30 @@ const stageMode: StageMode = new StageMode({
 });
 $('stage-mode').addEventListener('click', () => stageMode.enter());
 
+// ---- number scrubbing: drag a number in the code to hear it change
+
+scrub = new NumberScrub(editor.editor, {
+  isPlaying: mayRerun,
+  preview: () => editor.repl.evaluate(editor.code),
+  commit: () => {
+    localStorage.setItem(STORAGE_CODE, editor.code);
+    rerun();
+  },
+  onLayer: (key) => layerPanel.setTweaked(key),
+});
+
 // ---- dock tabs
 
 const STORAGE_TAB = 'smm:tab';
 const dockEl = $<HTMLDivElement>('dock');
 const dockBody = $<HTMLDivElement>('dock-body');
-const panels: Record<string, HTMLElement> = { quests: quests.root, arrange: arrange.root, jam: jam.root, takes: takes.root };
+const panels: Record<string, HTMLElement> = {
+  quests: quests.root,
+  arrange: arrange.root,
+  jam: jam.root,
+  takes: takes.root,
+  sounds: sounds.root,
+};
 const tabs = [...dockEl.querySelectorAll<HTMLButtonElement>('[data-tab]')];
 function showTab(name: string) {
   if (!panels[name]) name = 'arrange';
@@ -366,8 +435,8 @@ new ConceptCards(editor.editor, {
   midiOf: (hap) => valueToMidi(hap.value),
   audioTime: () => getAudioContext().currentTime,
   startAudio: async () => {
-    await initAudioOnFirstClick();
-    await getAudioContext().resume();
+    ensureMaster();
+    await Promise.all([initAudio(), getAudioContext().resume()]);
   },
   playHap: (hap, at, cps) => {
     // superdough writes to the value it is given, and previews replay their events.
@@ -394,17 +463,17 @@ examples.forEach((ex, i) => exampleSelect.add(new Option(ex.name, String(i))));
 exampleSelect.addEventListener('change', () => {
   const ex = examples[Number(exampleSelect.value)];
   if (!ex) return;
-  editor.setCode(ex.code);
-  localStorage.setItem(STORAGE_CODE, ex.code);
+  openSong(ex.code);
   exampleSelect.value = '';
   if (editor.repl.scheduler.started) editor.evaluate();
 });
 
 // ---- share links and recording
 
-const share = new Share(
+share = new Share(
   {
-    ...host,
+    ...songHost,
+    setSharedCode: (code) => openSong(code, true),
     stop: () => void editor.stop(),
     getView: () => visualMode,
     setView: (view) => {
@@ -423,8 +492,8 @@ const recorder = new Recorder(
   {
     isPlaying: host.isPlaying,
     play: () => editor.evaluate(),
-    mustWaitForPlay: () => share.isUnplayed,
-    songName: () => share.songName,
+    mustWaitForPlay: () => !!share?.isUnplayed,
+    songName: () => share?.songName ?? '',
   },
   $<HTMLButtonElement>('record'),
 );
@@ -432,12 +501,12 @@ const recorder = new Recorder(
 // ---- starter songs: a genre skeleton instead of a blank page
 
 const starterPicker = new StarterPicker({
-  ...host,
+  ...songHost,
   useForm: (id) => arrange.useForm(id),
   formName: (id) => arrangeForms.find((f) => f.id === id)?.name,
   ready: scopeReady,
   openQuests: () => showTab('quests'),
-  isKnownCode: (code) => isStarterCode(code) || examples.some((ex) => ex.code === code),
+  earlierSongs: () => shelf.songs(),
 });
 $('new-song').addEventListener('click', () => starterPicker.open());
 // First visit (nothing saved; a shared link was saved above): offer a starter right away.

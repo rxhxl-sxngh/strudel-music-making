@@ -62,6 +62,7 @@ export class LayerPanel {
   private emptyEl: HTMLElement;
   private clearBtn: HTMLButtonElement;
   private sawOther = false;
+  private tweakedKey: string | null = null;
   private lastTime: number | null = null;
   private lastFrame = 0;
   private currentCycle: number | null = null;
@@ -156,6 +157,12 @@ export class LayerPanel {
     this.opts.onAudibilityChange?.();
   }
 
+  /** Mark the layer whose numbers are being dragged in the editor (null to clear). */
+  setTweaked(key: string | null): void {
+    this.tweakedKey = key;
+    for (const r of this.rows) r.el.classList.toggle('is-tweaked', r.key === key);
+  }
+
   destroy(): void {
     cancelAnimationFrame(this.raf);
     this.root.remove();
@@ -183,6 +190,7 @@ export class LayerPanel {
   private makeRow(key: string, layer: Layer | null, color: string, prev?: Row): Row {
     const el = document.createElement('li');
     el.className = 'layer-panel__row';
+    el.classList.toggle('is-tweaked', key === this.tweakedKey);
     el.style.setProperty('--layer-color', color);
     el.innerHTML = `
       <span class="layer-panel__swatch"></span>

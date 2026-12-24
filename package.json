@@ -23,7 +23,8 @@
     "@strudel/tonal": "^1.3.0",
     "@strudel/transpiler": "^1.3.0",
     "@strudel/webaudio": "^1.4.0",
-    "@tonaljs/tonal": "^4.10.0"
+    "@tonaljs/tonal": "^4.10.0",
+    "acorn": "^8.19.2"
   },
   "devDependencies": {
     "typescript": "^7.0.2",

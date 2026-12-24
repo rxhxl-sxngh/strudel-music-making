@@ -9,6 +9,8 @@ sound in your pattern gets its own lane or ring, and hits light up as you hear t
 
 - **Ctrl+Enter** (Cmd+Enter on Mac) plays or updates the music. **Ctrl+.** stops it.
 - **Example** loads a starter song.
+- **✦ New song** starts from a genre, and lists your **Earlier songs**. Whatever replaces the song in the
+  editor (a starter, an example, a shared link, a quest, a take), the old one is kept there.
 - **Visual** switches how the music is drawn:
   - **Tracks**: one lane per sound, scrolling past a playhead.
   - **Orbit**: one revolution per cycle, one ring per sound.
@@ -72,6 +74,14 @@ The key comes from the `.scale()` in your code, or is guessed from the notes if 
 - **▶** on a card plays the before and after versions when your song is stopped.
 - **F1** opens the card at the cursor. **All cards** on any card lists every one.
 
+### Drag a number to hear it
+
+- Drag any number in the code left or right, like the 800 in `lpf(800)`, the `.4` in `room(.4)`, the
+  tempo or the 4 in `"hh*4"`, and hear it change as you drag. A bubble says what more and less sound like, and
+  the layer you are changing lights up. Hold Shift to move faster, Alt to move finer, Esc to cancel.
+- With the cursor on a number, Alt+= and Alt+- step it up and down.
+- One drag is one undo step and one entry in Takes. Dragging up or down still selects text.
+
 ### The workbench (under the visuals)
 
 These follow how producers actually work: build one full loop, then arrange it into a song;
@@ -91,6 +101,9 @@ noodle over the loop until a melody sticks; keep versions and compare them.
   `n("...").scale(...)` block.
 - **Takes** keeps every version you ran, with a thumbnail and a line diff. Star the keepers,
   and set any take as **B** to flip between it and your current code.
+- **Sounds** lists every drum machine, sample, synth and instrument. Click one to hear it (or walk through them with
+  the arrow keys), then press the blue button, which says what it will do at your cursor: swap the sound there, swap a
+  melody's instrument, put a whole drum machine on your drums with `.bank(...)`, or add a new layer.
 
 ## Developing
 
@@ -137,6 +150,13 @@ Code layout:
   so it works with any view that reports its shapes.
 - `src/share/` makes and opens links (`link.ts` documents the format). `src/record/` copies the
   final mix in an AudioWorklet and writes the WAV.
+- `src/shelf/` keeps the earlier songs. Code that swaps the whole song goes through `openSong` in `main.ts`,
+  and re-runs made on the user's behalf go through `rerun`, which never runs an unplayed shared song.
+- `src/scrub/` is number dragging. `numbers.ts` finds the numbers and decides range and step from the call around
+  them; add an entry to its table to teach it a new function.
+- `src/sounds/` is the Sounds panel. `catalog.ts` holds names and descriptions, `insert.ts` decides what inserting
+  does. Drum machines load from [dough-samples](https://github.com/felixroos/dough-samples) and
+  [tidal-drum-machines](https://github.com/ritchse/tidal-drum-machines).
 
 ## Deploying
 

@@ -1,0 +1,89 @@
+.scrub-num {
+  cursor: ew-resize;
+  border-radius: 3px;
+  text-decoration: underline dotted transparent;
+  text-underline-offset: 3px;
+}
+
+.scrub-num:hover {
+  text-decoration-color: var(--ui-warm);
+}
+
+.scrub-num.scrub-on {
+  background: color-mix(in srgb, var(--ui-warm) 28%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-warm) 28%, transparent);
+  text-decoration-color: var(--ui-warm);
+}
+
+/* The part of the song this number shapes. */
+.cm-line.scrub-layer {
+  box-shadow: inset 3px 0 0 var(--ui-warm);
+  background: color-mix(in srgb, var(--ui-warm) 7%, transparent);
+}
+
+.layer-panel__row.is-tweaked {
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--ui-warm) 14%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ui-warm) 55%, transparent);
+}
+
+.scrubbing,
+.scrubbing * {
+  cursor: ew-resize !important;
+  user-select: none;
+}
+
+.scrub-bubble {
+  position: fixed;
+  z-index: 60;
+  min-width: 190px;
+  max-width: 280px;
+  padding: 7px 10px 8px;
+  border: 1px solid var(--ui-warm);
+  border-radius: 8px;
+  background: var(--ui-panel);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.scrub-bubble[hidden] {
+  display: none;
+}
+
+.scrub-bubble-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 14px;
+  color: var(--ui-muted);
+}
+
+.scrub-bubble-head strong {
+  color: var(--ui-warm);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.scrub-bar {
+  position: relative;
+  height: 4px;
+  margin: 7px 0 5px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--ui-warm) calc(var(--at) * 100%), var(--ui-border) 0);
+}
+
+.scrub-ends {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  color: var(--ui-muted);
+  font-size: 11px;
+}
+
+.scrub-hint {
+  margin-top: 4px;
+  color: var(--ui-text);
+  font-size: 11px;
+}
