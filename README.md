@@ -148,7 +148,7 @@ npm run loudness  # how loud every song and layer is, also through a phone speak
 The browser tests in `e2e/` open the built site in Chromium, in Safari's engine (WebKit, also at iPhone size) and in Firefox, and check that songs make sound, that a shared
 link never runs before Play, that your own song survives quests, starters and links, and that phones can
 reach every control. They run on every pull request. Sample sites are replaced by stand-ins, so the tests
-work offline (after `npx playwright install chromium` once). They find things by id and `data-test`, not by wording.
+work offline (after `npx playwright install chromium webkit firefox` once). They find things by id and `data-test`, not by wording.
 
 Built with Vite + TypeScript and the Strudel packages `@strudel/codemirror`, `@strudel/core`,
 `@strudel/draw`, `@strudel/webaudio`, `@strudel/mini`, `@strudel/tonal`, `@strudel/transpiler`
