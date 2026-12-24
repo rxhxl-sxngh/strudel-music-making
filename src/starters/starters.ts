@@ -149,7 +149,7 @@ export const starters: Starter[] = [
         what: 'The struct is the same 8-slot shape as the kick, so the bass hits with every kick. Locking them is a producer trick.',
         tryThis: 'copy your new kick rhythm into this struct, using x for each kick.',
         code: `note("<c2 c2 ab1 g1>").struct("x ~ ~ x ~ x ~ ~")
-  .s("sawtooth").lpf(300).decay(.5).sustain(.2).gain(1.1)`,
+  .s("sawtooth").lpf(600).decay(.5).sustain(.2).gain(1)`,
       },
       {
         label: 'chords',
@@ -254,7 +254,7 @@ export const starters: Starter[] = [
         tryThis: 'add more numbers in the empty bars, or change sine to gm_kalimba.',
         code: `n("<[0 ~ ~ ~] [~ ~ 4 ~] [7 ~ ~ ~] [~ 5 ~ ~]>")
   .scale("E4:minor:pentatonic")
-  .s("sine").attack(.05).release(1.5).gain(.5)
+  .s("sine").attack(.05).release(1.5).gain(.35)
   .delay(.5).delayfeedback(.6).room(.9)`,
       },
     ],

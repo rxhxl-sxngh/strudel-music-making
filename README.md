@@ -142,9 +142,10 @@ npm run preview   # serve the built site
 npm test          # unit tests
 npm run test:e2e  # browser tests of the built site (run the build first)
 npm run measure   # load time and work per frame of the built site
+npm run loudness  # how loud every song and layer is, also through a phone speaker (needs the internet)
 ```
 
-The browser tests in `e2e/` open the built site in Chromium and check that songs make sound, that a shared
+The browser tests in `e2e/` open the built site in Chromium, in Safari's engine (WebKit, also at iPhone size) and in Firefox, and check that songs make sound, that a shared
 link never runs before Play, that your own song survives quests, starters and links, and that phones can
 reach every control. They run on every pull request. Sample sites are replaced by stand-ins, so the tests
 work offline (after `npx playwright install chromium` once). They find things by id and `data-test`, not by wording.
