@@ -26,7 +26,7 @@ for (const width of [360, 390, 412]) {
     test('every control and panel can be reached with a finger', async ({ app, page }) => {
       await app.open();
       for (const id of ['#new-song', '#stage-mode', '#record', '#share']) await (await app.topBarControl(id)).tap({ trial: true });
-      for (const tab of ['quests', 'arrange', 'chords', 'shape', 'jam', 'takes', 'sounds']) {
+      for (const tab of ['quests', 'chords', 'shape', 'jam', 'takes', 'sounds']) {
         const button = page.locator(`#dock [data-tab="${tab}"]`);
         await button.tap();
         await expect(button).toHaveAttribute('aria-selected', 'true');
@@ -109,7 +109,7 @@ test('tapping a text field does not make an iPhone zoom in', async ({ app, page 
   await expect(page.locator('.share-url')).toHaveValue(/#song=/);
   await expect(page.locator('.share-name')).not.toBeFocused(); // the keyboard would cover the panel
   await page.keyboard.press('Escape');
-  for (const tab of ['chords', 'shape', 'jam', 'sounds', 'arrange']) {
+  for (const tab of ['chords', 'shape', 'jam', 'sounds']) {
     await app.openTab(tab);
     // Safari zooms in on a focused field whose text is smaller than 16px.
     const small = () =>
@@ -140,4 +140,16 @@ test('a finger can drag a number', async ({ app, page }) => {
   });
   expect(held).toEqual(Array(6).fill(true)); // the page must not scroll along
   await expect.poll(() => app.code()).toMatch(/hpf\((?!800\))\d+\)/);
+});
+
+test('the timeline can be laid out and changed with a finger', async ({ app, page }) => {
+  await app.open({ song: 'drums: s("bd*4")\nbass: note("c2*4").s("sawtooth")\n' });
+  await page.locator('.sm-form').selectOption('beat');
+  const cell = page.locator('.sm-lane').first().locator('.sm-block').first();
+  const box = (await cell.boundingBox())!;
+  expect(box.height).toBeGreaterThan(30);
+  expect(box.width).toBeGreaterThan(18);
+  await cell.tap();
+  await expect(cell).toHaveAttribute('aria-pressed', 'true');
+  expect(await app.code()).toContain('drums: s("bd*4")\n  .mask("<1!36 0!4>")');
 });

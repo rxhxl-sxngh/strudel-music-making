@@ -7,7 +7,7 @@ import { transpiler } from '@strudel/transpiler';
 import { starters, starterCode } from '../starters/starters.ts';
 import { commonBars, isOnAt, laneOfHap, miniSteps, readSong, stepAt, type Song } from './model.ts';
 import { seekTo } from './seek.ts';
-import { parseSongLine, withSongLine } from './songLine.ts';
+import { parseSongLine } from './songLine.ts';
 
 await core.evalScope(core, mini, tonal);
 
@@ -38,7 +38,7 @@ async function agrees(code: string) {
   return song;
 }
 
-test('masks written by Arrange become sections', async () => {
+test('masks become sections', async () => {
   const code = `drums: s("bd*4")
   .mask("<1!4 0!2 1!2>")
 
@@ -52,17 +52,20 @@ bass: note("<c2 eb2>*8")
   assert.deepEqual(sources(code, song, 1), ['1!4', '1!2']);
 });
 
-test('a song line names the sections, but only while it fits', () => {
-  const code = 'drums: s("bd*4").mask("<1!4 0!2>")\nbass: note("c2").mask("<0!2 1!4>")';
-  const written = withSongLine(code, [{ name: 'Intro', bars: 2 }, { name: 'Drop', bars: 2 }, { name: 'Outro', bars: 2 }]);
-  assert.ok(written.startsWith('// song: Intro 2, Drop 2, Outro 2\n\ndrums:'));
-  assert.deepEqual(outline(readSong(written)), ['Intro 0-2', 'Drop 2-4', 'Outro 4-6']);
-  assert.equal(sources(written, readSong(written)!, 1)[0], 'Drop 2');
-  assert.deepEqual(outline(readSong(written.replace('Drop 2', 'Drop 4'))), ['A 0-2', 'B 2-4', 'C 4-6']);
-  const again = withSongLine(written, [{ name: 'All, of it', bars: 6 }]);
-  assert.equal(again.match(/\/\/ song:/g)!.length, 1);
-  assert.deepEqual(parseSongLine(again)!.map((s) => s.name), ['All  of it']);
+test('a song line names the sections, as long as the parts fit in it', () => {
+  const code = '// song: Intro 2, Drop 2, Outro 2\n\ndrums: s("bd*4").mask("<1!4 0!2>")\nbass: note("c2").mask("<0!2 1!4>")';
+  assert.deepEqual(outline(readSong(code)), ['Intro 0-2', 'Drop 2-4', 'Outro 4-6']);
+  assert.equal(sources(code, readSong(code)!, 1)[0], 'Drop 2');
+  assert.deepEqual(outline(readSong(code.replace('Drop 2', 'Drop 4'))), ['A 0-2', 'B 2-4', 'C 4-6']);
+  // Masks that repeat within the song fit too, and so do parts that never pause.
+  assert.deepEqual(outline(readSong(code.replace('Outro 2', 'Outro 8'))), ['Intro 0-2', 'Drop 2-4', 'Outro 4-12']);
+  assert.deepEqual(outline(readSong('// song: Intro 2, Drop 2\n\ndrums: s("<bd sd hh>")')), ['Intro 0-2', 'Drop 2-4']);
   assert.equal(parseSongLine('// song: a tune I like'), null);
+});
+
+test('a part that is masked out everywhere is silent', async () => {
+  const song = await agrees('a: s("bd").mask("<0!8>")\nb: s("hh")');
+  assert.deepEqual(song.sections.map((x) => x.playing), [[1]]);
 });
 
 test('arrange with named parts', async () => {

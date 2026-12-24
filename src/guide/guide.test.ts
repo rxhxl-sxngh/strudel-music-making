@@ -10,14 +10,13 @@ import { valueToMidi } from '../pianoroll/pitch.ts';
 import { ownCode, questCode, quests, applySolution, isQuestCode } from '../quests/quests.ts';
 import { applyPlan } from '../sounds/insert.ts';
 import { starterCode, starters } from '../starters/starters.ts';
-import { withSongLine } from '../songmap/songLine.ts';
 import { readCode, time } from './read.ts';
 import { finish, stepsFor, type Action, type Step } from './steps.ts';
 
 await core.evalScope(core, mini, tonal);
 
-const steps = (code: string, songMode = false) => stepsFor(readCode(code)!, { key: keyOfCode(code)?.key ?? { root: 0, mode: 'minor' }, songMode });
-const ids = (code: string, songMode = false) => steps(code, songMode).map((s) => s.id);
+const steps = (code: string) => stepsFor(readCode(code)!, { key: keyOfCode(code)?.key ?? { root: 0, mode: 'minor' } });
+const ids = (code: string) => steps(code).map((s) => s.id);
 const step = (code: string, id: string): Step => {
   const s = steps(code).find((x) => x.id === id);
   assert.ok(s, `${id} is not among ${ids(code)}`);
@@ -100,11 +99,7 @@ test('the finished quest song: make it yours, then longer', () => {
   assert.ok(isQuestCode(questSong) && !isQuestCode(code));
   assert.doesNotMatch(code, /TODO|Quest/);
   assert.deepEqual(ids(code).slice(0, 2), ['yours', 'longer']);
-  const [edit] = edits(step(code, 'longer'));
-  assert.equal(edit.then, 'arrange');
-  const out = applyPlan(code, edit.plan);
-  assert.doesNotMatch(out, /\.mask\(/);
-  assert.ok(ids(out).includes('arrange'));
+  assert.deepEqual(step(code, 'longer').actions.map((a) => a.kind), ['timeline']);
 });
 
 test('sections: too short, no quiet start, no ending', () => {
@@ -115,9 +110,6 @@ test('sections: too short, no quiet start, no ending', () => {
   assert.deepEqual(ids(masked('<0!16 1!32>', '<0!16 1!32>')).filter((i) => ['longer', 'start', 'ending'].includes(i)), ['ending']);
   assert.deepEqual(ids(masked('<1!32 0!16>', '<1!32 0!16>')).filter((i) => ['longer', 'start', 'ending'].includes(i)), ['start']);
   assert.ok(!ids(masked('<0!16 1!16 0!16>', '<0!16 1!16 0!16>')).some((i) => ['arrange', 'longer', 'start', 'ending'].includes(i)));
-  const named = withSongLine(masked('<0!4 1!4>', '<0!4 1!4>'), [{ name: 'Intro', bars: 4 }, { name: 'Drop', bars: 4 }]);
-  assert.doesNotMatch(applyPlan(named, edits(step(named, 'longer'))[0].plan), /song:|mask/);
-  assert.ok(ids(OWN, true).includes('write') && !ids(OWN, true).includes('arrange'));
 });
 
 test('variation, contrast and movement are recognised however they are written', () => {

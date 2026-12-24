@@ -1,10 +1,12 @@
+import type { Change } from '../sounds/insert.ts';
+
 /**
  * The song line: one comment that names a song's sections and their lengths,
  *
  *   // song: Intro 16, Build 8, Drop 16
  *
- * Arrange writes it next to its masks, because `<1!16 0!8>` has no room for a
- * name. The song map reads it back.
+ * The timeline writes it next to its masks, because `<1!16 0!8>` has no room
+ * for a name, and reads it back.
  */
 
 export interface NamedSection {
@@ -34,11 +36,12 @@ export function parseSongLine(code: string): NamedSection[] | null {
   return out;
 }
 
-/** The code with its song line set to these sections, replacing an earlier one. */
-export function withSongLine(code: string, sections: { name: string; bars: number }[]): string {
+/** The edit that sets the song line to these sections, or null if it says that already. */
+export function songLineChange(code: string, sections: { name: string; bars: number }[]): Change | null {
   const line = `// song: ${sections.map((s) => `${s.name.replace(/[,\n]/g, ' ')} ${s.bars}`).join(', ')}`;
-  if (LINE.test(code)) return code.replace(LINE, () => line);
+  const old = LINE.exec(code);
+  if (old) return old[0] === line ? null : { from: old.index, to: old.index + old[0].length, insert: line };
   // A comment right above a `$:` block names that block, so keep a blank line between them.
   const gap = /^\s*[A-Za-z_$][\w$]*\s*:/.test(code) ? '\n\n' : '\n';
-  return line + gap + code;
+  return { from: 0, to: 0, insert: line + gap };
 }

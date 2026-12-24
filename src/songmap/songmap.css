@@ -8,6 +8,13 @@
   font-size: 12px;
 }
 
+/* Open, it is what you are working in; it still gives way to the visuals and to an open tool. */
+.songmap.open {
+  flex-shrink: 1;
+  min-height: 110px;
+  max-height: 46%;
+}
+
 .songmap[hidden],
 .songmap [hidden] {
   display: none;
@@ -26,6 +33,7 @@
   background: none;
   font-size: 12px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .sm-toggle:disabled {
@@ -47,8 +55,19 @@
   white-space: nowrap;
 }
 
-.sm-arrange {
-  white-space: nowrap;
+.songmap .sm-form {
+  max-width: 11em;
+  padding: 2px 6px;
+  font-size: 12px;
+}
+
+.sm-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 2px 0 4px;
+  font-variant-numeric: tabular-nums;
 }
 
 .sm-note {
@@ -181,6 +200,20 @@ button.sm-label::before {
   font-family: ui-monospace, monospace;
 }
 
+/* A part that can be switched on and off is filled where it plays. */
+.sm-block[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--lane) 60%, transparent);
+  background: color-mix(in srgb, var(--lane) 22%, transparent);
+}
+
+.sm-block.some {
+  border-style: dashed;
+}
+
+.sm-block.chosen {
+  border-color: var(--ui-text);
+}
+
 .sm-block.off,
 .sm-row.off .sm-block {
   border-style: dashed;
@@ -265,7 +298,7 @@ button.sm-label::before {
     max-width: 100%;
   }
 
-  .songmap:not(.open) :is(.sm-length, .sm-arrange) {
+  .songmap:not(.open) :is(.sm-length, .sm-form) {
     grid-column: 3;
     justify-self: end;
   }
@@ -274,7 +307,7 @@ button.sm-label::before {
     grid-row: 1;
   }
 
-  .songmap:not(.open) :is(.sm-where, .sm-arrange) {
+  .songmap:not(.open) :is(.sm-where, .sm-form) {
     grid-row: 2;
   }
 
@@ -284,7 +317,7 @@ button.sm-label::before {
   }
 
   /* While there is something to explain, the words get the line. */
-  .songmap:not(.open) .sm-note:not([hidden]) + .sm-grid {
+  .songmap:not(.open) .sm-note:not([hidden]) ~ .sm-grid {
     display: none;
   }
 
@@ -321,11 +354,29 @@ button.sm-label::before {
 @media (max-width: 800px), (max-height: 500px) {
   .songmap {
     --sm-label: 4rem;
+  }
+
+  .songmap,
+  .songmap.open {
     max-height: none;
+  }
+
+  .sm-head {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+
+  .songmap .sm-form {
+    margin-left: auto;
   }
 }
 
 @media (pointer: coarse) {
+  .songmap .sm-form {
+    max-width: 13em;
+    font-size: 16px;
+  }
+
   .songmap .sm-toggle {
     min-height: 40px;
   }

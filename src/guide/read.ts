@@ -1,10 +1,10 @@
-import { roleFromName, roleLabels, type Role } from '../arrange/model.ts';
 import { tempoOf } from '../chords/insert.ts';
 import { examples } from '../examples.ts';
 import { withoutComments } from '../key/songKey.ts';
 import { parseLayers } from '../layers/parseLayers.ts';
 import { quests } from '../quests/quests.ts';
 import { miniSteps, readSong, type Song } from '../songmap/model.ts';
+import { roleLabels, roleOf, type Role } from '../songmap/roles.ts';
 import { starters } from '../starters/starters.ts';
 
 /*
@@ -31,7 +31,7 @@ export interface Part {
 
 export interface Reading {
   code: string;
-  /** How the parts are written; only labelled ones can be laid out in Arrange. */
+  /** How the parts are written. */
   kind: 'labels' | 'stack' | 'none';
   /** The parts that play; ones muted in the code are left out. */
   parts: Part[];
@@ -44,7 +44,7 @@ export interface Reading {
 /** Strudel's own tempo, for code that doesn't set one. */
 const DEFAULT_CPS = 0.5;
 
-/** A mask on a line of its own at the end of a part, the way Arrange and the last quest write it. */
+/** A mask on a line of its own at the end of a part, the way the timeline and the last quest write it. */
 export const LAST_MASK = /\n?[ \t]*\.mask\("<[01](?:!\d+)?(?: [01](?:!\d+)?)*>"\)\s*$/;
 
 /** Plain numbers that set how a part sounds, not what it plays. */
@@ -64,21 +64,6 @@ function originsOf(text: string): Set<Origin> {
     for (const q of quests) for (const body of Object.values(q.solution)) add(body, 'quests');
   }
   return shipped.get(fingerprint(text)) ?? new Set();
-}
-
-const PITCHED = /(?<![\w$])(?:note|chord|freq)\(|\.scale\(|\.voicings?\(/;
-const LOW_NOTE = /(?<![\w#])[a-g][b#]?[12](?!\w)/i;
-/** Several notes in one step, such as [0,2,4]. */
-const STACKED = /\[\s*-?\w+[#b]?\s*(?:,\s*-?\w+[#b]?\s*){2,}\]/;
-
-function roleOf(label: string | undefined, text: string): Role {
-  const named = label && roleFromName(label);
-  if (named) return named;
-  if (!PITCHED.test(text)) return 'drums';
-  if (/(?<![\w$])chord\(|\.voicings?\(/.test(text) || STACKED.test(text)) return 'chords';
-  const notes = /(?<![\w$])note\(\s*["'`]([^"'`]*)/.exec(text)?.[1];
-  const scale = /\.scale\(\s*["'`][A-Ga-g][b#]?([12]):/.test(text);
-  return scale || (notes && LOW_NOTE.test(notes)) || /\.s(?:ound)?\(\s*["'`][^"'`]*bass/.test(text) ? 'bass' : 'lead';
 }
 
 /** Null while the code doesn't parse, e.g. halfway through typing. */

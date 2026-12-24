@@ -29,8 +29,6 @@ export interface Starter {
   vibe: string;
   bpm: number;
   key: string;
-  /** Id of the Arrange song form that fits this genre. */
-  form: string;
   /** Card accent colour. */
   color: string;
   layers: StarterLayer[];
@@ -43,7 +41,6 @@ export const starters: Starter[] = [
     vibe: 'Slow, dusty and warm. Jazzy chords over a lazy beat.',
     bpm: 78,
     key: 'D minor',
-    form: 'beat',
     color: '#e0a96d',
     layers: [
       {
@@ -87,7 +84,6 @@ export const starters: Starter[] = [
     vibe: 'Four-on-the-floor kick, offbeat bass, stabby chords. Made for dancing.',
     bpm: 124,
     key: 'A minor',
-    form: 'club',
     color: '#5fb3ff',
     layers: [
       {
@@ -132,7 +128,6 @@ export const starters: Starter[] = [
     vibe: 'Hip-hop with a hard snare on 2 and 4 and a bass that follows the kick.',
     bpm: 90,
     key: 'C minor',
-    form: 'beat',
     color: '#ff8a5b',
     layers: [
       {
@@ -176,7 +171,6 @@ export const starters: Starter[] = [
     vibe: 'Driving eighth-note bass and the four chords behind a thousand pop songs.',
     bpm: 104,
     key: 'A minor',
-    form: 'pop',
     color: '#ff6fb5',
     layers: [
       {
@@ -220,7 +214,6 @@ export const starters: Starter[] = [
     vibe: 'Slow pads, long echoes, barely any drums. Good for hearing each layer clearly.',
     bpm: 70,
     key: 'E minor',
-    form: 'ambient',
     color: '#5fe0b0',
     layers: [
       {

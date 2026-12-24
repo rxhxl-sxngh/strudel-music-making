@@ -1,7 +1,6 @@
 /* Whatever the app itself writes into the code must not be called a mistake afterwards. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { barsToMini, writeMasks } from '../arrange/model.ts';
 import { RHYTHMS, SOUNDS, planMove, planNewChords, planSwapChords, type Choice } from '../chords/insert.ts';
 import { examples } from '../examples.ts';
 import { readCode } from '../guide/read.ts';
@@ -11,6 +10,9 @@ import { applySolution, ownCode, questCode, quests } from '../quests/quests.ts';
 import { paramSpec, partsOf, readSound, removeParams } from '../shaper/chain.ts';
 import { FEELS, STAGE_PARAMS, change, sourceOf, type StageId } from '../shaper/sound.ts';
 import { buildSounds } from '../sounds/catalog.ts';
+import { applyChanges, applyForm, hasCells, resizeSection, toggleCell } from '../songmap/edit.ts';
+import { forms } from '../songmap/forms.ts';
+import { readSong } from '../songmap/model.ts';
 import { applyPlan, planSound } from '../sounds/insert.ts';
 import { starterCode, starters } from '../starters/starters.ts';
 import { registry, told } from './told.ts';
@@ -27,7 +29,7 @@ async function fine(before: string, after: string | null | undefined, what: stri
 
 test('the guide: every one-line change it offers', async () => {
   for (const code of starts) {
-    for (const step of stepsFor(readCode(code)!, { key: keyOf(code), songMode: false })) {
+    for (const step of stepsFor(readCode(code)!, { key: keyOf(code) })) {
       for (const a of step.actions) if (a.kind === 'edit') await fine(code, applyPlan(code, a.plan), `${step.id}: ${a.label}`);
     }
   }
@@ -72,20 +74,23 @@ test('Shape: every word, every slider at both ends, every step removed', async (
   }
 });
 
-test('Arrange: sections written twice, with a shape set in between', async () => {
+test('Timeline: laid out, shaped, switched, stretched and laid out again', async () => {
   for (const code of songs) {
-    const reading = readCode(code)!;
-    if (reading.kind !== 'labels') continue;
-    const flags = (shift: number) => reading.parts.map((_, i) => Array.from({ length: 16 }, (_, bar) => (bar >> 2) + shift >= i));
-    const once = writeMasks(code, flags(0));
-    await fine(code, once, 'arranged');
-    let shaped = once!;
-    for (let i = 0; i < reading.parts.length; i++) shaped = change(shaped, partsOf(shaped)[i].start, 'synth', { room: 0.4, lpf: 900 });
-    await fine(once!, shaped, 'arranged, then shaped');
-    const twice = writeMasks(shaped, flags(1))!;
-    await fine(shaped, twice, 'arranged again');
+    const once = applyForm(code, forms[0]);
+    if (!once) continue;
+    let out = applyChanges(code, once);
+    await fine(code, out, 'laid out');
+    for (let i = 0; i < partsOf(out).length; i++) out = change(out, partsOf(out)[i].start, 'synth', { room: 0.4, lpf: 900 });
+    await fine(code, out, 'laid out, then shaped');
+    const song = readSong(out)!;
+    assert.ok(hasCells(song), out);
+    for (let i = 0; i < song.lanes.length; i++) if (song.lanes[i].end !== null) out = applyChanges(out, toggleCell(out, readSong(out)!, i, 1));
+    out = applyChanges(out, resizeSection(out, readSong(out)!, 0, 8));
+    await fine(code, out, 'switched and stretched');
+    out = applyChanges(out, applyForm(out, forms[1])!);
+    await fine(code, out, 'laid out again');
     // One mask a part, or the old sections would still cut into the new ones.
-    for (const part of partsOf(twice)) assert.ok(twice.slice(part.start, part.end).split('.mask("<').length <= 2, `${part.name}\n${twice}\n${barsToMini(flags(1)[0])}`);
+    for (const part of partsOf(out)) assert.ok(out.slice(part.start, part.end).split('.mask("<').length <= 2, `${part.name}\n${out}`);
   }
 });
 
