@@ -34,6 +34,7 @@ import {
 import { CodeLink, StageHover, type LinkHap } from './codelink';
 import { valueToMidi, midiToName } from './pianoroll/pitch';
 import { LayerPanel } from './layers';
+import { QuestPanel } from './quests/QuestPanel';
 import { StarterPicker } from './starters/StarterPicker';
 import { isStarterCode } from './starters/starters';
 import { templates as arrangeForms } from './arrange/model';
@@ -117,6 +118,7 @@ function onUpdateState(state: ReplState) {
   playBtn.textContent = state.started ? '↻ Update' : '▶ Play';
   hintEl.classList.toggle('hidden', state.started);
   if (state.error) {
+    quests.onError();
     setStatus(String(state.error.message ?? state.error), 'error');
   } else if (state.started) {
     setStatus(state.isDirty ? `Playing · code changed, ${playKey} to update` : 'Playing', 'playing');
@@ -178,6 +180,20 @@ const host = {
 const arrange = new ArrangePanel(host);
 const jam = new JamPanel(host);
 const takes = new TakesPanel(host);
+const quests = new QuestPanel({
+  ...host,
+  ready: scopeReady,
+  check: () => void editorRef?.evaluate(false),
+  playPattern: (pattern, cps) => {
+    const repl = editorRef?.repl as any;
+    repl?.setCps(cps);
+    void repl?.setPattern(pattern, true);
+  },
+  focusAt: (offset) => {
+    editorRef?.editor.dispatch({ selection: { anchor: offset }, scrollIntoView: true });
+    editorRef?.editor.focus();
+  },
+});
 
 const editor = new StrudelMirror({
   root: $('editor'),
@@ -205,11 +221,13 @@ const editor = new StrudelMirror({
     ensureMaster();
     layerPanel.prepare(bag.code);
     arrange.beforeEval();
+    quests.beforeEval();
   },
   afterEval: (bag) => {
     codeLink.setLocations(bag.meta?.miniLocations);
     arrange.afterEval();
     takes.afterEval(bag);
+    void quests.afterEval(bag);
   },
   onToggle: (started) => {
     if (!started) codeLink.clearPlaying();
@@ -254,7 +272,7 @@ const stageHover: StageHover = new StageHover({
 const STORAGE_TAB = 'smm:tab';
 const dockEl = $<HTMLDivElement>('dock');
 const dockBody = $<HTMLDivElement>('dock-body');
-const panels: Record<string, HTMLElement> = { arrange: arrange.root, jam: jam.root, takes: takes.root };
+const panels: Record<string, HTMLElement> = { quests: quests.root, arrange: arrange.root, jam: jam.root, takes: takes.root };
 const tabs = [...dockEl.querySelectorAll<HTMLButtonElement>('[data-tab]')];
 function showTab(name: string) {
   if (!panels[name]) name = 'arrange';
@@ -325,6 +343,7 @@ const starterPicker = new StarterPicker({
   useForm: (id) => arrange.useForm(id),
   formName: (id) => arrangeForms.find((f) => f.id === id)?.name,
   ready: scopeReady,
+  openQuests: () => showTab('quests'),
   isKnownCode: (code) => isStarterCode(code) || examples.some((ex) => ex.code === code),
 });
 $('new-song').addEventListener('click', () => starterPicker.open());

@@ -1,0 +1,294 @@
+.quests {
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.quests p {
+  margin: 0 0 8px;
+}
+
+.quest-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-bottom: 10px;
+}
+
+.quest-chapter {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ui-muted);
+  font-size: 11px;
+}
+
+.quest-chapter span {
+  margin-right: 2px;
+}
+
+.quest-step {
+  min-width: 24px;
+  height: 24px;
+  padding: 0 4px;
+  border-radius: 12px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.quest-step.done {
+  color: #5fe0b0;
+  border-color: color-mix(in srgb, #5fe0b0 45%, transparent);
+}
+
+.quest-step[aria-current] {
+  color: #0b1220;
+  background: var(--ui-accent);
+  border-color: var(--ui-accent);
+  font-weight: 700;
+}
+
+.quest-intro h3,
+.quest-head h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.quest-intro p {
+  max-width: 68ch;
+  margin: 6px 0 12px;
+  color: var(--ui-muted);
+}
+
+.quest-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.quest-head button {
+  flex: none;
+}
+
+.quests .quest-idea {
+  color: var(--ui-muted);
+  font-size: 12px;
+}
+
+.quests .quest-away {
+  color: var(--ui-warm);
+}
+
+/* ---- the ghost pattern */
+
+.quest-ghost {
+  padding: 6px 10px 8px;
+  border-radius: 8px;
+  background: #0c0e12;
+}
+
+.quest-ghost.won {
+  animation: quest-won 0.9s ease-out;
+}
+
+@keyframes quest-won {
+  from {
+    box-shadow: 0 0 0 2px #5fe0b0, 0 0 32px #5fe0b0;
+  }
+}
+
+.quests .quest-loading {
+  margin: 0;
+  color: var(--ui-muted);
+}
+
+.quest-ruler,
+.quest-message,
+.quest-legend {
+  margin-left: 98px;
+}
+
+.quest-ruler {
+  display: flex;
+  color: var(--ui-muted);
+  font-size: 10px;
+}
+
+.quest-ruler span {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.quest-lane {
+  display: grid;
+  grid-template-columns: 98px minmax(0, 1fr);
+  align-items: center;
+  margin-top: 3px;
+}
+
+.quest-lane-name {
+  display: flex;
+  gap: 6px;
+  align-self: start;
+  padding-top: 2px;
+  color: var(--role);
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+}
+
+.quest-lane-name span {
+  color: var(--ui-muted);
+}
+
+.quests .pass {
+  color: #5fe0b0;
+}
+
+.quests .fail {
+  color: var(--ui-error);
+}
+
+.quest-track {
+  position: relative;
+  border-radius: 3px;
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.2) 0 1px, transparent 1px calc(100% / var(--bars))),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.07) 0 1px, transparent 1px calc(100% / var(--cells))),
+    rgba(255, 255, 255, 0.03);
+}
+
+.quest-mark {
+  position: absolute;
+  min-width: 4px;
+  border-radius: 3px;
+  border: 1px solid transparent;
+}
+
+.quest-mark.missing {
+  border: 1px dashed color-mix(in srgb, var(--role, #fff) 80%, transparent);
+  background: color-mix(in srgb, var(--role, #fff) 12%, transparent);
+}
+
+.quest-mark.hit {
+  background: var(--role, #fff);
+}
+
+.quest-mark.extra {
+  border-color: var(--ui-error);
+  background: repeating-linear-gradient(45deg, var(--ui-error) 0 2px, transparent 2px 5px);
+}
+
+.quest-row-label {
+  position: absolute;
+  right: calc(100% + 5px);
+  color: var(--ui-muted);
+  font: 10px/12px ui-monospace, monospace;
+}
+
+.quest-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--ui-warm);
+  pointer-events: none;
+}
+
+.quest-gauge {
+  height: 24px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.quest-gauge .quest-mark {
+  top: 2px;
+  height: 20px;
+}
+
+.quest-gauge .quest-mark.hit {
+  opacity: 0.45;
+}
+
+.quest-pin {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: #fff;
+}
+
+.quest-hz {
+  position: absolute;
+  top: 6px;
+  padding-left: 4px;
+  border-left: 1px solid rgba(255, 255, 255, 0.2);
+  color: var(--ui-muted);
+  font-size: 10px;
+  line-height: 12px;
+}
+
+.quest-message {
+  grid-column: 1 / -1;
+  color: var(--ui-muted);
+  font-size: 11px;
+}
+
+.quest-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin-top: 6px;
+  color: var(--ui-muted);
+  font-size: 10px;
+}
+
+.quest-legend .quest-mark {
+  position: static;
+  display: inline-block;
+  width: 14px;
+  height: 9px;
+  margin-right: 5px;
+}
+
+/* ---- result, buttons, help */
+
+.quests .quest-verdict {
+  margin: 8px 0;
+}
+
+.quest-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.quest-help {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-left: 2px solid var(--ui-warm);
+  background: rgba(255, 209, 102, 0.06);
+}
+
+.quest-help ol {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.quest-help pre {
+  margin: 8px 0;
+  overflow-x: auto;
+  color: var(--ui-warm);
+  font: 12px/1.5 ui-monospace, monospace;
+}
+
+.starter-quests {
+  margin-left: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quest-ghost.won {
+    animation: none;
+  }
+}

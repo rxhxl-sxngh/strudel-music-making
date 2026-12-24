@@ -14,6 +14,8 @@ export interface StarterHost {
   formName(id: string): string | undefined;
   /** Resolves once Strudel's functions are in scope, so previews can be built. */
   ready: Promise<void>;
+  /** Show the Quests tab, for people who would rather build a song up step by step. */
+  openQuests(): void;
   /** Code we know is safe to replace (the examples). */
   isKnownCode(code: string): boolean;
 }
@@ -199,6 +201,13 @@ export class StarterPicker {
         'Each lane above is one layer, drawn from its own pattern: dots are drum hits, dashes are notes (higher dash, higher note). Hover a card to watch it loop.',
       ),
     );
+
+    const guided = el('button', 'small starter-quests', 'New to music? Build a song step by step');
+    guided.addEventListener('click', () => {
+      this.dialog.close();
+      this.host.openQuests();
+    });
+    foot.append(guided);
 
     this.dialog.append(head, grid, foot);
     this.dialog.addEventListener('click', (e) => {
