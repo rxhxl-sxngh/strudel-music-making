@@ -32,6 +32,17 @@ test('a performance on the stage becomes a video, or a sound file where the brow
   await app.isPlaying();
   // Going fullscreen changes the size of the window, and a click in the middle of that misses. Not every browser does it.
   await page.waitForFunction(() => document.fullscreenElement, null, { timeout: 2000 }).catch(() => {});
+  // Firefox falls back out of fullscreen when it is clicked while still getting there, so let the size settle.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        let timer = setTimeout(resolve, 1000);
+        addEventListener('resize', () => {
+          clearTimeout(timer);
+          timer = setTimeout(resolve, 1000);
+        });
+      }),
+  );
   const record = page.locator('[data-test="stage-record"]');
   await record.click();
   await expect(record).toHaveClass(/recording/);

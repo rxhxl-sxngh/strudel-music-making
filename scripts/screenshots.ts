@@ -23,7 +23,8 @@ async function shoot(name: string, options: BrowserContextOptions, saved: Record
   }, saved);
   const page = await context.newPage();
   await page.goto(url);
-  await page.locator('#status', { hasText: /Ready/ }).waitFor({ timeout: 60_000 });
+  // "Ready" soon turns into "Stopped".
+  await page.locator('#status', { hasText: /Ready|Stopped/ }).waitFor({ timeout: 60_000 });
   await prepare(page);
   await page.screenshot({ path: join(OUT, `${name}.jpg`), type: 'jpeg', quality: 80, clip });
   console.log(`docs/images/${name}.jpg`);
