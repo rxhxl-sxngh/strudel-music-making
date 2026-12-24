@@ -315,7 +315,7 @@ export class StarterPicker {
 
   private pick(s: Starter) {
     this.dialog.close();
-    this.host.setCode(starterCode(s, isTouch));
+    this.host.setCode(starterCode(s));
     this.host.evaluate();
   }
 }

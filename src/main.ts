@@ -708,7 +708,7 @@ const tabs = [...dockEl.querySelectorAll<HTMLButtonElement>('[data-tab]')];
 const workspace = document.querySelector<HTMLElement>('.workspace')!;
 let openTab = '';
 
-/** The extra tools that have a tab. Newcomers start without any; opening one from the guide or the song map adds it. */
+/** The extra tools that have a tab. Newcomers start without any; opening one from the guide or a link adds it. */
 const STORAGE_TOOLS = 'smm:tools';
 const allTools = $<HTMLButtonElement>('all-tools');
 const extraTabs = tabs.filter((t) => 'extra' in t.dataset);
@@ -830,6 +830,7 @@ new RhythmXray($('xray'), {
 
 const conceptCards = loadLater(async () => new (await import('./concepts')).ConceptCards(editor.editor, {
   ...snippetHost,
+  apply: insertHost.apply,
   ready: scopeReady,
   isPlaying: () => editor.repl.scheduler.started,
   // Its examples aren't part of the song, so they have no layer.
@@ -837,6 +838,12 @@ const conceptCards = loadLater(async () => new (await import('./concepts')).Conc
   nameOf: trackName,
   midiOf: (hap) => valueToMidi(hap.value),
 }));
+
+// Any part of the app can link to a function's card with data-card="lpf" on a button.
+document.addEventListener('click', (e) => {
+  const link = (e.target as Element).closest?.<HTMLElement>('[data-card]');
+  if (link) void conceptCards().then((c) => c.show(link.dataset.card!, link), loadFailed);
+});
 
 // ---- phones: the More menu, and a row of pattern symbols while the keyboard is up
 

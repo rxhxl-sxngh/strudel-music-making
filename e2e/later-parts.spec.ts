@@ -31,6 +31,29 @@ test('a concept card opens from the keyboard', async ({ app, page }) => {
   await expect(page.locator('.cc-card')).toBeVisible();
 });
 
+test('a layer explains itself, and an edit it offers can be made and taken back', async ({ app, page }) => {
+  await app.open({ song: null });
+  await page.locator('.starter-card').first().click();
+  const before = await app.code();
+  await page.locator('.cc-help').first().click();
+  const button = page.locator('.cc-card .cc-do').first();
+  await button.click();
+  await expect.poll(() => app.code()).not.toBe(before);
+  await button.click();
+  await expect.poll(() => app.code()).toBe(before);
+  await page.locator('.cc-card .cc-chip').first().click();
+  await page.locator('.cc-card .cc-back').click();
+  await expect(button).toBeVisible();
+});
+
+test('a quest links to the cards that explain it', async ({ app, page }) => {
+  await app.open();
+  await app.openTab('quests');
+  await page.locator('[data-test="quests-start"]').click();
+  await page.locator('.quest-idea [data-card]').first().click();
+  await expect(page.locator('.cc-card')).toBeVisible();
+});
+
 test('a part that cannot be fetched says so, and the song goes on', async ({ app, page }) => {
   await page.route(/assets\/stagemode.*\.js/, (route) => route.abort());
   await app.open();

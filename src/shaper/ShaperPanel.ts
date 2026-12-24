@@ -1,4 +1,5 @@
 import './shaper.css';
+import { cardById } from '../concepts/cards.ts';
 import { playEvents, type EventPlayer, type Preview } from '../audio/playEvents';
 import { tempoOf } from '../chords/insert';
 import { type LiveEdit } from '../scrub';
@@ -48,8 +49,8 @@ export interface ShaperHost extends EventPlayer {
 interface Stage {
   id: StageId;
   title: string;
-  /** What it is, for someone who writes code. */
-  idea: string;
+  /** The concept card that explains it. */
+  card: string;
   /** What it does right now, as a line of code. */
   asCode(sound: Sound, source: Source, cps: number): string;
 }
@@ -61,7 +62,7 @@ const STAGES: Stage[] = [
   {
     id: 'volume',
     title: 'Volume shape',
-    idea: 'The volume is a function of time that runs again for every note. Musicians call it an envelope. Most of what makes a sound plucky or soft is in here.',
+    card: 'adsr',
     asCode: (s, source) => {
       const e = volumeOf(s, source);
       return `volume = t => rise(${num(e.attack)}s), fall to ${num(e.sustain)} in ${num(e.decay)}s, hold, fade(${num(e.release)}s)`;
@@ -70,7 +71,7 @@ const STAGES: Stage[] = [
   {
     id: 'filter',
     title: 'Filter',
-    idea: 'Every sound is a list of frequencies, low to high. A filter keeps the ones under the curve: cut the highs and it sounds darker.',
+    card: 'lpf',
     asCode: (s) => {
       const f = filterOf(s);
       const tests = [f.hpf === undefined ? '' : `f > ${Math.round(f.hpf)}`, f.lpf === undefined ? '' : `f < ${Math.round(f.lpf)}`].filter(Boolean);
@@ -80,7 +81,7 @@ const STAGES: Stage[] = [
   {
     id: 'grit',
     title: 'Grit',
-    idea: 'A map over every point of the wave. Bending the wave adds frequencies that were not there, which you hear as buzz.',
+    card: 'distort',
     asCode: (s) => {
       const steps = (['crush', 'shape', 'distort'] as const).filter((p) => value(s, p) !== undefined).map((p) => `${p}(x, ${num(value(s, p)!)})`);
       return steps.length ? `wave.map(x => ${steps.join(' then ')})` : 'wave.map(x => x)  // unchanged';
@@ -89,7 +90,7 @@ const STAGES: Stage[] = [
   {
     id: 'pan',
     title: 'Left / right',
-    idea: 'One number from 0 to 1 that splits the sound between your ears. Spread layers out and each is easier to hear.',
+    card: 'pan',
     asCode: (s) => {
       const pan = value(s, 'pan') ?? 0.5;
       return pan === 0.5 ? '{ left: same, right: same }' : `more on the ${pan < 0.5 ? 'left' : 'right'}: pan = ${num(pan)}`;
@@ -98,7 +99,7 @@ const STAGES: Stage[] = [
   {
     id: 'echo',
     title: 'Echo',
-    idea: 'A loop that plays the sound again and multiplies the volume by the feedback each time round, until nothing is left.',
+    card: 'delay',
     asCode: (s, _, cps) => {
       const e = echoOf(s, cps);
       return e.level ? `for (let v = ${num(e.level)}; v > 0; v *= ${num(e.feedback)}) { wait(${num(e.time)}s); play(sound, v) }` : '// no echo: delay is 0';
@@ -107,7 +108,7 @@ const STAGES: Stage[] = [
   {
     id: 'reverb',
     title: 'Reverb',
-    idea: 'Thousands of tiny echoes from the walls of a room, blurred into one tail. The more of it you hear, the further away the sound seems.',
+    card: 'room',
     asCode: (s) => {
       const r = roomOf(s);
       return r.level ? `sound + ${num(r.level)} * room(sound, { rings: ${num(r.seconds)}s })` : '// no reverb: room is 0';
@@ -311,7 +312,7 @@ export class ShaperPanel {
     this.renderPipe();
     const stage = STAGES.find((s) => s.id === this.stage)!;
     this.title.textContent = stage.title;
-    this.idea.textContent = this.message || stage.idea;
+    this.idea.textContent = this.message || cardById.get(stage.card)!.text;
     this.idea.classList.toggle('shp-said', !!this.message);
     this.asCode.textContent = stage.asCode(sound, source, cps);
     this.renderKnobs();
@@ -320,7 +321,7 @@ export class ShaperPanel {
     this.draw();
     const may = this.host.mayPlay();
     this.hearBtn.disabled = this.withoutBtn.disabled = !may;
-    this.hearBtn.title = may ? 'Plays one loop of this layer alone' : 'Press Play first: this song came from a link';
+    this.hearBtn.title = may ? 'Plays one bar of this layer alone' : 'Press Play first: this song came from a link';
   }
 
   private renderWords(sound: Sound, source: Source) {
@@ -445,7 +446,7 @@ export class ShaperPanel {
       input.min = String(spec.log ? Math.log2(spec.min) : Math.min(spec.min, v));
       input.disabled = !!set && set.value === null;
       if (Number(input.value) !== v) input.value = String(spec.log ? Math.log2(Math.max(spec.min, v)) : v);
-      const shownValue = p === 'delaysync' ? `${write(p, v)} loop` : `${spec.log ? Math.round(v) : num(v)}${spec.unit ? ` ${spec.unit}` : ''}`;
+      const shownValue = p === 'delaysync' ? `${write(p, v)} bar` : `${spec.log ? Math.round(v) : num(v)}${spec.unit ? ` ${spec.unit}` : ''}`;
       const moves = !!set && set.min < set.max;
       out.textContent = input.disabled ? 'from code' : moves ? `${num(set.min)} to ${num(set.max)}` : shownValue;
       input.setAttribute('aria-valuetext', out.textContent);
@@ -634,7 +635,7 @@ export class ShaperPanel {
     this.preview = null;
   }
 
-  /** Plays one loop of this layer alone, with or without one of its steps. */
+  /** Plays one bar of this layer alone, with or without one of its steps. */
   private async hear(without?: StageId) {
     this.settle();
     this.stop();

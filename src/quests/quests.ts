@@ -25,8 +25,8 @@ export interface Quest {
   title: string;
   /** What to do, in one or two sentences. */
   goal: string;
-  /** The idea behind it, in programming terms. */
-  idea: string;
+  /** The functions and symbols it is about. Their concept cards explain the idea in programming terms. */
+  cards: string[];
   /** Revealed one at a time, from a nudge to nearly the answer. */
   hints: string[];
   /** Bars (cycles) the target covers. */
@@ -46,7 +46,7 @@ export interface Quest {
 export const BPM = 112;
 export const CPS = BPM / 4 / 60;
 const MARK = '// Quest song';
-const HEADER = `${MARK} · C minor · ${BPM} BPM\nsetcpm(${BPM}/4) // one loop = one bar\n`;
+const HEADER = `${MARK} · C minor · ${BPM} BPM\nsetcpm(${BPM}/4) // beats per minute / beats per bar\n`;
 
 const kick: Lane = { kind: 'hits', name: 'kick', layer: 'drums', sound: /bd$/ };
 const clap: Lane = { kind: 'hits', name: 'clap', layer: 'drums', sound: /(cp|sd|sn)$/ };
@@ -77,7 +77,7 @@ export const quests: Quest[] = [
     chapter: 'Beat',
     title: 'Kick on every beat',
     goal: 'Right now one kick plays at the start of the bar. Make it hit on all four beats.',
-    idea: 'The string is an array, and one loop always plays the whole array. Four items means each one gets a quarter of the bar. ~ is null: it takes up a slot but makes no sound.',
+    cards: ['s', '~'],
     hints: [
       'There are four slots already. Three of them are empty.',
       'Replace each ~ with bd (bass drum, the kick).',
@@ -95,7 +95,7 @@ export const quests: Quest[] = [
     chapter: 'Beat',
     title: 'Clap on 2 and 4',
     goal: 'Keep the four kicks and add a clap (cp) on beats 2 and 4, at the same time as the kicks there.',
-    idea: 'A comma inside the string runs two sequences in parallel, like Promise.all. Each side gets the whole bar and divides it up on its own.',
+    cards: [','],
     hints: [
       'Write a comma after the kicks, then a second four-slot pattern for the clap.',
       'Beats 1 and 3 have no clap, so those slots are ~.',
@@ -113,7 +113,7 @@ export const quests: Quest[] = [
     chapter: 'Beat',
     title: 'Hats between the beats',
     goal: 'Add a hi-hat (hh) exactly halfway between each pair of kicks.',
-    idea: 'Square brackets nest: [a b] is one slot split in two, like an array inside an array. *4 repeats something four times inside the time it has.',
+    cards: ['[]', '*'],
     hints: [
       'Think of one beat first: silence in the first half, a hat in the second half.',
       'One beat of that is [~ hh]. You need four of them in the bar.',
@@ -131,7 +131,7 @@ export const quests: Quest[] = [
     chapter: 'Bass',
     title: 'One bass note per bar',
     goal: 'The bass plays c2 forever. Make it step through c2, ab1, eb2 and bb1, one note per bar.',
-    idea: 'Angle brackets are a round-robin iterator: "<a b c d>" plays a in the first bar, b in the next, and wraps around. It is arr[bar % arr.length].',
+    cards: ['<>'],
     hints: [
       'With spaces alone, all four notes would squeeze into a single bar. You want one per bar.',
       'Wrap the four notes in < and >.',
@@ -150,7 +150,7 @@ export const quests: Quest[] = [
     chapter: 'Bass',
     title: 'Make the bass bounce',
     goal: 'Keep the same notes, but play them on the offbeats, in the gaps between the kicks.',
-    idea: '.struct() separates rhythm from pitch: the notes are the data and the struct is the schedule. x means play now, ~ means rest.',
+    cards: ['struct'],
     hints: [
       'You already wrote this rhythm for the hats.',
       'Add .struct("...") after note(...), using x where the hats had hh.',
@@ -168,7 +168,7 @@ export const quests: Quest[] = [
     chapter: 'Bass',
     title: 'Take the edge off',
     goal: 'The bass is buzzy. Add a low-pass filter with .lpf() set somewhere between 200 and 800.',
-    idea: 'A low-pass filter is array.filter() for sound: it keeps frequencies below the cutoff and drops the ones above. The number is in hertz, so lower means darker.',
+    cards: ['lpf'],
     hints: [
       'Chain it on the end of the bass, like any other method.',
       '.lpf(500) is a good start. Then try 200 and 800 and listen to the difference.',
@@ -188,7 +188,7 @@ export const quests: Quest[] = [
     chapter: 'Chords',
     title: 'Chords that follow the bass',
     goal: 'The chords are stuck on Cm. Move through Cm, Ab, Eb and Bb, one chord per bar.',
-    idea: 'A chord is an array of notes played at once, and its name is a lookup key: "Cm" returns C, Eb and G. voicing() decides which octave each note lands in.',
+    cards: ['chord', 'voicing'],
     hints: [
       'You solved this shape already, with the bass notes.',
       'Angle brackets work for chord names too.',
@@ -207,7 +207,7 @@ export const quests: Quest[] = [
     chapter: 'Chords',
     title: 'Three hits spread over eight',
     goal: 'Give the chords a rhythm: 3 hits spread as evenly as possible over 8 slots.',
-    idea: 'x(3,8) is a Euclidean rhythm. Spreading 3 hits over 8 slots is the same problem as drawing a sloped line on a pixel grid. It cannot come out even, and that unevenness is the groove.',
+    cards: ['()'],
     hints: [
       'Use .struct() again, as you did for the bass.',
       'Inside struct, x(3,8) means 3 plays over 8 slots.',
@@ -225,7 +225,7 @@ export const quests: Quest[] = [
     chapter: 'Melody',
     title: 'Index into the scale',
     goal: 'Climb through the scale with four notes in the bar. Read the row numbers on the ghost pattern to see which ones.',
-    idea: 'A scale is an array of notes that sound good together, and n() is an index into it. Every index is a note that fits, so you cannot pick a wrong one.',
+    cards: ['scale'],
     hints: [
       'The ghost has four notes, evenly spaced, so the string needs four numbers.',
       'Read the ghost from left to right. The number at the start of each row is the index.',
@@ -244,7 +244,7 @@ export const quests: Quest[] = [
     chapter: 'Melody',
     title: 'Question and answer',
     goal: 'Keep your climb in bar 1, and answer it in bar 2 with a line that walks back down to 0. Leave a gap where the ghost has one.',
-    idea: 'Brackets compose. [...] groups a whole bar into one item, and <...> picks one item per bar, so "<[bar 1] [bar 2]>" alternates two bars.',
+    cards: ['[]', '<>'],
     hints: [
       'Wrap the four numbers you have in [ ], then put < > around everything.',
       'Bar 2 has three notes and one rest. The rest is a ~.',
@@ -262,7 +262,7 @@ export const quests: Quest[] = [
     chapter: 'Song',
     title: 'A fill every fourth bar',
     goal: 'Leave the claps alone for three bars. In bar 4, turn the last clap into two quick ones.',
-    idea: 'This is if (bar % 4 === 3). In a pattern you write it as four bars in < >, and ! copies an item: a!3 is a a a.',
+    cards: ['<>', '!'],
     hints: [
       'Only the clap part changes. Wrap it as <[normal bar]!3 [special bar]>.',
       'The special bar is the normal one with its last cp replaced by [cp cp].',
@@ -280,7 +280,7 @@ export const quests: Quest[] = [
     chapter: 'Song',
     title: 'Turn the loop into a song',
     goal: 'Bring the layers in one at a time over 8 bars. Chords play throughout, bass enters at bar 3, drums at bar 5 and melody at bar 7.',
-    idea: '.mask() is a feature flag per bar: 1 lets the layer through and 0 silences it. "<0!2 1!6>" is two bars off, then six bars on.',
+    cards: ['mask', '!'],
     hints: [
       'Add .mask("<...>") to the end of the bass, drums and melody. The chords need nothing.',
       'The two counts always add up to 8. The bass is off for 2 bars and on for 6.',

@@ -43,8 +43,10 @@ export interface Step {
   title: string;
   /** What in your code this is about. */
   see: string;
-  /** Why it helps, in terms a programmer knows. */
+  /** Why it helps, in terms a programmer knows. What a function does is left to its card. */
   why: string;
+  /** Functions the step uses, which have a concept card. */
+  cards?: string[];
   actions: Action[];
   /** Said once it is done. */
   won: string;
@@ -155,7 +157,7 @@ export function stepsFor(r: Reading, ctx: Context): Step[] {
       stage: 'loop',
       title: 'Play a melody over it',
       see: `${have} There is nothing to hum yet.`,
-      why: 'Jam only gives you the notes of your key, so every key you press is a valid index. Play along until something sticks, then capture it as code.',
+      why: 'Jam only offers notes that fit your song, so nothing you press sounds out of place. Play along until something sticks, then capture it as code.',
       actions: [{ kind: 'open', label: 'Open Jam', tab: 'jam' }],
       won: 'The loop has a melody.',
     });
@@ -273,7 +275,8 @@ export function stepsFor(r: Reading, ctx: Context): Step[] {
       stage: 'detail',
       title: 'Break the pattern every fourth bar',
       see: `Your ${beat.name} part plays the same bar every time.`,
-      why: 'An ear caches what repeats and stops listening. One different bar in four is a cache miss, and it tells people a new round is about to start. lastOf(4, fn) is if (bar % 4 === 3).',
+      why: 'An ear caches what repeats and stops listening. One different bar in four is a cache miss, and it tells people a new round is about to start. You can do that with one more call.',
+      cards: ['lastOf'],
       actions: [
         chain(beat, '.lastOf(4, x => x.ply(2))', 'Play every hit twice'),
         chain(beat, '.lastOf(4, x => x.mask("1 1 1 0"))', 'Go silent on the last beat'),
@@ -307,7 +310,8 @@ export function stepsFor(r: Reading, ctx: Context): Step[] {
         stage: 'detail',
         title: 'Let a knob move',
         see: `Your ${p.name} part has ${m[0]}, the same brightness from the first bar to the last.`,
-        why: 'A constant can be a function of time. sine is a slow wave, range() maps it to two values, slow(16) makes one round take 16 bars. The notes repeat and the sound does not.',
+        why: 'A constant can be a function of time: here a slow wave that takes 16 bars to go up and down once. The notes repeat and the sound does not.',
+        cards: ['sine', 'range', 'slow'],
         actions: [
           {
             kind: 'edit',
