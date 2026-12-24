@@ -32,6 +32,10 @@ sound in your pattern gets its own lane or ring, and hits light up as you hear t
 These follow how producers actually work: build one full loop, then arrange it into a song;
 noodle over the loop until a melody sticks; keep versions and compare them.
 
+- **Quests** go from one kick drum to a full song in twelve short challenges. Each one draws its
+  target as a ghost pattern and runs a test per part every time you run your code, so a mistake
+  reads like a failed test: `clap: 1 of 2, missing at beat 2`. Any code that makes the right
+  events passes. Your own song is put aside and comes back when you leave.
 - **Arrange** turns a loop into a song. Each `$:` or named block (`drums: ...`) is a row, each
   song section a column. Turn on **Song mode** and parts come and go by section, starting from a
   common form (club track, pop song, beat tape, slow bloom) and its usual energy curve. Click a
@@ -63,6 +67,9 @@ Code layout:
 - `src/examples.ts` holds the starter songs.
 - `src/arrange/` is the Arrange panel. It wraps Strudel's `.p()` during evaluation so each
   block can be filtered by song section without re-evaluating.
+- `src/quests/` is the Quests panel. `quests.ts` is the content (add a quest by adding an entry;
+  its target comes from the `solution` code), `check.ts` compares a pattern's events with the
+  target's, and `quests.test.ts` checks that every quest starts out failing and can be solved.
 - `src/jam/` is the Jam panel, `src/takes/` the Takes panel.
 - `src/codelink/` links sounds to code. It reads the source offsets Strudel puts on every
   event (`hap.context.locations`), keeps them mapped through edits in a CodeMirror field, and

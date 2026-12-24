@@ -10,7 +10,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "node --test src/layers/*.test.ts src/starters/*.test.ts src/xray/*.test.ts"
+    "test": "node --test src/layers/*.test.ts src/quests/*.test.ts src/starters/*.test.ts src/xray/*.test.ts"
   },
   "dependencies": {
     "@codemirror/state": "^6.7.6",
