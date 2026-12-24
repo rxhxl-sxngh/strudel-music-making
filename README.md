@@ -59,6 +59,10 @@ and `@strudel/soundfonts`.
 Code layout:
 
 - `src/main.ts` sets up the editor, sounds, controls and canvas.
+- `src/audio/output.ts` starts audio on the first tap or key press and puts a limiter between
+  Strudel's mix and the speakers, so loud songs don't clip.
+- `src/touch.ts` says whether the device is touch-first. Phone layout rules are at the end of
+  `src/style.css`.
 - `src/visuals.ts` holds the built-in visuals. Each is a painter `(ctx, time, haps, drawTime)`.
 - `src/examples.ts` holds the starter songs.
 - `src/arrange/` is the Arrange panel. It wraps Strudel's `.p()` during evaluation so each

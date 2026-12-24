@@ -726,13 +726,202 @@ button.primary.small {
   font-size: 12px;
 }
 
-@media (max-width: 800px) {
-  .workspace {
-    grid-template-columns: 1fr;
-    grid-template-rows: minmax(0, 1fr) minmax(220px, 40%);
+/* ---- phones: upright (narrow) and sideways (short).
+   Everything keeps a usable height and the workspace scrolls as one page,
+   with Play and Stop always in reach at the top. */
+
+@media (max-width: 800px), (max-height: 500px) {
+  body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
   }
+
+  .topbar {
+    padding: 6px max(8px, env(safe-area-inset-right)) 6px max(8px, env(safe-area-inset-left));
+  }
+
+  .brand {
+    display: none;
+  }
+
+  /* One row that scrolls sideways, however many buttons it holds. */
+  .controls {
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .controls > * {
+    flex: none;
+  }
+
+  #play,
+  #stop {
+    position: sticky;
+    z-index: 1;
+  }
+
+  #play {
+    left: 0;
+    min-width: 96px;
+    box-shadow: -8px 0 0 var(--ui-panel);
+  }
+
+  #stop {
+    left: 104px;
+    box-shadow: -8px 0 0 var(--ui-panel), 8px 0 8px var(--ui-panel);
+  }
+
+  .workspace {
+    display: block;
+    overflow: hidden auto;
+  }
+
   .editor-pane {
     border-right: none;
     border-bottom: 1px solid var(--ui-border);
+  }
+
+  .editor-pane.with-xray #editor {
+    flex: none;
+    height: max(220px, 42dvh);
+  }
+
+  .editor-pane .xray {
+    max-height: none;
+  }
+
+  .stage-pane {
+    overflow: visible;
+  }
+
+  .stage {
+    flex: none;
+    height: clamp(170px, 30dvh, 320px);
+  }
+
+  .layers-dock,
+  .dock {
+    max-height: none;
+  }
+
+  .layers-dock .layer-panel__row {
+    grid-template-columns: 10px minmax(64px, 1fr) auto auto minmax(80px, 2fr);
+  }
+
+  .layers-dock .layer-panel__meter,
+  .layers-dock .layer-panel__rate {
+    display: none;
+  }
+
+  .arr-grid {
+    --arr-head: 7rem;
+    --arr-col: 8rem;
+  }
+
+  /* The layer names stay put while the sections scroll sideways. */
+  .arr-rowhead {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--ui-panel);
+  }
+
+  .jam-keys {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .take,
+  .ab-bar {
+    flex-wrap: wrap;
+  }
+
+  .take-actions {
+    margin-left: auto;
+  }
+
+  .statusbar {
+    padding: 4px max(10px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  }
+
+  .statusbar .status {
+    min-width: 0;
+    max-height: 5.5em;
+    overflow: auto;
+  }
+
+  .credits {
+    flex: none;
+  }
+}
+
+/* ---- fingers: bigger targets, and 16px form text so iOS doesn't zoom in on focus */
+
+@media (pointer: coarse) {
+  button,
+  select,
+  button.small,
+  button.primary.small,
+  .dock select {
+    min-height: 40px;
+  }
+
+  select,
+  .dock select {
+    font-size: 16px;
+  }
+
+  button.tiny,
+  .arr-meta button.tiny {
+    min-width: 28px;
+    min-height: 32px;
+  }
+
+  .arr-name {
+    min-height: 28px;
+  }
+
+  .arr-cell {
+    height: 36px;
+    min-height: 36px;
+  }
+
+  .switch {
+    min-height: 40px;
+  }
+
+  .switch input {
+    width: 22px;
+    height: 22px;
+  }
+
+  .layer-panel .layer-panel__btn {
+    width: 40px;
+    height: 36px;
+    min-height: 36px;
+  }
+
+  .xray .xray-toggle {
+    min-width: 36px;
+    min-height: 32px;
+  }
+
+  .xray .xray-loops button {
+    min-width: 32px;
+    min-height: 32px;
+  }
+
+  /* Fast taps should play notes, not zoom the page. */
+  .pad {
+    min-height: 56px;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .pad kbd {
+    display: none;
   }
 }

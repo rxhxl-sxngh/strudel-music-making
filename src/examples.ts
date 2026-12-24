@@ -6,11 +6,11 @@ export interface Example {
 export const examples: Example[] = [
   {
     name: 'First beat',
-    code: `// Press Ctrl+Enter (Cmd+Enter on Mac) to play, Ctrl+. to stop.
-// Edit anything and press Ctrl+Enter again to update live.
+    code: `// Press Play, or Ctrl+Enter (Cmd+Enter on Mac). Ctrl+. stops.
+// Edit anything and play again to update it live.
 setcpm(120/4)
 
-$: s("bd*4, [- sd]*2, hh*8").gain(.9)
+$: s("bd*4, [- sd]*2, hh*8").gain(.7)
 
 $: note("<c2 eb2 f2 g2>*2")
   .s("sawtooth").lpf(700)
@@ -24,9 +24,9 @@ $: note("<c2 eb2 f2 g2>*2")
 // Naming each block (drums:, bass:, ...) names its row in Arrange.
 setcpm(122/4)
 
-drums: s("bd*4, [- cp]*2").gain(.9)
+drums: s("bd*4, [- cp]*2").gain(.7)
 
-hats: s("[- hh]*4, - - - oh").gain(.5)
+hats: s("[- hh]*4, - - - 808oh").gain(.5)
 
 bass: note("<c2 c2 ab1 bb1>*8")
   .s("sawtooth").lpf(600).decay(.12).sustain(0)

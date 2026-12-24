@@ -1,3 +1,4 @@
+import { focusUnlessTouch } from '../touch';
 import { StateEffect, StateField, type Extension, type Range } from '@codemirror/state';
 import { Decoration, EditorView, type DecorationSet } from '@codemirror/view';
 import { idsOf, type LinkHap } from './hapIds';
@@ -207,7 +208,7 @@ export class CodeLink {
     if (!ranges.length) return false;
     const { id, from, to } = ranges[0];
     this.view.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true });
-    this.view.focus();
+    focusUnlessTouch(this.view);
     this.setFocus(new Set([id]));
     return true;
   }

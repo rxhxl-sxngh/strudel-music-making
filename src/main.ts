@@ -10,12 +10,13 @@ import { getDrawContext } from '@strudel/draw';
 import { transpiler } from '@strudel/transpiler';
 import {
   getAudioContext,
-  initAudioOnFirstClick,
   registerSynthSounds,
   samples,
   webaudioOutput,
 } from '@strudel/webaudio';
 import { registerSoundfonts } from '@strudel/soundfonts';
+import { ensureMaster, unlockAudioOnGesture } from './audio/output';
+import { focusUnlessTouch, isTouch, playKey } from './touch';
 import { examples } from './examples';
 import { ArrangePanel } from './arrange/ArrangePanel';
 import { JamPanel } from './jam/JamPanel';
@@ -118,9 +119,9 @@ function onUpdateState(state: ReplState) {
   if (state.error) {
     setStatus(String(state.error.message ?? state.error), 'error');
   } else if (state.started) {
-    setStatus(state.isDirty ? 'Playing · code changed, press Ctrl+Enter to update' : 'Playing', 'playing');
+    setStatus(state.isDirty ? `Playing · code changed, ${playKey} to update` : 'Playing', 'playing');
   } else if (soundsReady) {
-    setStatus('Stopped · Ctrl+Enter to play');
+    setStatus(`Stopped · ${playKey} to play`);
   }
 }
 
@@ -129,8 +130,9 @@ function onUpdateState(state: ReplState) {
 let markScopeReady: () => void;
 const scopeReady = new Promise<void>((resolve) => (markScopeReady = resolve));
 
+unlockAudioOnGesture();
+
 const prebake = async () => {
-  initAudioOnFirstClick();
   // Everything these modules export becomes available to code in the editor.
   const modules = core.evalScope(core, draw, mini, tonal, webaudio).then(() => markScopeReady());
   // GUESS: these sample packs are a sensible default set; swap or add more as the project grows.
@@ -141,7 +143,7 @@ const prebake = async () => {
     samples('github:tidalcycles/dirt-samples').catch((e) => console.warn('dirt-samples failed to load', e)),
   ]);
   soundsReady = true;
-  setStatus('Ready · Ctrl+Enter to play');
+  setStatus(`Ready · ${playKey} to play`);
 };
 
 // ---- layer panel: one row per $: block or stack() part, with mute/solo and activity
@@ -150,7 +152,7 @@ const layerPanel = new LayerPanel($('layers'), {
   getTime: () => (editor.repl.scheduler.started ? editor.repl.scheduler.now() : null),
   onSelectLayer: (layer) => {
     editor.editor.dispatch({ selection: { anchor: layer.start, head: layer.end }, scrollIntoView: true });
-    editor.editor.focus();
+    focusUnlessTouch(editor.editor);
   },
   // Without this, events of a part you just muted stay drawn for the next couple of cycles.
   onAudibilityChange: () => {
@@ -200,6 +202,7 @@ const editor = new StrudelMirror({
   },
   onUpdateState,
   beforeEval: (bag) => {
+    ensureMaster();
     layerPanel.prepare(bag.code);
     arrange.beforeEval();
   },
@@ -214,6 +217,12 @@ const editor = new StrudelMirror({
   },
 });
 editorRef = editor;
+if (isTouch) {
+  // Phone screens are narrow: wrap long lines instead of making people scroll sideways.
+  editor.changeSetting('isLineWrappingEnabled', true);
+  editor.changeSetting('fontSize', 16);
+  hintEl.textContent = 'Tap ▶ Play to start';
+}
 
 // ---- code-to-sound linking: sounding code glows, notes point back to their code
 
@@ -270,7 +279,7 @@ new RhythmXray($('xray'), {
   isPlaying: () => editor.repl.scheduler.started,
   onSelectRange: (from, to) => {
     editor.editor.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true });
-    editor.editor.focus();
+    focusUnlessTouch(editor.editor);
   },
 });
 

@@ -1,4 +1,5 @@
 import type { CodeLink } from './CodeLink';
+import { isTouch } from '../touch';
 import type { LinkHap } from './hapIds';
 
 /*
@@ -79,7 +80,7 @@ export class StageHover {
     this.banner.replaceChildren(
       text('span', 'Showing notes from '),
       text('code', label.length > 40 ? label.slice(0, 39) + '…' : label),
-      text('span', ' · click the stage or press Esc to clear', 'cl-dim'),
+      text('span', ` · ${isTouch ? 'tap' : 'click'} the stage${isTouch ? '' : ' or press Esc'} to clear`, 'cl-dim'),
     );
     this.banner.classList.add('show');
   }

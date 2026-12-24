@@ -179,7 +179,7 @@ export class StarterPicker {
       el(
         'p',
         '',
-        'Pick a sound. You get four layers that already play together, each with a note on what to change first. Change one thing, press Ctrl+Enter, listen.',
+        'Pick a sound. You get four layers that already play together, each with a note on what to change first. Change one thing, press Play, listen.',
       ),
     );
     const close = el('button', 'starter-close', '✕');

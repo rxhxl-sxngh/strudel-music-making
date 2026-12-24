@@ -269,7 +269,7 @@ export class ArrangePanel {
     this.templateSelect.value = this.state.templateId;
     this.tipEl.textContent = this.notice ?? this.template().blurb;
     this.grid.replaceChildren();
-    this.grid.style.gridTemplateColumns = `8.5rem ${sections.map((s) => `minmax(2.6rem, ${s.bars}fr)`).join(' ')}`;
+    this.grid.style.gridTemplateColumns = `var(--arr-head, 8.5rem) ${sections.map((s) => `minmax(var(--arr-col, 2.6rem), ${s.bars}fr)`).join(' ')}`;
 
     // energy row
     const legend = el('div', 'arr-rowhead arr-energy-label');
