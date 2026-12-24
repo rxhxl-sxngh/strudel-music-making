@@ -14,6 +14,7 @@ import {
   initAudio,
   registerSynthSounds,
   samples,
+  soundMap,
   superdough,
   webaudioOutput,
 } from '@strudel/webaudio';
@@ -55,6 +56,7 @@ import { NumberScrub } from './scrub';
 import { loadSoundPacks } from './sounds/packs';
 import type { Plan } from './sounds/insert';
 import type { ChordPanel } from './chords';
+import type { ShaperPanel } from './shaper';
 import { KeyStore } from './key';
 import { StarterPicker } from './starters/StarterPicker';
 import { isStarterCode } from './starters/starters';
@@ -235,6 +237,7 @@ function openSong(code: string, shared = false) {
   songKey.songReplaced();
   songKey.refresh(code);
   chordPanel?.songReplaced();
+  shaper?.songReplaced();
 }
 const songHost = { ...host, setCode: (code: string) => openSong(code) };
 
@@ -343,6 +346,35 @@ const chords = loadLater(async () => {
   ));
 });
 
+// ---- the shaper: one layer's envelope, filter and effects as pictures to drag
+
+let shaper: ShaperPanel | undefined;
+const shape = loadLater(async () => {
+  const [{ ShaperPanel }, { loadSoundsOf }] = await Promise.all([import('./shaper'), import('./sounds/preview')]);
+  return (shaper = new ShaperPanel({
+    ...insertHost,
+    ...snippetHost,
+    // The tab can only be opened once the editor and its number dragging exist.
+    live: scrub!.live,
+    mark: (pos) => scrub!.mark(pos),
+    select: (from, to) => {
+      editor.editor.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true });
+      focusUnlessTouch(editor.editor);
+    },
+    mayPlay: () => !share?.isUnplayed,
+    colorAt: (code, offset) => {
+      const track = layerPanel.trackAt(code, offset);
+      return track ? trackColor(track) : undefined;
+    },
+    soundType: (name) => soundMap.get()[name.toLowerCase()]?.data?.type,
+    events: () => lastPreview,
+    layerKeyOf: (hap) => layerPanel.trackOf(hap)?.key,
+    load: loadSoundsOf,
+    setLevel: setOrbitLevel,
+    quiet: (keys) => layerPanel.hush(keys),
+  }));
+});
+
 let lastPreview: Hap[] = [];
 
 const editor = new StrudelMirror({
@@ -371,6 +403,7 @@ const editor = new StrudelMirror({
   },
   onDraw: (haps, time, painters) => {
     stageMode?.feed(haps, time);
+    shaper?.feed(haps, time);
     if (stageMode?.active) return;
     drawContext.clearRect(0, 0, canvas.width, canvas.height);
     for (const paint of painters) paint(drawContext, time, haps, DRAW_TIME);
@@ -529,6 +562,7 @@ const panels: Record<string, HTMLElement> = {
   quests: quests.root,
   arrange: arrange.root,
   chords: later(chords),
+  shape: later(shape),
   jam: jam.root,
   takes: takes.root,
   sounds: later(sounds),
@@ -701,7 +735,7 @@ if (!localStorage.getItem(STORAGE_CODE) && !opened) starterPicker.open(true);
 /** Fetch what isn't needed to start playing, once there is a quiet moment. */
 function loadExtras() {
   const idle = window.requestIdleCallback ?? ((run: () => void) => setTimeout(run, 200));
-  for (const load of [conceptCards, loadStageMode, chords, sounds]) {
+  for (const load of [conceptCards, loadStageMode, chords, shape, sounds]) {
     idle(() => void load().catch((e) => console.warn('a part of the app failed to load', e)));
   }
 }

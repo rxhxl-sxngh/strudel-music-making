@@ -26,7 +26,7 @@ for (const width of [360, 390, 412]) {
     test('every control and panel can be reached with a finger', async ({ app, page }) => {
       await app.open();
       for (const id of ['#new-song', '#stage-mode', '#record', '#share']) await (await app.topBarControl(id)).tap({ trial: true });
-      for (const tab of ['quests', 'arrange', 'jam', 'takes', 'sounds']) {
+      for (const tab of ['quests', 'arrange', 'chords', 'shape', 'jam', 'takes', 'sounds']) {
         const button = page.locator(`#dock [data-tab="${tab}"]`);
         await button.tap();
         await expect(button).toHaveAttribute('aria-selected', 'true');
@@ -42,4 +42,23 @@ test('a tap plays the song, without bringing up the keyboard', async ({ app, pag
   await app.isPlaying();
   await app.makesSound();
   await expect(app.editor).not.toBeFocused();
+});
+
+test('a finger can drag a sound shape without scrolling the page', async ({ app, page, context }) => {
+  await app.open();
+  await app.openTab('shape');
+  const knob = page.locator('.shp-knob[data-handle="decay"]');
+  await knob.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(300);
+  const box = (await knob.locator('.shp-dot').boundingBox())!;
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  const scroll = () => page.locator('.workspace').evaluate((w) => w.scrollTop);
+  const before = await scroll();
+  const touch = await context.newCDPSession(page);
+  const send = (type: string, points: object[]) => touch.send('Input.dispatchTouchEvent' as any, { type, touchPoints: points } as any);
+  await send('touchStart', [{ x, y }]);
+  for (let i = 1; i <= 8; i++) await send('touchMove', [{ x: x + i * 5, y: y + i * 6 }]);
+  await send('touchEnd', []);
+  expect(await app.code()).toMatch(/\.decay\(\.\d+\)\.sustain\(\.?\d+\)/);
+  expect(await scroll()).toBe(before);
 });

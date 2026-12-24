@@ -47,21 +47,26 @@ define('hpf hcutoff hp', hertz('high-pass filter', 'full', 'thin, no bass'));
 define('bpf bandf bp', hertz('band-pass filter', 'low band', 'high band'));
 define('freq', hertz('pitch', 'lower', 'higher'));
 define('lpq resonance hpq hresonance bpq bandq', whole('filter resonance', 0, 30, 'smooth', 'whistly'));
-define('lpenv hpenv bpenv', whole('filter envelope', -8, 8, 'closes', 'opens on each hit'));
+define('lpenv lpe hpenv hpe bpenv bpe', whole('filter envelope', -8, 8, 'closes', 'opens on each hit'));
+define('lpattack lpa hpattack hpa bpattack bpa', seconds('filter opens in', 'at once', 'slowly', 4));
+define('lpdecay lpd hpdecay hpd bpdecay bpd', seconds('filter closes in', 'quick pluck', 'slow sweep', 4));
+define('lpsustain lps hpsustain hps bpsustain bps', amount('filter stays open', 'closes fully', 'stays open'));
+define('lprelease lpr hprelease hpr bprelease bpr', seconds('filter lets go in', 'at once', 'slowly', 4));
 define('gain', amount('volume', 'quieter', 'louder', 1.5));
 define('velocity postgain', amount('volume', 'quieter', 'louder', 1.5));
 define('pan', amount('left / right', 'left', 'right'));
 define('room', amount('reverb', 'dry, close', 'far away', 2));
-define('roomsize size rsize', { label: 'reverb size', min: 0, max: 12, step: 0.5, px: 10, less: 'small room', more: 'cathedral' });
+define('roomsize size sz rsize', { label: 'reverb size', min: 0, max: 12, step: 0.5, px: 10, less: 'small room', more: 'cathedral' });
 define('delay', amount('echo', 'no echo', 'loud echo'));
-define('delayfeedback delayfb', amount('echo repeats', 'one repeat', 'many repeats', 0.9));
-define('delaytime delayt', seconds('echo spacing', 'tight', 'wide', 2));
+define('delayfeedback delayfb dfb', amount('echo repeats', 'one repeat', 'many repeats', 0.9));
+define('delaytime delayt dt', seconds('echo spacing', 'tight', 'wide', 2));
 define('attack att', seconds('fade in', 'sharp start', 'slow swell', 4));
 define('decay dec', seconds('decay', 'short, plucky', 'long', 4));
 define('sustain sus', amount('held level', 'plucky', 'held'));
 define('release rel', seconds('fade out', 'cuts off', 'rings on', 6));
 define('shape', amount('distortion', 'clean', 'gritty', 0.9));
 define('distort dist', { label: 'distortion', min: 0, max: 5, step: 0.1, px: 8, less: 'clean', more: 'gritty' });
+define('distortvol distvol', amount('volume after distortion', 'quieter', 'louder'));
 define('crush', whole('bit depth', 1, 16, 'crunchy', 'clean'));
 define('coarse', whole('sample-rate reduction', 1, 32, 'clean', 'crunchy'));
 define('speed', { label: 'playback speed', min: -4, max: 4, step: 0.05, px: 5, less: 'slower, lower', more: 'faster, higher' });
@@ -84,6 +89,9 @@ define('struct mask', whole('on / off', 0, 1, 'silent', 'plays'));
 define('orbit cut channel', whole('channel', 0, 16));
 define('segment seg iter chunk every firstOf lastOf', whole('count', 1, 64));
 define('arrange', whole('loops', 1, 64, 'shorter', 'longer'));
+
+/** How the numbers of this function behave, if it is a known one. */
+export const specOf = (fn: string): ScrubSpec | undefined => (Object.hasOwn(SPECS, fn) ? SPECS[fn] : undefined);
 
 /** Functions that only pass their numbers on, so the meaning comes from the call around them. */
 const TRANSPARENT = new Set(['range', 'rangex', 'range2', 'slider', 'pure', 'seq', 'sequence', 'cat', 'slowcat', 'fastcat', 'stack', 'mini', 'pick', 'choose', 'wchoose', 'chooseCycles', 'irand']);
@@ -283,6 +291,13 @@ function scanMini(code: string, start: number, end: number, fn: string, push: (f
 
 function logStep(v: number): number {
   return v < 200 ? 5 : v < 1000 ? 10 : v < 5000 ? 50 : 100;
+}
+
+/** The nearest value worth writing in code, within the spec's range. */
+export function tidy(value: number, spec: ScrubSpec): number {
+  const v = Math.min(spec.max, Math.max(spec.min, value));
+  const step = spec.log ? logStep(v) : spec.step;
+  return Math.min(spec.max, Math.max(spec.min, Number((Math.round(v / step) * step).toFixed(6))));
 }
 
 /** The value after dragging `pixels` to the right of where the drag began. */
