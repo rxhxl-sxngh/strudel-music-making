@@ -21,18 +21,4 @@ events, which also decides which `<>` branch, Euclid slot or `?` fired.
 The x-ray shows the string by itself: calls after it such as `.fast(2)` are
 named in a warning rather than applied.
 
-## Wiring
-
-```ts
-new RhythmXray(document.querySelector('#xray')!, {
-  getView: () => editor.editor,
-  now: () => editor.repl.scheduler.now(),
-  cps: () => editor.repl.scheduler.cps,
-  isPlaying: () => editor.repl.scheduler.started,
-  onSelectRange: (from, to) => editor.editor.dispatch({ selection: { anchor: from, head: to } }),
-});
-```
-
-The `#xray` element goes inside `.editor-pane`, after `#editor`; the module
-turns the pane into a column so the editor scrolls above the strip.
-State: `localStorage['smm:xray']` (open or collapsed).
+The `#xray` element sits below `#editor` in the editor pane. State: `localStorage['smm:xray']` (open or collapsed).

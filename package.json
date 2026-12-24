@@ -13,7 +13,8 @@
     "test": "node --test \"src/**/*.test.ts\"",
     "measure": "node scripts/measure.ts",
     "loudness": "node scripts/loudness.ts",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "screenshots": "node scripts/screenshots.ts"
   },
   "dependencies": {
     "@codemirror/language": "^6.13.1",

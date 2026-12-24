@@ -238,7 +238,7 @@ async function loadPacks(): Promise<boolean> {
 const prebake = async () => {
   // Everything these modules export becomes available to code in the editor.
   const modules = core.evalScope(core, draw, mini, tonal, webaudio).then(() => markScopeReady());
-  // GUESS: these sample packs are a sensible default set; swap or add more as the project grows.
+  // The recorded sounds every song can use without loading anything itself.
   // index.html starts these downloads early; keep the addresses there in step.
   const packs = loadPacks();
   const [havePacks] = await Promise.all([

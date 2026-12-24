@@ -1,6 +1,11 @@
 # Strudel Music Making
 
 Make songs in the browser with [Strudel](https://strudel.cc) and watch them as they play.
+It is made for people who can code but don't know much about music.
+
+**[Open the app](https://rxhxl-sxngh.github.io/strudel-music-making/)** (nothing to install, no account)
+
+![The editor on the left with the sounding code lit up, the layers of the song on the right, and the Guide below them](docs/images/app.jpg)
 
 The left side is a live-coding editor; the right side draws whatever is playing. Every
 layer of your code (each `$:` or `name:` block) gets its own lane and colour, the same one
@@ -44,6 +49,8 @@ The code and the visuals come first; everything else opens when you want it.
 
 ### Installing it, and working offline
 
+<img src="docs/images/phone.jpg" width="260" alt="The app on a phone, with the Shape tool open below the code">
+
 - **iPhone and iPad**: open the browser's Share menu and choose **Add to Home Screen**. **Android**: **⋯ More**, then
   **Install app**. **Computers**: the install button in the address bar of Chrome or Edge.
 - After one visit the app opens without a connection, installed or not. Sounds work offline once they have been
@@ -53,11 +60,9 @@ The code and the visuals come first; everything else opens when you want it.
   something, a note offers to switch; nothing reloads by itself after you have touched the page.
 - On an iPhone the installed app has its own storage, so songs made in Safari have to be copied over.
 
-For developers: `src/offline/worker/sw.ts` is the service worker, and `scripts/offlinePlugin.ts` adds it to the build
-(there is none under `npm run dev`). To turn it all off, set `OFFLINE` to `false` in `src/offline/switch.ts` and release.
-**Never remove or rename `sw.js`**: browsers that have the worker would be stuck with it.
-
 ### When something is wrong
+
+<img src="docs/images/mistake.jpg" width="560" alt="A note under a line of code: Strudel has no .volume(). Did you mean gain? With a button that changes it">
 
 Run code with a mistake in it and a note appears under the line, in plain words, with a wavy line
 under the exact place and a button that fixes it when the fix is clear. That covers code that can't
@@ -68,8 +73,8 @@ doesn't exist, `setcpm(120)` where 120 BPM was meant.
 
 Notes only come after Play or Update, never while you type. They go when you work on the place they
 mark, and **✕** hides one for the rest of the visit. Until broken code is repaired, the version
-before it keeps playing. The words and checks live in `src/mistakes`, and
-`src/mistakes/mistakes.test.ts` lists every mistake it knows with its message and its fix.
+before it keeps playing. `src/mistakes/mistakes.test.ts` lists
+every mistake it knows with its message and its fix.
 
 ### What did my edit change?
 
@@ -80,6 +85,8 @@ in the corner lists it per sound. If the edit is only heard later, as in `<a b c
 for it.
 
 ### Stage mode
+
+![Stage mode: drums as an eclipse, chords as curtains of light, melody as stars, bass as hills](docs/images/stage.jpg)
 
 **⛶ Stage** fills the screen. The code shrinks to a live column on the left and every layer plays
 its own visual, so muting a layer (in the code, or with its chip) takes its visual away:
@@ -116,6 +123,8 @@ The key comes from the `.scale()` in your code, or is guessed from the notes if 
 
 ### The timeline
 
+![The timeline open below the visuals: sections across, layers down, and the masks it wrote in the code](docs/images/timeline.jpg)
+
 The strip under the visuals shows the whole song as blocks over time, and is where a loop becomes a song. It is read from
 the code and writes to the code, so typing and clicking are the same thing, and undo works on both.
 
@@ -148,7 +157,6 @@ the code and writes to the code, so typing and clicking are the same thing, and 
 - Every layer has a **?** after its name: what that part does in a song, a remark or two if it came with a
   starter, edits to try (one click to make, one to take back) and the cards of everything it uses. That keeps
   the starters' code down to one screen.
-- The quests and the Shape tab show the same texts, so there is one place to fix a wording: `src/concepts/cards.ts`.
 - **▶** on a card plays the before and after versions when your song is stopped.
 - **F1** opens the card at the cursor. **All cards** on any card lists every one.
 
@@ -198,91 +206,39 @@ noodle over the loop until a melody sticks; keep versions and compare them.
 
 ## Developing
 
+Needs Node 22.18 or newer.
+
 ```sh
 npm install
-npm run dev       # local dev server
-npm run build     # type-check and build to dist/
-npm run preview   # serve the built site
-npm test          # unit tests
-npm run test:e2e  # browser tests of the built site (run the build first)
-npm run measure   # load time and work per frame of the built site
-npm run loudness  # how loud every song and layer is, also through a phone speaker (needs the internet)
+npm run dev          # local dev server
+npm run build        # type-check and build to dist/
+npm run preview      # serve the built site
+npm test             # unit tests
+npm run test:e2e     # browser tests of the built site (run the build first)
+npm run measure      # load time and work per frame of the built site
+npm run loudness     # how loud every song and layer is, also through a phone speaker (needs the internet)
+npm run screenshots  # take the pictures in this file again (needs the internet)
 ```
 
-The browser tests in `e2e/` open the built site in Chromium, in Safari's engine (WebKit, also at iPhone size) and in Firefox, and check that songs make sound, that a shared
-link never runs before Play, that your own song survives quests, starters and links, and that phones can
-reach every control. They run on every pull request. Sample sites are replaced by stand-ins, so the tests
-work offline (after `npx playwright install chromium webkit firefox` once). They find things by id and `data-test`, not by wording.
+[docs/architecture.md](docs/architecture.md) explains how it fits together and where to add things.
 
-Built with Vite + TypeScript and the Strudel packages `@strudel/codemirror`, `@strudel/core`,
-`@strudel/draw`, `@strudel/webaudio`, `@strudel/mini`, `@strudel/tonal`, `@strudel/transpiler`
-and `@strudel/soundfonts`.
+The browser tests in `e2e/` open the built site in Chromium, in Safari's engine (WebKit, also at iPhone size) and in Firefox.
+Once, run `npx playwright install chromium webkit firefox`; after that they work offline, because sample sites are replaced
+by stand-ins. `npm run test:e2e -- --project=desktop --project=phone` runs only the Chromium ones, in about a minute. Firefox needs a
+sound device.
 
-Code layout:
+Built with Vite + TypeScript and the Strudel packages. Drum machines load from
+[dough-samples](https://github.com/felixroos/dough-samples) and [tidal-drum-machines](https://github.com/ritchse/tidal-drum-machines),
+and videos are finished with [Mediabunny](https://mediabunny.dev) (MPL-2.0).
 
-- `src/main.ts` sets up the editor, sounds, controls and canvas. Stage mode, the concept cards, the
-  Chords panel and the sound browser are fetched after the app is ready to play, through `loadLater`.
-- `vite.config.ts` leaves out parts of Strudel's packages the app never uses (`src/slimEditor.ts` stands in
-  for them). To turn on autocomplete or Vim keys, start there.
-- `src/audio/output.ts` starts audio on the first tap or key press and puts a limiter between
-  Strudel's mix and the speakers, so loud songs don't clip.
-- `src/touch.ts` says whether the device is touch-first. Phone layout rules are at the end of
-  `src/style.css`.
-- `src/visuals.ts` holds the built-in visuals. Each is a painter `(ctx, time, haps, drawTime)`.
-  Take colours from `hapColor` and lanes from `placeOf`, so the view agrees with the others.
-  The oscilloscope is in `src/scope.ts`.
-- `src/layers/` is the layer panel, and decides which layer an event belongs to. `tracks.ts` gives each layer
-  its colour and finds it again after an edit, so changing one layer never repaints the others.
-- `src/songmap/` is the timeline. `model.ts` reads the structure from the code without running it, and
-  its tests compare that with what Strudel plays. `edit.ts` turns every change into an edit of the code, `forms.ts` holds
-  the song forms (add one by adding an entry), and `seek.ts` moves playback. `oldArrange.ts` brings over arrangements that
-  earlier versions kept in the browser.
-- `src/examples.ts` holds the small examples in New song.
-- `src/guide/` is the next-step guide. `read.ts` reads the parts, their roles and what is still stock from the code,
-  `steps.ts` holds the suggestions (add one by adding a check), and the tests apply every offered change to every song the
-  app ships and run it.
-- `src/quests/` is the quests half of the Guide tab. `quests.ts` and `aliveQuests.ts` are the two sets, each with a song
-  of its own (add a quest by adding an entry, and keep the ids, which progress is saved under;
-  its target comes from the `solution` code), `check.ts` compares a pattern's events with the
-  target's, and `quests.test.ts` checks that every quest starts out failing and can be solved.
-- `src/jam/` is the Jam panel, `src/takes/` the Takes panel.
-- `src/key/` holds the song's one key. `songKey.ts` reads it from the code and moves a song to another key; `KeyStore.ts`
-  shares it with Chords, Jam, Sounds and the harmony colors.
-- `src/chords/` is the Chords panel. `theory.ts` builds chords and holds the progressions (add one by adding an entry),
-  `insert.ts` writes the code. The tests ask Strudel for the notes of every chord in every key and compare them with
-  what the panel says.
-- `src/audio/playEvents.ts` plays a snippet's events outside the song, for concept cards and chord previews.
-- `src/concepts/` holds the concept cards. `cards.ts` is the text and the before/after snippets,
-  `spots.ts` finds names and symbols in the code, and `picture.ts` draws what the snippets
-  actually produce. The tests run every snippet, so a card can't show code that doesn't work.
-- `src/codelink/` links sounds to code. It reads the source offsets Strudel puts on every
-  event (`hap.context.locations`), keeps them mapped through edits in a CodeMirror field, and
-  takes over the editor's highlight hook. Painters report where they drew each event to its
-  `HitList` so the stage can find the event under the pointer.
-- `src/harmony/` finds the key and sorts notes into home, settled, passing and tense (`tones.ts`
-  is the pure rule). It recolours pitched notes through `hapColor` in `src/visuals.ts`.
-- `src/stagemode/` is Stage mode: `roles.ts` picks an instrument for each layer, `Scene.ts` draws
-  one frame from the events around now, `StageMode.ts` handles the chips, controls and fullscreen.
-  `cues.ts` notices layers entering and leaving. `Film.ts` composes the picture of a video.
+## Releasing
 
-- `src/diff/` is the edit diff. `model.ts` compares the events of two versions; `EditDiff.ts`
-  feeds removed notes to the current view as ghosts and draws marks over the `HitList` shapes,
-  so it works with any view that reports its shapes.
-- `src/share/` makes and opens links (`link.ts` documents the format). `src/record/` copies the
-  final mix in an AudioWorklet and writes the WAV. `VideoTake.ts` records the stage with MediaRecorder,
-  and `tidy.ts` turns its stream into an ordinary file with a length ([Mediabunny](https://mediabunny.dev), MPL-2.0).
-- `src/shelf/` keeps the earlier songs. Code that swaps the whole song goes through `openSong` in `main.ts`,
-  and re-runs made on the user's behalf go through `rerun`, which never runs an unplayed shared song.
-- `src/scrub/` is number dragging. `numbers.ts` finds the numbers and decides range and step from the call around
-  them; add an entry to its table to teach it a new function.
-- `src/sounds/` is the Sounds panel. `catalog.ts` holds names and descriptions, `insert.ts` decides what inserting
-  does. Drum machines load from [dough-samples](https://github.com/felixroos/dough-samples) and
-  [tidal-drum-machines](https://github.com/ritchse/tidal-drum-machines).
+Every push to `main` is published to GitHub Pages by `.github/workflows/deploy.yml`, so merging a pull request is the
+release. The deploy does not wait for the tests: let them pass on the pull request first (`.github/workflows/test.yml`).
+The new version can take ten minutes to show, and returning visitors get it after the copy stored on their device.
 
-## Deploying
-
-`.github/workflows/deploy.yml` builds and publishes to GitHub Pages on every push to `main`.
-Enable it once under **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+In a fork, first set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**.
+Never remove `sw.js` from the build; [Offline and releases](docs/architecture.md#offline-and-releases) says why.
 
 ## License
 
