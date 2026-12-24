@@ -409,30 +409,34 @@ export class ArrangePanel {
     return svg;
   }
 
+  /** Runs every frame, so it touches the page only when something moved. */
   private updatePlayhead() {
+    if (!this.root.isConnected) return;
     const playing = this.host.isPlaying();
+    const live = playing && this.state.enabled;
     const now = this.host.now();
     const bar = this.songBar(now) + mod(now, 1);
     const i = this.sectionAt(Math.floor(bar));
-    const first = this.headerEls[0];
-    const last = this.headerEls[this.headerEls.length - 1];
-    if (first && last) {
+    const s = this.state.sections[i];
+    // Reading positions makes the browser finish its layout first, so only do it for a line you can see.
+    if (live && this.headerEls.length) {
+      const first = this.headerEls[0];
+      const last = this.headerEls[this.headerEls.length - 1];
       const x0 = first.offsetLeft;
       const x1 = last.offsetLeft + last.offsetWidth;
       // Place by section so the line matches the columns even with minimum widths.
       const h = this.headerEls[i];
-      const sec = this.state.sections[i];
-      const within = sec ? (bar - this.sectionStart(i)) / sec.bars : 0;
+      const within = s ? (bar - this.sectionStart(i)) / s.bars : 0;
       this.playhead.style.left = `${h ? h.offsetLeft + within * h.offsetWidth : x0 + (bar / this.total) * (x1 - x0)}px`;
     }
-    this.playhead.hidden = !playing || !this.state.enabled;
-    this.headerEls.forEach((h, j) => h.classList.toggle('current', playing && this.state.enabled && i === j));
-    const s = this.state.sections[i];
-    this.posEl.textContent = !this.state.enabled
+    if (this.playhead.hidden === live) this.playhead.hidden = !live;
+    this.headerEls.forEach((h, j) => h.classList.toggle('current', live && i === j));
+    const text = !this.state.enabled
       ? 'Loop mode: everything plays'
       : playing
         ? `Bar ${Math.floor(bar) + 1} of ${this.total} · ${s?.name ?? ''}${this.loopSection !== null ? ' (looping)' : ''}`
         : `${this.total} bars`;
+    if (this.posEl.textContent !== text) this.posEl.textContent = text;
   }
 
   // ---- writing the arrangement into code

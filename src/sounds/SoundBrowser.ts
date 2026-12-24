@@ -1,7 +1,8 @@
 import './sounds.css';
-import { samples, soundMap } from '@strudel/webaudio';
+import { soundMap } from '@strudel/webaudio';
 import { buildMachines, buildSounds, categories, matches, type CategoryId, type Machine, type Sound } from './catalog';
 import { planKit, planSound, type Plan } from './insert';
+import { machineMap } from './packs';
 import { previewKit, previewSound } from './preview';
 
 /**
@@ -11,27 +12,7 @@ import { previewKit, previewSound } from './preview';
  * exactly what inserting it will do at the cursor's current spot in the code.
  */
 
-const PACKS = 'https://raw.githubusercontent.com/felixroos/dough-samples/main';
 const STORAGE = 'smm:sounds';
-
-let machineMap: Record<string, unknown> = {};
-
-/** Registers the drum machines (for .bank("RolandTR909") and friends) and a piano. */
-export async function loadSoundPacks(): Promise<void> {
-  const fetchMap = async (file: string) => {
-    const res = await fetch(`${PACKS}/${file}`);
-    if (!res.ok) throw new Error(`${file}: ${res.status}`);
-    return (await res.json()) as Record<string, unknown>;
-  };
-  await Promise.all([
-    fetchMap('tidal-drum-machines.json').then(async (map) => {
-      await samples(map);
-      const { _base, ...rest } = map;
-      machineMap = rest;
-    }),
-    fetchMap('piano.json').then((map) => samples(map)),
-  ]);
-}
 
 export interface SoundBrowserHost {
   getCode(): string;

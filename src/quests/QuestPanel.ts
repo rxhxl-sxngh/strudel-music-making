@@ -331,11 +331,11 @@ export class QuestPanel {
     const box = el('div', 'quest-intro');
     const started = this.state.done.length > 0 || this.state.questCode !== null;
     const actions = el('div', 'quest-actions');
-    actions.append(
-      button('primary', started ? `Continue with quest ${this.state.index + 1}` : 'Start with one kick', () =>
-        this.state.questCode ? this.open(this.state.index, this.state.questCode) : this.go(this.state.index),
-      ),
+    const start = button('primary', started ? `Continue with quest ${this.state.index + 1}` : 'Start with one kick', () =>
+      this.state.questCode ? this.open(this.state.index, this.state.questCode) : this.go(this.state.index),
     );
+    start.dataset.test = 'quests-start';
+    actions.append(start);
     box.append(
       el('h3', '', 'From one kick drum to a whole song, in twelve small challenges'),
       el(
@@ -359,6 +359,7 @@ export class QuestPanel {
       () => this.leave(),
       'Your quest song is kept, so you can continue later',
     );
+    leave.dataset.test = 'quests-leave';
     head.append(leave);
 
     const parts: HTMLElement[] = [head, el('p', 'quest-goal', q.goal)];

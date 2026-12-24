@@ -1,7 +1,6 @@
 import './style.css';
 import { RhythmXray } from './xray/RhythmXray';
 import { SoundColors } from './xray/soundColors';
-import { ConceptCards } from './concepts';
 import * as core from '@strudel/core';
 import * as draw from '@strudel/draw';
 import * as mini from '@strudel/mini';
@@ -18,7 +17,6 @@ import {
   superdough,
   webaudioOutput,
 } from '@strudel/webaudio';
-import { registerSoundfonts } from '@strudel/soundfonts';
 import { ensureMaster, unlockAudioOnGesture } from './audio/output';
 import { focusUnlessTouch, isTouch, playKey } from './touch';
 import { examples } from './examples';
@@ -42,9 +40,11 @@ import { valueToMidi, midiToName } from './pianoroll/pitch';
 import { LayerPanel } from './layers';
 import { QuestPanel } from './quests/QuestPanel';
 import { Harmony, bindHarmonyButton, harmonyLegend } from './harmony';
-import { StageMode, previewHaps } from './stagemode';
+import type { StageMode } from './stagemode';
+import { previewHaps } from './stagemode/preview';
+import { loadLater } from './loadLater';
 import { NumberScrub } from './scrub';
-import { SoundBrowser, loadSoundPacks } from './sounds';
+import { loadSoundPacks } from './sounds/packs';
 import { StarterPicker } from './starters/StarterPicker';
 import { isStarterCode } from './starters/starters';
 import { templates as arrangeForms } from './arrange/model';
@@ -136,19 +136,33 @@ const scopeReady = new Promise<void>((resolve) => (markScopeReady = resolve));
 
 unlockAudioOnGesture();
 
+/** How long playing may wait for the lists of sample sounds. Synths work without them. */
+const PACKS_WAIT = 8000;
+
 const prebake = async () => {
   // Everything these modules export becomes available to code in the editor.
   const modules = core.evalScope(core, draw, mini, tonal, webaudio).then(() => markScopeReady());
   // GUESS: these sample packs are a sensible default set; swap or add more as the project grows.
-  await Promise.all([
+  // index.html starts these downloads early; keep the addresses there in step.
+  const packs = Promise.all([samples('github:tidalcycles/dirt-samples'), loadSoundPacks()]).then(
+    () => true,
+    (e) => {
+      console.warn('sample sounds failed to load', e);
+      return false;
+    },
+  );
+  const [havePacks] = await Promise.all([
+    // A sample site that never answers must not keep the whole app from playing.
+    Promise.race([packs, new Promise<boolean>((resolve) => setTimeout(resolve, PACKS_WAIT, false))]),
     modules,
     registerSynthSounds(),
-    registerSoundfonts(),
-    samples('github:tidalcycles/dirt-samples').catch((e) => console.warn('dirt-samples failed to load', e)),
-    loadSoundPacks().catch((e) => console.warn('drum machines failed to load', e)),
+    import('@strudel/soundfonts')
+      .then((m) => m.registerSoundfonts())
+      .catch((e) => console.warn('instruments failed to load', e)),
   ]);
   soundsReady = true;
-  setStatus(`Ready · ${playKey} to play`);
+  setStatus(havePacks ? `Ready · ${playKey} to play` : `Ready · ${playKey} to play · sampled sounds didn't load, synths still work`);
+  loadExtras();
 };
 
 // ---- layer panel: one row per $: block or stack() part, with mute/solo and activity
@@ -247,7 +261,7 @@ const editDiff = new EditDiff({
 });
 const defaultPainter = editDiff.wrap(createDefaultPainter(() => visualMode));
 
-const sounds = new SoundBrowser({
+const sounds = loadLater(async () => new (await import('./sounds')).SoundBrowser({
   ...host,
   getCaret: () => editorRef?.editor.state.selection.main.head ?? 0,
   apply: ({ changes, select }) => {
@@ -255,7 +269,9 @@ const sounds = new SoundBrowser({
     localStorage.setItem(STORAGE_CODE, host.getCode());
     rerun();
   },
-});
+}));
+
+let lastPreview: Hap[] = [];
 
 const editor = new StrudelMirror({
   root: $('editor'),
@@ -270,17 +286,17 @@ const editor = new StrudelMirror({
   // Patterns that don't draw anything themselves get the app's visual.
   editPattern: (pattern) => {
     editDiff.beforeSwap();
-    const preview = previewHaps(pattern);
+    const preview = (lastPreview = previewHaps(pattern));
     // Mute/solo filters events but keeps painters, which travel in the query state.
     pattern = layerPanel.editPattern(pattern);
     resetVisualState(preview);
     harmony.listen(preview);
-    stageMode.assignRoles(preview);
+    stageMode?.assignRoles(preview);
     return pattern.getPainters().length ? pattern : pattern.onPaint(defaultPainter);
   },
   onDraw: (haps, time, painters) => {
-    stageMode.feed(haps, time);
-    if (stageMode.active) return;
+    stageMode?.feed(haps, time);
+    if (stageMode?.active) return;
     drawContext.clearRect(0, 0, canvas.width, canvas.height);
     for (const paint of painters) paint(drawContext, time, haps, DRAW_TIME);
   },
@@ -323,7 +339,7 @@ const codeLink: CodeLink = new CodeLink(editor.editor, {
   colorOf: (hap) => hapColor(hap as unknown as Hap),
   onFocusChange: (label) => {
     stageHover.showFocus(label);
-    stageMode.showFocus(label);
+    stageMode?.showFocus(label);
   },
 });
 // Replace Strudel's own outline highlight with ours, which uses each sound's colour.
@@ -350,21 +366,28 @@ const stageHover: StageHover = new StageHover({
 
 // ---- stage mode: a fullscreen view where every layer plays its own visual
 
-const stageMode: StageMode = new StageMode({
-  layers: layerPanel,
-  harmony,
-  link: codeLink,
-  cps: () => editor.repl.scheduler.cps,
-  isPlaying: () => editor.repl.scheduler.started,
-  play: () => void editor.evaluate(),
-  mustWaitForPlay: () => !!share?.isUnplayed,
-  stop: () => void editor.stop(),
-  colorOf: (hap) => hapColor(hap),
-  soundOf: trackName,
-  labelOf: hapLabel,
-  statusEl,
+let stageMode: StageMode | undefined;
+const loadStageMode = loadLater(async () => {
+  const { StageMode } = await import('./stagemode');
+  stageMode = new StageMode({
+    layers: layerPanel,
+    harmony,
+    link: codeLink,
+    cps: () => editor.repl.scheduler.cps,
+    isPlaying: () => editor.repl.scheduler.started,
+    play: () => void editor.evaluate(),
+    mustWaitForPlay: () => !!share?.isUnplayed,
+    stop: () => void editor.stop(),
+    colorOf: (hap) => hapColor(hap),
+    soundOf: trackName,
+    labelOf: hapLabel,
+    statusEl,
+  });
+  // The song that is already running was read before stage mode existed.
+  stageMode.assignRoles(lastPreview);
+  return stageMode;
 });
-$('stage-mode').addEventListener('click', () => stageMode.enter());
+$('stage-mode').addEventListener('click', () => loadStageMode().then((stage) => stage.enter(), loadFailed));
 
 // ---- number scrubbing: drag a number in the code to hear it change
 
@@ -383,12 +406,14 @@ scrub = new NumberScrub(editor.editor, {
 const STORAGE_TAB = 'smm:tab';
 const dockEl = $<HTMLDivElement>('dock');
 const dockBody = $<HTMLDivElement>('dock-body');
+const soundsPanel = document.createElement('div');
+soundsPanel.style.display = 'contents';
 const panels: Record<string, HTMLElement> = {
   quests: quests.root,
   arrange: arrange.root,
   jam: jam.root,
   takes: takes.root,
-  sounds: sounds.root,
+  sounds: soundsPanel,
 };
 const tabs = [...dockEl.querySelectorAll<HTMLButtonElement>('[data-tab]')];
 function showTab(name: string) {
@@ -396,6 +421,7 @@ function showTab(name: string) {
   localStorage.setItem(STORAGE_TAB, name);
   dockEl.classList.remove('collapsed');
   dockBody.replaceChildren(panels[name]);
+  if (name === 'sounds') sounds().then((browser) => soundsPanel.replaceChildren(browser.root), loadFailed);
   for (const t of tabs) t.setAttribute('aria-selected', String(t.dataset.tab === name));
 }
 tabs.forEach((t) => t.addEventListener('click', () => showTab(t.dataset.tab!)));
@@ -426,7 +452,7 @@ new RhythmXray($('xray'), {
 
 // ---- concept cards: hover or tap a function to see it as code you know
 
-new ConceptCards(editor.editor, {
+const conceptCards = loadLater(async () => new (await import('./concepts')).ConceptCards(editor.editor, {
   run: async (code) => (await core.evaluate(code, transpiler)).pattern,
   ready: scopeReady,
   isPlaying: () => editor.repl.scheduler.started,
@@ -444,7 +470,7 @@ new ConceptCards(editor.editor, {
       console.warn('concept card preview', e),
     );
   },
-});
+}));
 
 // Save as you type, but not on every keystroke.
 let saveTimer: number | undefined;
@@ -512,5 +538,22 @@ $('new-song').addEventListener('click', () => starterPicker.open());
 // First visit (nothing saved; a shared link was saved above): offer a starter right away.
 if (!localStorage.getItem(STORAGE_CODE) && !opened) starterPicker.open();
 
+// ---- parts that load after the app is usable, so they don't hold it up
+
+/** Fetch what isn't needed to start playing, once there is a quiet moment. */
+function loadExtras() {
+  const idle = window.requestIdleCallback ?? ((run: () => void) => setTimeout(run, 200));
+  for (const load of [conceptCards, loadStageMode, sounds]) {
+    idle(() => void load().catch((e) => console.warn('a part of the app failed to load', e)));
+  }
+}
+
+/** Something was opened that couldn't be fetched, e.g. offline or right after a new release. */
+function loadFailed(e: unknown) {
+  console.warn(e);
+  setStatus('That part of the app could not load. Reload the page to try again.', 'error');
+}
+
 // Escape hatch for debugging in the console.
-Object.assign(window, { strudelEditor: editor, stageMode });
+Object.assign(window, { strudelEditor: editor });
+Object.defineProperty(window, 'stageMode', { get: () => stageMode });

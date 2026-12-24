@@ -146,6 +146,7 @@ export class Share {
     if (this.unplayed) {
       text.append('Someone shared ', name ? el('b', '', name) : 'this song', ' with you. It is code and has not run yet, so have a look, then play it.');
       const play = el('button', 'small primary', '▶ Play it');
+      play.dataset.test = 'shared-play';
       play.addEventListener('click', () => this.host.evaluate());
       parts.push(play);
     } else {
@@ -157,6 +158,7 @@ export class Share {
 
   private backButton() {
     const back = el('button', 'small', 'Back to my own song');
+    back.dataset.test = 'own-song';
     back.addEventListener('click', () => this.goBack());
     return back;
   }
