@@ -37,8 +37,6 @@ export interface Card {
   art?: [Art, Art];
   /** Code to play instead of the shown code, when running it would touch the user's song. */
   play?: [string, string];
-  /** The app doesn't load the samples this needs, so there is nothing to listen to. */
-  silent?: boolean;
   see?: string[];
 }
 
@@ -76,7 +74,7 @@ export const cards: Card[] = [
     id: 'bank', names: ['bank'], group: 'Make sound', title: 'Which drum machine',
     analogy: 'import { bd, sd } from "RolandTR909"',
     text: 'Same names, different kit. The bank is put in front of each sound name, so "bd" becomes the kick of that machine.',
-    before: 's("bd sd")', after: 's("bd sd").bank("RolandTR909")', silent: true, see: ['s'],
+    before: 's("bd sd")', after: 's("bd sd").bank("RolandTR909")', see: ['s'],
   },
   {
     id: 'setcpm', names: ['setcpm', 'setcps', 'cpm'], group: 'Make sound', title: 'How fast the song runs',

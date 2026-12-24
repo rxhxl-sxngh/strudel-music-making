@@ -49,18 +49,22 @@ export function hapColor(hap: Hap, lightness = 62): string {
 /** Keeps track rows stable between frames so lanes don't jump around. */
 class TrackOrder {
   private order = new Map<string, number>();
+  /** Names in the order the code plays them, so lanes stay put when code is re-run mid-loop. */
+  private rank: string[] = [];
+
   index(name: string): number {
-    let i = this.order.get(name);
-    if (i === undefined) {
-      i = this.order.size;
-      this.order.set(name, i);
+    if (!this.order.has(name)) {
+      const place = (n: string) => (this.rank.includes(n) ? this.rank.indexOf(n) : this.rank.length);
+      const names = [...this.order.keys(), name].sort((a, b) => place(a) - place(b));
+      this.order = new Map(names.map((n, i) => [n, i]));
     }
-    return i;
+    return this.order.get(name)!;
   }
   names(): string[] {
     return [...this.order.keys()];
   }
-  reset() {
+  reset(rank = this.rank) {
+    this.rank = rank;
     this.order.clear();
   }
 }
@@ -99,9 +103,9 @@ function spotlight(ctx: CanvasRenderingContext2D, dpr: number, stroke: () => voi
   ctx.restore();
 }
 
-/** Forget the track layout, e.g. after new code is evaluated. */
-export function resetVisualState() {
-  tracks.reset();
+/** Forget the track layout, e.g. after new code is evaluated. `haps` are the new code's first events. */
+export function resetVisualState(haps?: Hap[]) {
+  tracks.reset(haps && [...new Set(haps.map(trackName))]);
   roll.reset();
 }
 

@@ -3,6 +3,7 @@ import { transpiler } from '@strudel/transpiler';
 import { valueToMidi } from '../pianoroll/pitch';
 import { capturePatterns, checkQuest, eventsOf, type LaneResult, type Layers, type Mark } from './check';
 import { answerText, applySolution, CPS, findLayer, isQuestCode, questCode, quests, solvedLayers, type Lane, type Quest } from './quests';
+import { playKey } from '../touch';
 import './quests.css';
 
 const STORAGE = 'smm:quests';
@@ -11,7 +12,15 @@ export interface QuestHost {
   now(): number;
   isPlaying(): boolean;
   getCode(): string;
+  /** Change the song that is in the editor. */
   setCode(code: string): void;
+  /** Put a different song in the editor. The old one is kept among the earlier songs. */
+  openSong(code: string): void;
+  /** Keep code among the earlier songs. */
+  keep(code: string): void;
+  /** Untouched examples and starters. */
+  isKnownCode(code: string): boolean;
+  stop(): void;
   /** Play the code now (also starts playback if stopped). */
   evaluate(): void;
   /** Run the code without starting playback. */
@@ -26,6 +35,10 @@ export interface QuestHost {
 
 interface Saved {
   active: boolean;
+  /** A quest is open, but another feature has put a different song in the editor. */
+  away: boolean;
+  /** That song came from a share link, so it isn't the player's own. */
+  shared: boolean;
   index: number;
   done: string[];
   /** The player's own song, put aside while quests use the editor. */
@@ -107,12 +120,13 @@ export class QuestPanel {
   afterEval = async ({ pattern }: { pattern: any }) => {
     this.listening = false;
     this.error = false;
-    if (!this.state.active) return;
+    // Some other song's events say nothing about this quest.
+    if (!this.inQuest) return;
     const { index } = this.state;
     const { bars } = this.quest;
     const captured = this.captured.size ? this.captured : new Map([['', pattern]]);
     const target = await this.target(index);
-    if (index !== this.state.index || !this.state.active) return;
+    if (index !== this.state.index || !this.inQuest) return;
     let actual: Layers;
     try {
       actual = new Map([...captured].map(([id, p]) => [id, eventsOf(p, bars, valueToMidi)]));
@@ -121,10 +135,11 @@ export class QuestPanel {
       return this.onError();
     }
     const wasPassed = this.passed;
+    this.untested = false;
     this.results = checkQuest(this.quest, target, actual);
     this.justPassed = this.passed && !wasPassed;
     if (this.passed && !this.state.done.includes(this.quest.id)) this.state.done.push(this.quest.id);
-    if (isQuestCode(this.host.getCode())) this.state.questCode = this.host.getCode();
+    this.state.questCode = this.host.getCode();
     this.save();
     this.render();
     this.justPassed = false;
@@ -132,10 +147,33 @@ export class QuestPanel {
 
   /** The code didn't run, so there is nothing to test. */
   onError = () => {
-    if (!this.state.active || this.error) return;
+    if (!this.inQuest || this.error) return;
     this.error = true;
     void this.showTarget();
   };
+
+  onToggle(started: boolean) {
+    if (started || !this.listening) return;
+    this.listening = false;
+    this.render();
+  }
+
+  /**
+   * Another song took the editor's place. An older version of the quest song
+   * (from Takes, say) is still the quest; somebody else's shared one is not.
+   */
+  songReplaced(shared: boolean) {
+    if (!this.state.active) return;
+    this.state.shared = shared;
+    this.state.away = shared || !isQuestCode(this.host.getCode());
+    this.error = false;
+    this.save();
+    void this.showTarget();
+  }
+
+  private get inQuest() {
+    return this.state.active && !this.state.away;
+  }
 
   // ---- targets
 
@@ -166,12 +204,12 @@ export class QuestPanel {
     this.results = checkQuest(this.quest, target, new Map());
     this.untested = true;
     this.render();
-    this.untested = false;
   }
-  private untested = false;
+  /** The results shown are only the target, not a run of the player's code. */
+  private untested = true;
 
   private async hearTarget() {
-    if (this.listening) return this.host.evaluate();
+    if (this.listening) return this.state.away ? this.host.stop() : this.host.evaluate();
     await this.host.ready;
     const code = Object.values(solvedLayers(this.state.index)).join(',\n');
     const { pattern } = await evaluate(`stack(${code})`, transpiler);
@@ -187,28 +225,37 @@ export class QuestPanel {
   // ---- moving between quests
 
   private setAsideOwnCode() {
+    if (this.inQuest) return;
     const code = this.host.getCode();
-    if (code.trim() && !isQuestCode(code)) this.state.stash = code;
+    if (!code.trim() || code === this.state.questCode) return;
+    // Trying an example or opening somebody's link in between must not take the place of the player's own song.
+    if (this.state.active && this.state.stash !== null && (this.state.shared || this.host.isKnownCode(code))) return;
+    this.state.stash = code;
   }
 
   private open(index: number, code: string) {
     this.setAsideOwnCode();
-    this.state = { ...this.state, active: true, index, questCode: code };
+    if (this.inQuest) this.host.setCode(code);
+    else this.host.openSong(code);
+    this.state = { ...this.state, active: true, away: false, index, questCode: code };
     this.hintsShown = 0;
     this.answerShown = false;
     this.listening = false;
     this.error = false;
     this.save();
-    this.host.setCode(code);
     void this.showTarget();
     this.root.parentElement?.scrollTo(0, 0);
     this.focusLayer(code);
     // Running it straight away shows the tests failing, which says what is left to do.
-    void this.host.ready.then(() => this.host.check());
+    void this.host.ready.then(() => {
+      if (this.inQuest && this.host.getCode() === code) this.host.check();
+    });
   }
 
   private go(index: number) {
-    const carryOn = index === this.state.index + 1 && this.passed && isQuestCode(this.host.getCode());
+    const carryOn = index === this.state.index + 1 && this.passed && this.inQuest;
+    // Starting over or jumping to another quest drops what was built, so keep it.
+    if (!carryOn && this.inQuest && this.host.getCode() !== questCode(this.state.index)) this.host.keep(this.host.getCode());
     this.open(index, questCode(index, carryOn ? this.host.getCode() : undefined));
   }
 
@@ -220,12 +267,13 @@ export class QuestPanel {
   }
 
   private leave() {
-    const code = this.host.getCode();
-    if (isQuestCode(code)) this.state.questCode = code;
+    const { away, stash } = this.state;
+    if (!away) this.state.questCode = this.host.getCode();
     this.state.active = false;
+    this.state.stash = null;
     this.save();
-    if (this.state.stash !== null && isQuestCode(code)) {
-      this.host.setCode(this.state.stash);
+    if (stash !== null) {
+      this.host.openSong(stash);
       if (this.host.isPlaying()) this.host.evaluate();
     }
     this.render();
@@ -234,7 +282,7 @@ export class QuestPanel {
   // ---- state
 
   private load(): Saved {
-    const fresh: Saved = { active: false, index: 0, done: [], stash: null, questCode: null };
+    const fresh: Saved = { active: false, away: false, shared: false, index: 0, done: [], stash: null, questCode: null };
     try {
       const saved = { ...fresh, ...JSON.parse(localStorage.getItem(STORAGE) ?? '{}') };
       if (!quests[saved.index]) saved.index = 0;
@@ -317,16 +365,16 @@ export class QuestPanel {
     const idea = el('p', 'quest-idea');
     idea.append(el('b', '', 'In code terms: '), q.idea);
     parts.push(idea);
-    if (this.state.questCode && !isQuestCode(this.host.getCode()) && this.host.getCode()) parts.push(this.awayNotice());
+    if (this.state.away) parts.push(this.awayNotice());
     parts.push(this.ghost(), this.verdict(), this.actions());
-    if (this.hintsShown || this.answerShown) parts.push(this.help());
+    if (!this.state.away && (this.hintsShown || this.answerShown)) parts.push(this.help());
     return parts;
   }
 
   /** Another song was loaded while a quest was open. */
   private awayNotice() {
     const note = el('p', 'quest-away', 'The editor holds a different song right now. ');
-    note.append(button('small', 'Bring back the quest song', () => this.open(this.state.index, this.state.questCode!)));
+    note.append(button('small', 'Bring back the quest song', () => this.open(this.state.index, this.state.questCode ?? questCode(this.state.index))));
     return note;
   }
 
@@ -441,16 +489,18 @@ export class QuestPanel {
       line.classList.add('fail');
       line.textContent = 'The code has an error, so the tests did not run. The message is at the bottom left of the page.';
     } else if (this.listening) {
-      line.textContent = 'You are hearing the target. Ctrl+Enter goes back to your version.';
+      line.textContent = this.state.away ? 'You are hearing the target.' : `You are hearing the target. To go back to your version, ${playKey}.`;
+    } else if (this.state.away) {
+      line.textContent = 'The tests run again once the quest song is back in the editor.';
     } else if (this.untested || !this.results) {
-      line.textContent = 'Edit the code, then press Ctrl+Enter to hear it and run the tests.';
+      line.textContent = `Edit the code, then ${playKey} to hear it and run the tests.`;
     } else if (this.passed) {
       line.classList.add('pass');
       line.append(el('b', '', last ? 'You made a song. ' : 'All tests pass. '), this.quest.won);
       if (last) line.append(' It is yours to keep changing: Share copies a link to it, and Takes has every version you ran.');
     } else {
       const ok = this.results.filter((r) => r.pass).length;
-      line.textContent = `${ok} of ${this.results.length} ${this.results.length === 1 ? 'test' : 'tests'} passing. Edit the code and press Ctrl+Enter to run again.`;
+      line.textContent = `${ok} of ${this.results.length} ${this.results.length === 1 ? 'test' : 'tests'} passing. Edit the code and ${playKey} to run again.`;
     }
     return line;
   }
@@ -465,11 +515,12 @@ export class QuestPanel {
     bar.append(
       button(
         'small',
-        this.listening ? '↩ Hear mine' : '♪ Hear the target',
+        !this.listening ? '♪ Hear the target' : this.state.away ? '■ Stop' : '↩ Hear mine',
         () => void this.hearTarget(),
-        this.listening ? 'Play the code in the editor' : 'Play the song as it sounds once this quest is solved',
+        this.listening ? (this.state.away ? 'Stop the target' : 'Play the code in the editor') : 'Play the song as it sounds once this quest is solved',
       ),
     );
+    if (this.state.away) return bar;
     if (!this.passed || this.untested) {
       if (this.hintsShown < q.hints.length) {
         const label = `Hint (${q.hints.length - this.hintsShown} left)`;

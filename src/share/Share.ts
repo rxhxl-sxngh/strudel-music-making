@@ -13,6 +13,8 @@ const STORAGE = 'smm:shared';
 export interface ShareHost {
   getCode(): string;
   setCode(code: string): void;
+  /** Put somebody else's song in the editor, without running it. */
+  setSharedCode(code: string): void;
   evaluate(): void;
   stop(): void;
   getView(): string;
@@ -98,6 +100,11 @@ export class Share {
     return this.name.value.trim();
   }
 
+  /** Another song took the editor's place, so there is no shared code left to hold back. */
+  songReplaced() {
+    this.afterEval();
+  }
+
   afterEval() {
     if (!this.unplayed) return;
     this.unplayed = false;
@@ -115,7 +122,7 @@ export class Share {
       // Stop first: nothing may re-run the editor's code while it holds somebody else's song.
       this.host.stop();
       setAside(this.host.getCode(), opened.song.code);
-      this.host.setCode(opened.song.code);
+      this.host.setSharedCode(opened.song.code);
     }
     this.arrived(opened);
   }

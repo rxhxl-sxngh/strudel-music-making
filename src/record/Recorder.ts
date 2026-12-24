@@ -190,7 +190,6 @@ export class Recorder {
     this.popover.root.replaceChildren(title, audio, row);
     let note = '';
     if (peak < QUIET) note = 'This recording is silent. Was anything playing, or was every layer muted?';
-    else if (peak > 1) note = 'The loudest moments are distorted because all the layers add up to more than the maximum. Lower a few .gain() values and record again.';
     else if (seconds >= MAX_SECONDS - 1) note = `Recordings stop at ${MAX_SECONDS / 60} minutes.`;
     if (note) this.popover.root.append(el('p', 'share-note', note));
     this.popover.open();

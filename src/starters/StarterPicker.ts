@@ -1,13 +1,16 @@
 import { evaluate } from '@strudel/core';
 import { transpiler } from '@strudel/transpiler';
 import { starters, starterCode, type Starter, type StarterRole } from './starters';
+import { songTitle, type ShelvedSong } from '../shelf/shelf';
 import './starters.css';
 
 export interface StarterHost {
   getCode(): string;
+  /** Replaces the song. The host keeps the old one among the earlier songs. */
   setCode(code: string): void;
   /** Play the code now (also starts playback if stopped). */
   evaluate(): void;
+  isPlaying(): boolean;
   /** Point the Arrange panel at a song form by id. */
   useForm(id: string): void;
   /** Name of an Arrange form, for the card's "pairs with" line. */
@@ -16,8 +19,8 @@ export interface StarterHost {
   ready: Promise<void>;
   /** Show the Quests tab, for people who would rather build a song up step by step. */
   openQuests(): void;
-  /** Code we know is safe to replace (the examples). */
-  isKnownCode(code: string): boolean;
+  /** Songs that were in the editor before, newest first. */
+  earlierSongs(): ShelvedSong[];
 }
 
 /** Same colours as the Arrange panel's roles. */
@@ -173,6 +176,7 @@ export class StarterPicker {
   private dialog = el('dialog', 'starter-dialog');
   private previews: Preview[] = [];
   private built = false;
+  private earlier = el('section', 'starter-earlier');
 
   constructor(private host: StarterHost) {
     const head = el('header', 'starter-head');
@@ -181,7 +185,7 @@ export class StarterPicker {
       el(
         'p',
         '',
-        'Pick a sound. You get four layers that already play together, each with a note on what to change first. Change one thing, press Play, listen.',
+        'Pick a sound. You get four layers that already play together, each with a note on what to change first. Change one thing, press Play, listen. The song you have now is kept under Earlier songs.',
       ),
     );
     const close = el('button', 'starter-close', '✕');
@@ -209,7 +213,7 @@ export class StarterPicker {
     });
     foot.append(guided);
 
-    this.dialog.append(head, grid, foot);
+    this.dialog.append(head, this.earlier, grid, foot);
     this.dialog.addEventListener('click', (e) => {
       if (e.target === this.dialog) this.dialog.close();
     });
@@ -218,11 +222,32 @@ export class StarterPicker {
   }
 
   open() {
+    this.fillEarlier();
     if (!this.dialog.open) this.dialog.showModal();
     if (!this.built) {
       this.built = true;
       this.host.ready.then(() => this.previews.forEach((p) => p.build()));
     }
+  }
+
+  private fillEarlier() {
+    const now = this.host.getCode();
+    const songs = this.host.earlierSongs().filter((s) => s.code !== now);
+    this.earlier.hidden = !songs.length;
+    const row = el('div', 'starter-earlier-row');
+    for (const song of songs) {
+      const b = el('button', 'starter-earlier-song');
+      const when = new Date(song.time).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+      b.append(el('b', '', songTitle(song.code)), el('span', '', `Left ${when}`));
+      b.title = song.code.slice(0, 400);
+      b.addEventListener('click', () => {
+        this.dialog.close();
+        this.host.setCode(song.code);
+        if (this.host.isPlaying()) this.host.evaluate();
+      });
+      row.append(b);
+    }
+    this.earlier.replaceChildren(el('h3', '', 'Earlier songs'), row);
   }
 
   private card(s: Starter) {
@@ -247,24 +272,9 @@ export class StarterPicker {
   }
 
   private pick(s: Starter) {
-    const current = this.host.getCode();
-    if (current.trim() && !this.host.isKnownCode(current) && !savedInTakes(current)) {
-      const ok = confirm('Your current code has not been played yet, so it is not saved in Takes. Replace it with this starter?');
-      if (!ok) return;
-    }
     this.dialog.close();
     this.host.setCode(starterCode(s));
     this.host.useForm(s.form);
     this.host.evaluate();
-  }
-}
-
-/** Played code is kept by the Takes panel, so replacing it loses nothing. */
-function savedInTakes(code: string): boolean {
-  try {
-    const takes = JSON.parse(localStorage.getItem('smm:takes') ?? '[]');
-    return Array.isArray(takes) && takes.some((t) => t?.code === code);
-  } catch {
-    return false;
   }
 }

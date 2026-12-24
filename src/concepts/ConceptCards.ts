@@ -313,7 +313,7 @@ export class ConceptCards {
         const [a, b] = haps.map((h) => toEvents(h, card, this.host));
         eventPictures(card, a, b).forEach((pic, i) => slots[i].pic.append(pic));
       }
-      if (!card.silent) slots.forEach((slot, i) => slot.line.append(this.playButton(haps[i], cycles, slot.pic)));
+      slots.forEach((slot, i) => slot.line.append(this.playButton(haps[i], cycles, slot.pic)));
     } catch (e) {
       console.warn(`concept card ${card.id}`, e);
     }

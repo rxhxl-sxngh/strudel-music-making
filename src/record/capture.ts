@@ -1,4 +1,5 @@
-import { getAudioContext, getSuperdoughAudioController } from '@strudel/webaudio';
+import { getAudioContext } from '@strudel/webaudio';
+import { ensureMaster } from '../audio/output';
 
 /*
  * Copies what goes to the speakers, sample by sample, on the audio thread.
@@ -62,7 +63,7 @@ function loadWorklet(ctx: AudioContext): Promise<void> {
 export class Capture {
   readonly chunks: Int16Array[] = [];
   frames = 0;
-  /** Loudest sample of the last block and of the whole recording; above 1 is distorted. */
+  /** Loudest sample of the last block and of the whole recording. */
   level = 0;
   peak = 0;
   private tapped: AudioNode | null = null;
@@ -110,8 +111,9 @@ export class Capture {
 
   /** Strudel rebuilds its output when effects are reset, so call this now and then to stay connected. */
   tap() {
-    const out = getSuperdoughAudioController().output.destinationGain;
-    if (!out || out === this.tapped) return;
+    // After the limiter, so the file holds what you hear.
+    const out = ensureMaster();
+    if (out === this.tapped) return;
     out.connect(this.node);
     this.tapped = out;
   }

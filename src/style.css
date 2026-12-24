@@ -807,6 +807,15 @@ button.primary.small {
     max-height: none;
   }
 
+  .dock-tabs button {
+    flex: 1 0 auto;
+    padding: 6px;
+  }
+
+  .dock-tabs .dock-collapse {
+    flex: 0 0 36px;
+  }
+
   .layers-dock .layer-panel__row {
     grid-template-columns: 10px minmax(64px, 1fr) auto auto minmax(80px, 2fr);
   }

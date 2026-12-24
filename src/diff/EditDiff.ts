@@ -255,7 +255,7 @@ export class EditDiff {
     const wait = Math.floor(diff.to - 1) - Math.floor(diff.from);
     let note = 'For the next loop: green is new, struck out is gone, amber plays differently.';
     if (!rows.length) note = tempo ? 'The notes are the same.' : `No change to the notes in the next ${LOOKAHEAD} loops.`;
-    else if (diff.to - diff.from > 1) note = `You will hear it ${wait === 1 ? 'in the next loop' : `${wait} loops from now`}.`;
+    else if (diff.to - diff.from > 1) note = `You will hear it ${wait <= 0 ? 'later in this loop' : wait === 1 ? 'in the next loop' : `${wait} loops from now`}.`;
     this.card.replaceChildren(head, list, el('p', 'edit-diff-note', note));
     // On a phone the stage is too small for the whole list; a tap opens it.
     this.card.classList.toggle('folded', this.opts.container.clientHeight < 220);

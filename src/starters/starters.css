@@ -108,3 +108,46 @@ button.starter-card:focus-visible {
   font-size: 12px;
   line-height: 1.45;
 }
+
+.starter-earlier {
+  padding: 0 24px 12px;
+}
+
+.starter-earlier[hidden] {
+  display: none;
+}
+
+.starter-earlier h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.starter-earlier-row {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+}
+
+.starter-earlier-song {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  max-width: 240px;
+  text-align: left;
+}
+
+.starter-earlier-song b {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.starter-earlier-song span {
+  color: var(--ui-muted);
+  font-size: 11px;
+}

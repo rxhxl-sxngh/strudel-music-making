@@ -232,7 +232,12 @@ export class NumberScrub {
     const layer = layers[layerAt(layers, pos)];
     this.host.onLayer?.(layer?.key ?? null);
     const doc = this.view.state.doc;
-    return { from: pos, lines: layer ? [doc.lineAt(layer.start).number, doc.lineAt(layer.end).number] : null };
+    if (!layer) return { from: pos, lines: null };
+    const first = doc.lineAt(layer.start).number;
+    let last = doc.lineAt(layer.end).number;
+    // Blank lines and comments after a layer are about the next one.
+    while (last > first && /^\s*(\/\/.*)?$/.test(doc.line(last).text)) last--;
+    return { from: pos, lines: [first, last] };
   }
 
   private write(d: Drag, text: string) {

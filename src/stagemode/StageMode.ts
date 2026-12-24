@@ -2,6 +2,7 @@ import { HitList, StageHover, type CodeLink, type LinkHap } from '../codelink';
 import { bindHarmonyButton, harmonyLegend, type Harmony } from '../harmony';
 import type { HapLike, LayerPanel } from '../layers';
 import { valueToMidi } from '../pianoroll/pitch';
+import { isTouch } from '../touch';
 import { roleOf, type Role, type RoleEvent } from './roles';
 import { Scene, type StageNote } from './Scene';
 
@@ -19,6 +20,8 @@ export interface StageModeOptions {
   cps: () => number;
   isPlaying: () => boolean;
   play: () => void;
+  /** A shared song nobody has played yet must not start just by entering. */
+  mustWaitForPlay: () => boolean;
   stop: () => void;
   colorOf: (hap: Hap) => string;
   soundOf: (hap: Hap) => string;
@@ -157,7 +160,7 @@ export class StageMode {
     this.raf = requestAnimationFrame((t) => this.loop(t));
     // Some browsers (iPhones) have no fullscreen for pages; the view still fills the window.
     document.documentElement.requestFullscreen?.().catch(() => {});
-    if (!this.opts.isPlaying()) this.opts.play();
+    if (!this.opts.isPlaying() && !this.opts.mustWaitForPlay()) this.opts.play();
   }
 
   exit() {
@@ -396,7 +399,7 @@ export class StageMode {
       chip.el.style.setProperty('--level', (playing && on ? level : 0).toFixed(2));
     }
     setText(this.playBtn, playing ? '↻ Update' : '▶ Play');
-    setText(this.hintEl, playing ? '' : 'Press ▶ Play or Ctrl+Enter to raise the curtain');
+    setText(this.hintEl, playing ? '' : isTouch ? 'Tap ▶ Play to raise the curtain' : 'Press ▶ Play or Ctrl+Enter to raise the curtain');
     const { statusEl } = this.opts;
     setText(this.errorEl, statusEl.classList.contains('error') ? (statusEl.textContent ?? '') : '');
   }
@@ -422,6 +425,8 @@ export class StageMode {
     // A dialog another feature opened on top gets its own keys.
     if (document.querySelector('dialog[open]')) return;
     if (e.key === 'Escape') {
+      // A concept card closes, and a number being dragged goes back, before the stage does.
+      if (document.querySelector('.cc-card:not([hidden]), html.scrubbing')) return;
       // Esc first closes what is open in the editor, then the spotlight, then the stage.
       if (document.querySelector('.cm-tooltip-autocomplete, .cm-panel')) return;
       if (this.opts.link.hasFocus()) this.opts.link.clearFocus();
