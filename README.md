@@ -32,6 +32,17 @@ everywhere, and hits light up as you hear them.
 - On a phone, **⋯ More** holds what doesn't fit in the bar (Stage, Record, Share and the rest), an open
   quest sits right above the code, and a row of pattern symbols (`~ * [] <>`…) appears while you type.
 
+### Making room
+
+The code and the visuals come first; everything else opens when you want it.
+
+- Click a name under the visuals (**Quests**, **Arrange**, **Chords**…) to open that tool. Click it again, or ✕, to
+  give the space back.
+- **Song map** and **Layers** are one slim line each: jump to a bar, mute (M) or hear one part alone (S) from
+  there. Click ▸ to see every part in detail.
+- Drag the line between code and visuals, or the top edge of an open tool. The arrow keys work too, and a
+  double-click resets. All of this is remembered.
+
 ### What did my edit change?
 
 Change something while it plays and press Ctrl+Enter. For the next loop the stage shows the

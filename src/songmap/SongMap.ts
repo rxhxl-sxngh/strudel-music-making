@@ -233,7 +233,7 @@ export class SongMap {
     this.arrange.title = this.songMode ? 'Song mode is on there' : 'Open Arrange, where parts come and go by section';
     this.note.hidden = !looping && !this.songMode;
     if (this.songMode) {
-      this.note.textContent = 'Arrange is steering right now, and its sections are not in the code yet. Press Write into code there to see them here.';
+      this.note.textContent = 'Arrange is steering, and its sections are not in the code yet. Press Write into code there to see them here.';
     } else {
       this.note.replaceChildren('Every bar is the same. Swap a note for ', el('code', '', '<c2 eb2>'), ' and it takes turns, one per bar.');
     }
