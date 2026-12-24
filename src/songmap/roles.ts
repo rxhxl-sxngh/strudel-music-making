@@ -33,6 +33,7 @@ export function roleOf(name: string | undefined, text: string): Role {
   const named = name && roleFromName(name);
   if (named) return named;
   if (!PITCHED.test(text)) return HATS_AND_PERC.test(text) && !KICK_OR_SNARE.test(text) ? 'perc' : 'drums';
+  if (/\.rootNotes\(/.test(text)) return 'bass';
   if (/(?<![\w$])chord\(|\.voicings?\(/.test(text) || STACKED.test(text)) return 'chords';
   const notes = /(?<![\w$])note\(\s*["'`]([^"'`]*)/.exec(text)?.[1];
   const scale = /\.scale\(\s*["'`][A-Ga-g][b#]?([12]):/.test(text);

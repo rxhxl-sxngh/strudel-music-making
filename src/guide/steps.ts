@@ -77,7 +77,10 @@ function chain(part: Part, call: string, label: string): Action {
 export function stepsFor(r: Reading, ctx: Context): Step[] {
   const out: Step[] = [];
   const { parts, song } = r;
-  const names = (list_: Part[]) => list(list_.map((p) => p.name));
+  const names = (list_: Part[]) => {
+    const all = list_.map((p) => p.name);
+    return list([...new Set(all)].map((name) => (all.indexOf(name) === all.lastIndexOf(name) ? name : `${name} (${all.filter((n) => n === name).length})`)));
+  };
   const find = (...roles: Role[]) => parts.find((p) => roles.includes(p.role));
   const drums = find('drums') ?? find('perc');
   const bass = find('bass');

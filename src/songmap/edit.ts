@@ -57,6 +57,9 @@ function maskChange(code: string, lane: Lane, bars: boolean[]): Change | null {
     return { from, to: lane.mask[1], insert: '' };
   }
   if (lane.mask) return code.slice(...lane.mask) === mask ? null : { from: lane.mask[0], to: lane.mask[1], insert: mask };
+  // stack(drums, bass): a new line in the middle of the list would hide which part the mask belongs to.
+  const before = code.slice(code.lastIndexOf('\n', lane.src[0] - 1) + 1, lane.src[0]);
+  if (/,[ \t]*$/.test(before) || /^[ \t]*,[ \t]*[^\s/]/.test(code.slice(lane.end))) return { from: lane.end, to: lane.end, insert: mask };
   const indent = /^[ \t]*/.exec(code.slice(code.lastIndexOf('\n', lane.src[0] - 1) + 1))![0];
   // Leave a comment at the end of the line with the line it is about.
   const comment = /^[ \t]*\/\/[^\n]*/.exec(code.slice(lane.end))?.[0].length ?? 0;

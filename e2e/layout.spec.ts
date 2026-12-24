@@ -108,3 +108,17 @@ test('the picture in Shape is in view on a laptop', async ({ app, page }) => {
   await app.openTab('shape');
   await expect(page.locator('.shp-plot').first()).toBeInViewport({ ratio: 1 });
 });
+
+for (const [width, height] of [[1280, 680], [1366, 768]]) {
+  test(`${width}x${height}: every part of the timeline is in view next to the open guide`, async ({ app, page }) => {
+    await page.setViewportSize({ width, height });
+    await app.open({ song: SONG.replace(/\.mask\(.*\)/, '').replace(/perc: .*\n/, '') });
+    await app.openTab('quests');
+    await page.locator('.sm-form').selectOption('beat');
+    await expect(page.locator('.sm-lane')).toHaveCount(4);
+    const map = await box(page, '.songmap');
+    const last = (await page.locator('.sm-lane').last().boundingBox())!;
+    expect(last.y + last.height).toBeLessThanOrEqual(map.y + map.height);
+    expect((await box(page, '#dock-body')).height).toBeGreaterThan(130);
+  });
+}

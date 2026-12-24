@@ -114,7 +114,7 @@ export class QuestPanel {
       },
       (e) => console.warn('the explanations failed to load', e),
     );
-    void this.showTarget();
+    void this.showTarget().then(() => this.recheck());
     phoneLayout?.addEventListener('change', () => this.render());
     const frame = () => {
       this.movePlayheads();
@@ -221,6 +221,14 @@ export class QuestPanel {
     this.save();
     this.host.onOpenChange();
     void this.showTarget();
+  }
+
+  /**
+   * After a reload: test the code again, so a solved quest still offers the next step.
+   * Only code that has already run here; code typed since then waits for Play.
+   */
+  private recheck() {
+    if (this.inQuest && this.untested && !this.error && this.host.getCode() === this.state.questCode) this.host.check();
   }
 
   private get inQuest() {

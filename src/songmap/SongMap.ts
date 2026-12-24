@@ -63,6 +63,23 @@ const barsText = (from: number, to: number) => {
   return a >= b ? `bar ${a}` : `bars ${a} to ${b}`;
 };
 
+/** Whether the first bars all have the same notes at the same times. */
+function sameBars(pattern: Queryable): boolean {
+  const bar = (n: number) =>
+    pattern
+      .queryArc(n, n + 1)
+      .filter((h) => h.hasOnset())
+      .map((h) => JSON.stringify([(h.whole!.begin.valueOf() - n).toFixed(4), h.value?.s, h.value?.note, h.value?.n, h.value?.freq]))
+      .sort()
+      .join();
+  try {
+    const first = bar(0);
+    return [1, 2, 3, 4, 5, 6, 7].every((n) => bar(n) === first);
+  } catch {
+    return true;
+  }
+}
+
 /** What a click on the timeline refers to: which parts and sections there are. */
 const outline = (song: Song | null) => JSON.stringify(song && [song.lanes.map((l) => l.name), song.sections.map((s) => [s.name, s.from, s.to])]);
 
@@ -78,6 +95,8 @@ export class SongMap {
   /** Goes up whenever the reading of bars has to start over. */
   private reading = 0;
   private marks: SourceMarks;
+  /** Whether a song that is one bar long, going by the code, plays something else in later bars. Null until it has run. */
+  private changes: boolean | null = null;
   private open = localStorage.getItem(STORAGE) === 'open';
   /** The section whose length the buttons change. */
   private chosen = 0;
@@ -250,14 +269,22 @@ export class SongMap {
     if (!song) return;
     if (!same || !this.pattern) this.sounds = song.lanes.map((l) => ({ counts: [], max: 0, sample: known.get(l.name) ?? null, sampleCount: 0, names: new Map() }));
     if (!same) this.render();
+    if (!this.pattern) this.setChanges(null);
     this.listen();
     this.draw();
+  }
+
+  private setChanges(changes: boolean | null) {
+    if (changes === this.changes) return;
+    this.changes = changes;
+    this.render();
   }
 
   /** Counts what each lane plays in every bar, a few milliseconds at a time. */
   private listen() {
     const { song, pattern } = this;
     if (!song || !pattern) return;
+    this.setChanges(song.bars === 1 && !sameBars(pattern));
     const turn = ++this.reading;
     const fresh: LaneSound[] = song.lanes.map(() => ({ counts: [], max: 0, sample: null, sampleCount: 0, names: new Map() }));
     let bar = 0;
@@ -310,7 +337,8 @@ export class SongMap {
     this.form.hidden = !canLayOut(song) || (song.form === 'song' && !this.open);
     this.note.hidden = !looping && !this.notice;
     if (this.notice) this.note.textContent = this.notice;
-    else this.note.replaceChildren('Every bar is the same. Swap a note for ', el('code', '', '<c2 eb2>'), ' and it takes turns, one per bar.');
+    else if (this.changes) this.note.textContent = 'The bars differ, in a way this can\'t draw. It shows sections, and parts that take turns in < >.';
+    else this.note.replaceChildren(`${this.changes === false ? 'Every bar is the same. ' : ''}Swap a note for `, el('code', '', '<c2 eb2>'), ' and it takes turns, one per bar.');
     this.grid.hidden = looping;
     this.blocks = [];
     this.strips = [];
@@ -616,6 +644,7 @@ export class SongMap {
   }
 
   private lengthText(song: Song): string {
+    if (this.changes && song.bars === 1) return '';
     if (song.drifts) return `first ${song.bars} bars`;
     const text = song.form === 'song' ? plural(song.bars, 'bar') : `${song.bars}-bar loop`;
     // The tempo is only known once the code has run.

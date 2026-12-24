@@ -395,6 +395,11 @@ body:not(.stage-mode-on) #editor {
     scroll-margin-bottom: 48px;
   }
 
+  /* The parts of the song are only useful all together; a tool scrolls well. */
+  .stage-pane:has(> .songmap.open) > .dock:not(.collapsed) {
+    flex-shrink: 1000;
+  }
+
   .stage-pane:has(> .in-quest) > .songmap:has(> .sm-note:not([hidden])) {
     display: none;
   }
@@ -845,6 +850,11 @@ button.primary.small {
 
   .editor-pane .xray-head {
     flex-wrap: wrap;
+  }
+
+  /* Without a pattern to show it would only push the visuals off the screen. */
+  .editor-pane .xray.empty {
+    display: none;
   }
 
   /* Its parts become parts of the page, so the tools can stick to the bottom of the screen. */

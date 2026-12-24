@@ -71,6 +71,14 @@ const cases: [string, RegExp, string, string?][] = [
   ['s("bd").lpf(800hz)', /just the number/, 'hz', 's("bd").lpf(800)'],
   ['$:', /still empty/, ':', '$: s("bd*4")'],
 
+  // habits from other JavaScript
+  ['note(["c3", "e3"]).s("saw")', /can't play a JavaScript list/, '["c3", "e3"]', 'note(seq("c3", "e3")).s("saw")'],
+  ['const riff = ["c3", "e3"]\nnote(riff).s("saw")', /can't play a JavaScript list/, 'riff', 'const riff = ["c3", "e3"]\nnote(seq(...riff)).s("saw")'],
+  ['const riff = ["c3", "e3"]\nnote(riff.join(" ")).s("saw")', /can't play a JavaScript list/, 'riff.join(" ")', 'const riff = ["c3", "e3"]\nnote(seq(...riff)).s("saw")'],
+  ['const kick = "bd*4"\n$: s(kick + ", hh*8")', /can't glue patterns/, 'kick + ", hh*8"', "const kick = 'bd*4'\n$: s(mini(kick + ', hh*8'))"],
+  ['const kick = "bd*4"\n$: s(kick + ", hh*8")\n$: s(kick)', /can't glue patterns/, 'kick + ", hh*8"'],
+  ["const root = 'c'\nnote(`${root}2 ${root}3`).s('saw')", /isn't filled in/, '`${root}2 ${root}3`', "const root = 'c'\nnote(mini(root + '2 ' + root + '3')).s('saw')"],
+
   // names that don't exist
   ['s(bd)', /`bd` is a sound \(kick drum\).*double quotes/, 'bd', 's("bd")'],
   ['note(c3)', /is a note/, 'c3', 'note("c3")'],
@@ -162,6 +170,7 @@ test('says nothing about code that is fine', async () => {
     'n("0 2").scale("C:<major minor>")', 'n("0 2").scale("C4:minor:pentatonic")', "n('0').scale('C4 minor')", 'chord("<C^7 Dm7 G7 F#m7b5>").voicing()', 's("BD SD")', 's("bd").bank("rolandtr909")',
     '$: s("bd").every(4, fast(2)).jux(rev)', 'all(x => x.room(.5))\n$: s("bd")', '$: s("bd").gain(sine.range(.2, 1))', '// only a comment\n$: s("bd")', 'stack(\n  s("bd"),\n  note("c3").s("saw")\n)', '$: s("bd").lpf("<400 800>").gain(".5 1")',
     'function f(x) { return x.fast(2) }\n$: f(s("bd"))', '$: note("c3").add(note("12"))', 'let x = 3\n$: s("bd").fast(x)',
+    "const root = 'c'\nnote(mini(root + '2 ' + root + '3')).s('saw')", '$: note(["c3", "e3"][1]).s("saw")', 'const up = 12\n$: note(48 + up).s("saw")',
   ];
   for (const code of fine) assert.deepEqual((await told(code)).map((m) => m.text), [], code);
 });

@@ -37,6 +37,12 @@ test('the last quest leads into a song of your own', async ({ app, page }) => {
   const solved = applySolution(questCode(LAST), LAST);
   await app.type(solved);
   await app.play();
+  // Coming back later offers the same way on, without a sound.
+  await expect(page.locator('[data-test="quests-make-mine"]')).toBeVisible();
+  await page.reload();
+  await expect(page.locator('[data-test="quests-make-mine"]')).toBeVisible();
+  await app.isPlaying(false);
+  await app.play();
   await page.locator('[data-test="quests-make-mine"]').click();
 
   await expect(card(app, 'yours').locator('h3')).toBeInViewport({ ratio: 1 });
@@ -121,4 +127,13 @@ test('taking a step does not start a shared song', async ({ app, page }) => {
   expect(await app.code()).toContain('.lastOf(');
   await app.isPlaying(false);
   await app.isSilent();
+});
+
+test('code typed into a quest but never run is not run by a reload', async ({ app, page }) => {
+  await atLastQuest(app);
+  await app.type(applySolution(questCode(LAST), LAST));
+  await page.reload();
+  await expect(page.locator('.quest-ghost .quest-lane').first()).toBeVisible();
+  await page.waitForTimeout(1000);
+  await expect(page.locator('[data-test="quests-make-mine"]')).toHaveCount(0);
 });
