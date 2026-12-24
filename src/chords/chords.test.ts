@@ -9,7 +9,7 @@ import { valueToMidi } from '../pianoroll/pitch.ts';
 import { applyPlan } from '../sounds/insert.ts';
 import { starterCode, starters } from '../starters/starters.ts';
 import { RHYTHMS, bassBody, bassNote, chordBody, findChords, planMove, planNewChords, planSwapChords, songChords, tempoOf, type Choice } from './insert.ts';
-import { PROGRESSIONS, chordAt, describeChord, feelOf, moveChord, palette, readLoop, resizeChord, sharedNotes, writeIndexes, type Size } from './theory.ts';
+import { PROGRESSIONS, chordAt, chordLabel, describeChord, feelOf, moveChord, palette, readLoop, resizeChord, sharedNotes, writeIndexes, type Size } from './theory.ts';
 
 // The sound functions only set a field here; the real ones need a browser.
 await core.evalScope(core, mini, tonal);
@@ -208,4 +208,31 @@ test('moving a song leaves variables alone and says which pitches stay', () => {
   assert.equal(unmovedCall('x: note(riff).s("saw")'), 'note(riff…)');
   assert.equal(unmovedCall('x: note("<36 48>")'), 'note("<36 48>")');
   assert.equal(unmovedCall('// note(riff)\nx: note("c3*16 e3!12").add(note("12")).scale("A4:minor")'), null);
+});
+
+test('comments move with the song, also where a sentence wraps', () => {
+  const song = starterCode(starters.find((s) => s.id === 'synthpop')!);
+  const there = applyPlan(song, planMove(song, 0, A_MINOR, { root: 0, mode: 'minor' })!);
+  const flat = there.replace(/\n\/\/ /g, ' ');
+  assert.match(flat, /reorder them to "<Ab Bb Cm Eb>" and change the bass to "<ab1 bb1 c2 eb2>"/);
+  assert.match(flat, /Cm, Ab, Eb, Bb: the most reused/);
+  assert.match(flat, /A singable hook in C minor pentatonic/);
+  // Every chord a starter's comments name still belongs to its key once moved.
+  const lofi = starterCode(starters.find((s) => s.id === 'lofi')!);
+  const moved = applyPlan(lofi, planMove(lofi, 0, { root: 2, mode: 'minor' }, { root: 4, mode: 'minor' })!);
+  assert.match(moved, /swap Em9 for Em7/);
+});
+
+test('ordinary words in comments are not taken for chords', () => {
+  const words = '// A bass. Add "bd sd" or 808s; A minor third is 3 steps. Go to A, B or C. Do it. Am7 is home.\n';
+  const code = `${words}chords: chord("<Am F>").voicing() // Try F^7\n`;
+  const out = applyPlan(code, planMove(code, 0, A_MINOR, { root: 0, mode: 'minor' })!);
+  assert.equal(out, code.replace('Am7 is', 'Cm7 is').replace('<Am F>', '<Cm Ab>').replace('F^7', 'Ab^7'));
+  assert.equal(planMove(`// in A minor\n$: s("bd")`, 0, A_MINOR, C_MAJOR), null);
+});
+
+test('diminished chords are not shown as the word "Do"', () => {
+  assert.equal(chordLabel('Do'), 'D dim');
+  assert.equal(chordLabel('F#o7'), 'F# dim7');
+  for (const same of ['Dm7b5', 'C', 'Am9', 'G7b9']) assert.equal(chordLabel(same), same);
 });

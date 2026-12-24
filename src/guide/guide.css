@@ -1,0 +1,126 @@
+.guide {
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.guide p {
+  max-width: 72ch;
+  margin: 0 0 6px;
+}
+
+.guide-road {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 0;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+  color: var(--ui-muted);
+  font-size: 11px;
+}
+
+.guide-road li:not(:last-child)::after {
+  content: '→';
+  margin: 0 7px;
+  color: var(--ui-muted);
+  font-weight: 400;
+  opacity: 0.6;
+}
+
+.guide-road .done {
+  color: #5fe0b0;
+}
+
+.guide-road [aria-current] {
+  color: var(--ui-text);
+  font-weight: 700;
+}
+
+.guide .guide-won {
+  color: #5fe0b0;
+}
+
+.guide-won:empty {
+  display: none;
+}
+
+.guide-card {
+  padding: 9px 12px 10px;
+  border-left: 3px solid var(--ui-accent);
+  border-radius: 6px;
+  background: #0c0e12;
+}
+
+.guide-card h3 {
+  margin: 0 0 3px;
+  font-size: 15px;
+  outline: none;
+}
+
+.guide .guide-why {
+  color: var(--ui-muted);
+  font-size: 12px;
+}
+
+.guide-edit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: 6px;
+}
+
+.guide-edit pre {
+  min-width: 0;
+  margin: 0;
+  color: var(--ui-warm);
+  font: 12px/1.4 ui-monospace, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.guide-actions,
+.guide-others {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.guide-others {
+  color: var(--ui-muted);
+  font-size: 12px;
+}
+
+.guide .guide-skip,
+.guide .guide-back {
+  border-color: transparent;
+  background: transparent;
+  color: var(--ui-muted);
+}
+
+.guide .guide-back {
+  margin-top: 4px;
+  padding-left: 0;
+}
+
+/* In the Guide tab, above or below the quests. */
+.guide + .quest-steps,
+.quest-intro + .guide {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ui-border);
+}
+
+/* A new step came up while another tab was open. */
+.dock-tabs button.has-news::after {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 5px;
+  border-radius: 50%;
+  background: var(--ui-warm);
+  vertical-align: middle;
+}

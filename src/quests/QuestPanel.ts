@@ -2,7 +2,8 @@ import { evaluate, Pattern } from '@strudel/core';
 import { transpiler } from '@strudel/transpiler';
 import { valueToMidi } from '../pianoroll/pitch';
 import { capturePatterns, checkQuest, eventsOf, type LaneResult, type Layers, type Mark } from './check';
-import { answerText, applySolution, CPS, findLayer, isQuestCode, questCode, quests, solvedLayers, type Lane, type Quest } from './quests';
+import { answerText, applySolution, CPS, findLayer, isQuestCode, ownCode, questCode, quests, solvedLayers, type Lane, type Quest } from './quests';
+import { isStarterCode } from '../starters/starters';
 import { pressPlay } from '../touch';
 import './quests.css';
 
@@ -31,6 +32,10 @@ export interface QuestHost {
   focusAt(offset: number): void;
   /** A quest was opened or left, so the panel may belong somewhere else on the page. */
   onOpenChange(): void;
+  /** The quest song became the player's own song. */
+  onMadeMine(): void;
+  /** The next step for the player's own song, shown whenever no quest is open. */
+  guide: HTMLElement;
   /** Resolves once Strudel's functions are in scope, so targets can be built. */
   ready: Promise<void>;
 }
@@ -203,7 +208,8 @@ export class QuestPanel {
    * (from Takes, say) is still the quest; somebody else's shared one is not.
    */
   songReplaced(shared: boolean) {
-    if (!this.state.active) return;
+    // What comes first in the tab depends on the song.
+    if (!this.state.active) return this.render();
     this.state.shared = shared;
     this.state.away = shared || !isQuestCode(this.host.getCode());
     this.error = false;
@@ -322,6 +328,24 @@ export class QuestPanel {
     this.host.onOpenChange();
   }
 
+  /** Carry on with the finished quest song as a song of the player's own. */
+  private makeMine() {
+    const { active, away, stash, questCode: kept } = this.state;
+    const inEditor = active && !away;
+    const code = inEditor ? this.host.getCode() : kept;
+    if (!code) return;
+    // The song that was waiting behind the quests moves to the earlier songs.
+    if (active && stash !== null) this.host.keep(stash);
+    this.state = { ...this.state, active: false, away: false, stash: null, questCode: code };
+    this.save();
+    if (inEditor) this.host.setCode(ownCode(code));
+    else this.host.openSong(ownCode(code));
+    this.stepsOpen = false;
+    this.render();
+    this.host.onOpenChange();
+    this.host.onMadeMine();
+  }
+
   // ---- state
 
   private load(): Saved {
@@ -348,8 +372,18 @@ export class QuestPanel {
   private render() {
     this.playheads = [];
     this.root.classList.toggle('compact', this.isCompact);
-    const view = this.state.active ? this.questView() : this.intro();
-    this.root.replaceChildren(...(this.isCompact ? [] : [this.stepper()]), ...view);
+    const quests = [...(this.isCompact ? [] : [this.stepper()]), ...(this.state.active ? this.questView() : this.intro())];
+    const { guide } = this.host;
+    // Moving the guide would drop the focus inside it, so it only leaves the page when it has to.
+    if (this.inQuest) this.root.replaceChildren(...quests);
+    else if (this.isNewcomer) this.root.replaceChildren(...quests, guide);
+    else this.root.replaceChildren(guide, ...quests);
+  }
+
+  /** Nothing tried and nothing of their own yet: the quests are the better place to start. */
+  private get isNewcomer() {
+    const code = this.host.getCode();
+    return !this.state.active && !this.state.done.length && !this.state.questCode && this.host.isKnownCode(code) && !isStarterCode(code);
   }
 
   private stepper() {
@@ -376,11 +410,19 @@ export class QuestPanel {
     const box = el('div', 'quest-intro');
     const started = this.state.done.length > 0 || this.state.questCode !== null;
     const actions = el('div', 'quest-actions');
-    const start = button('primary', started ? `Continue with quest ${this.state.index + 1}` : 'Start with one kick', () =>
-      this.start(),
+    const all = quests.every((q) => this.state.done.includes(q.id));
+    const start = button(
+      this.isNewcomer ? 'primary' : 'small',
+      all ? 'Open the quests again' : started ? `Continue with quest ${this.state.index + 1}` : 'Start with one kick',
+      () => this.start(),
     );
     start.dataset.test = 'quests-start';
     actions.append(start);
+    if (all && this.state.questCode) actions.append(button('small', 'Build on the quest song', () => this.makeMine(), 'Open a copy of it as your own song'));
+    if (all) {
+      box.append(el('h3', '', 'All twelve quests are done'), actions);
+      return [box];
+    }
     box.append(
       el('h3', '', 'From one kick drum to a whole song, in twelve small challenges'),
       el(
@@ -563,7 +605,7 @@ export class QuestPanel {
     } else if (this.passed) {
       line.classList.add('pass');
       line.append(el('b', '', last ? 'You made a song. ' : 'All tests pass. '), this.quest.won);
-      if (last) line.append(' It is yours to keep changing: Share copies a link to it, and Takes has every version you ran.');
+      if (last) line.append(' So far everyone who gets here has the same song. Next, make it one that only you have.');
     } else {
       const ok = this.results.filter((r) => r.pass).length;
       line.textContent = `${ok} of ${this.results.length} ${this.results.length === 1 ? 'test' : 'tests'} passing. Edit the code and ${pressPlay} to test it again.`;
@@ -577,6 +619,11 @@ export class QuestPanel {
     const bar = el('div', 'quest-actions');
     if (this.passed && !this.untested && index + 1 < quests.length) {
       bar.append(button('primary small', `Next: ${quests[index + 1].title} →`, () => this.go(index + 1)));
+    }
+    if (this.passed && !this.untested && index + 1 === quests.length) {
+      const mine = button('primary small', 'Make it my own song →', () => this.makeMine(), 'Leave the quests and carry on with this song');
+      mine.dataset.test = 'quests-make-mine';
+      bar.append(mine);
     }
     bar.append(
       button(
