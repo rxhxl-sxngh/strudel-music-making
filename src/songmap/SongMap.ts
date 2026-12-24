@@ -339,6 +339,13 @@ export class SongMap {
     if (this.notice) this.note.textContent = this.notice;
     else if (this.changes) this.note.textContent = 'The bars differ, in a way this can\'t draw. It shows sections, and parts that take turns in < >.';
     else this.note.replaceChildren(`${this.changes === false ? 'Every bar is the same. ' : ''}Swap a note for `, el('code', '', '<c2 eb2>'), ' and it takes turns, one per bar.');
+    // Sections that the code puts together itself are changed there.
+    const via = song.lanes[0].arranged && this.open && !looping ? song.lanes[0].main?.via : undefined;
+    if (via && !this.notice) {
+      this.note.hidden = false;
+      const how = /^(arrange|cat|slowcat)$/.test(via) ? el('code', '', `${via}(…)`) : el('code', '', `.${via}(…)`);
+      this.note.replaceChildren('This song gets its sections from ', how, `, so change them in the code. ${isTouch ? 'Tap' : 'Click'} a cell to find its section there.`);
+    }
     this.grid.hidden = looping;
     this.blocks = [];
     this.strips = [];
@@ -450,6 +457,7 @@ export class SongMap {
   /** One cell per section, to switch the part on or off there. */
   private cells(row: HTMLElement, song: Song, index: number) {
     const lane = song.lanes[index];
+    const shared = !lane.copies ? '' : lane.end === null ? ' A list in the code makes these layers, so they can only be switched there.' : ' All layers from this loop are switched together.';
     song.sections.forEach((s, i) => {
       const { on, editable } = cellOf(lane, s);
       const step = lane.main?.kind === 'section' ? stepAt(lane.main, s.from) : null;
@@ -460,7 +468,7 @@ export class SongMap {
         return !now ? [] : [from && from.kind !== 'steps' ? stepAt(from, s.from).src : now.src];
       };
       const act = editable ? { hint: `${isTouch ? 'Tap' : 'Click'} to switch it ${on === 'all' ? 'off' : 'on'}.`, run: () => this.toggleAt(index, i) } : undefined;
-      const b = this.block(row, s, step?.named && on !== 'none' ? step.label : '', `${lane.name} in ${s.name}, ${barsText(s.from, s.to)}: ${what}.`, src, act);
+      const b = this.block(row, s, step?.named && !lane.arranged && on !== 'none' ? step.label : '', `${lane.name} in ${s.name}, ${barsText(s.from, s.to)}: ${what}.${shared}`, src, act);
       b.classList.toggle('off', on === 'none');
       b.classList.toggle('some', on === 'some');
       if (act) b.setAttribute('aria-pressed', { all: 'true', some: 'mixed', none: 'false' }[on]);

@@ -83,7 +83,8 @@ export function nameSound(track: Track | null, sound: string): string {
   return `${shortName(track)} · ${sound}`;
 }
 
-const baseKey = (key: string) => key.replace(/#\d+$/, '');
+/** The key without what tells layers of one name, or of one loop, apart. */
+const baseKey = (key: string) => key.replace(/×.*$/, '').replace(/#\d+$/, '');
 
 export class TrackList {
   private tracks: Track[] = [];
@@ -102,6 +103,7 @@ export class TrackList {
         const t = [...free].find((x) => same(x, l));
         if (t) free.delete((found[i] = t));
       });
+    claim((t, l) => t.text === l.text && t.key === l.key && !!l.group);
     claim((t, l) => t.text === l.text && baseKey(t.key) === baseKey(l.key));
     claim((t, l) => t.key === l.key);
     // What is left was renamed, edited so that its guessed name changed, or is new.

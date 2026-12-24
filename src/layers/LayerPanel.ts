@@ -1,4 +1,5 @@
 import { parseLayers, layerAt, type Layer } from './parseLayers';
+import { nameCopies } from './copies';
 import { hexToHsl, otherTrack, trackColor, TrackList, type Track } from './tracks';
 
 /*
@@ -9,7 +10,7 @@ type Num = number | { valueOf(): number };
 export interface HapLike {
   whole?: { begin: Num; end: Num };
   value: unknown;
-  /** `layer` is put there by tagLabels. */
+  /** `layer` is put there by `tag`. */
   context?: { locations?: { start: number; end: number }[]; layer?: Layer };
   hasOnset(): boolean;
 }
@@ -52,6 +53,11 @@ export class LayerPanel {
   readonly root: HTMLElement;
   private layers: Layer[] = [];
   private pendingLayers: Layer[] | null = null;
+  private pendingCode = '';
+  /** What the loops in the running code made, by the index of their layer. */
+  private pendingCopies = new Map<number, Layer[]>();
+  /** For loops that make too many layers to list: the one that stands for them all. */
+  private standIn = new WeakMap<Layer, Layer>();
   private trackList = new TrackList();
   private tracks: Track[] = [];
   private trackOfLayer = new WeakMap<Layer, Track>();
@@ -118,29 +124,43 @@ export class LayerPanel {
   /** Parse the code that is about to be evaluated. Layers only switch once evaluation succeeds. */
   prepare(code: string): void {
     this.pendingLayers = parseLayers(code).layers;
+    this.pendingCode = code;
+    this.pendingCopies.clear();
+  }
+
+  /** The code about to run and the layers read from it, for taggingPlugin. */
+  get running(): { code: string; layers: Layer[] } | null {
+    return this.pendingLayers && { code: this.pendingCode, layers: this.pendingLayers };
   }
 
   /**
-   * Tags the events of each labelled block with its layer, so that they can be
-   * traced even if the block has no string of its own, as in `$: riff.fast(2)`.
-   * Call it in beforeEval, after `prepare`, with Strudel's Pattern.prototype.
+   * What the running code calls with everything that makes a layer (tagging.ts):
+   * tags the events, so they can be traced whatever is done to them afterwards.
    */
-  tagLabels(proto: { p: (id: unknown) => unknown }): void {
-    const waiting = (this.pendingLayers ?? []).filter((l) => l.label);
-    const register = proto.p;
-    proto.p = function (this: any, id: unknown) {
-      const i = waiting.findIndex((l) => l.label === id);
-      if (i === -1) return register.call(this, id);
-      const [layer] = waiting.splice(i, 1);
-      return register.call(this.withHap((hap: any) => hap.withContext((c: object) => ({ ...c, layer }))), id);
-    };
+  tag = (index: number, value: any): unknown => {
+    const layer = this.pendingLayers?.[index];
+    if (!layer) return value;
+    if (layer.list && Array.isArray(value)) return value.map((v) => this.tagPattern(layer, index, v));
+    return this.tagPattern(layer, index, value);
+  };
+
+  private tagPattern(layer: Layer, index: number, value: any): unknown {
+    if (typeof value?.withHap !== 'function') return value;
+    let tagged = layer;
+    if (layer.copies) {
+      const copies = this.pendingCopies.get(index) ?? [];
+      this.pendingCopies.set(index, copies);
+      copies.push((tagged = { ...layer }));
+    }
+    return value.withHap((hap: any) => hap.withContext((c: object) => ({ ...c, layer: tagged })));
   }
 
   /** `preview` is the new pattern's first events, to find colours the code sets itself. */
   editPattern(pattern: PatternLike, preview: HapLike[] = []): PatternLike {
     if (this.pendingLayers) {
-      this.layers = this.pendingLayers;
+      this.layers = this.pendingLayers.flatMap((l, i) => (l.copies ? this.copiesOf(l, this.pendingCopies.get(i) ?? [], preview) : [l]));
       this.pendingLayers = null;
+      this.pendingCopies.clear();
       this.planned = null;
       const fixed = this.fixedColors(preview);
       this.tracks = this.trackList.update(this.layers, fixed, looksLike(fixed));
@@ -156,9 +176,28 @@ export class LayerPanel {
     });
   }
 
+  /** The layers that a loop made, each with a name of its own. */
+  private copiesOf(layer: Layer, copies: Layer[], preview: HapLike[]): Layer[] {
+    const sounds = copies.map(() => new Set<string>());
+    const at = new Map(copies.map((c, i) => [c, i]));
+    for (const { context, value } of preview) {
+      const s = (value as { s?: unknown } | null)?.s;
+      if (context?.layer && typeof s === 'string') sounds[at.get(context.layer) ?? -1]?.add(s);
+    }
+    const named = nameCopies(layer, sounds.map((s) => [...s]));
+    if (named.length === copies.length) return copies.map((c, i) => Object.assign(c, named[i]));
+    for (const c of copies) this.standIn.set(c, named[0]);
+    return named;
+  }
+
+  private tagOn(hap: HapLike): Layer | undefined {
+    const layer = hap.context?.layer;
+    return layer && (this.standIn.get(layer) ?? layer);
+  }
+
   /** Index into the current layers for a hap, or -1 when it can't be traced. */
   layerIndexOf(hap: HapLike): number {
-    const tagged = hap.context?.layer;
+    const tagged = this.tagOn(hap);
     if (tagged) {
       // An event of the previous run belongs to the layer that carried on from its own.
       const i = this.layers.indexOf(tagged);
@@ -172,7 +211,7 @@ export class LayerPanel {
   trackOf(hap: HapLike): Track | null {
     let track = this.trackOfHap.get(hap);
     if (track === undefined) {
-      const tagged = hap.context?.layer;
+      const tagged = this.tagOn(hap);
       const i = tagged ? -1 : this.layerIndexOf(hap);
       track = (tagged && this.trackOfLayer.get(tagged)) ?? this.tracks[i] ?? (this.layers.length ? otherTrack : null);
       this.trackOfHap.set(hap, track);
@@ -192,6 +231,12 @@ export class LayerPanel {
     return this.planned.tracks[layerAt(this.planned.layers, offset)] ?? null;
   }
 
+  /** The key that this event's layer has going by the code alone, where a loop is one layer. */
+  codeKeyOf(hap: HapLike): string | undefined {
+    const layer = this.layers[this.layerIndexOf(hap)];
+    return layer && (layer.group ?? layer.key);
+  }
+
   /** The current layers' tracks, in code order. */
   getTracks(): readonly Track[] {
     return this.tracks;
@@ -209,7 +254,8 @@ export class LayerPanel {
 
   /** Keeps these layers quiet until the returned function is called, without touching mute and solo. */
   hush(keys: string[]): () => void {
-    const mine = new Set(keys);
+    // Going by the code, a loop is one layer; here each layer it made has a key of its own.
+    const mine = new Set([...keys, ...this.layers.filter((l) => l.group && keys.includes(l.group)).map((l) => l.key)]);
     const set = (hushed: ReadonlySet<string>) => {
       this.hushed = hushed;
       this.refreshButtons();
@@ -238,7 +284,11 @@ export class LayerPanel {
   /** Mark the layer whose numbers are being dragged in the editor (null to clear). */
   setTweaked(key: string | null): void {
     this.tweakedKey = key;
-    for (const r of this.rows) r.el.classList.toggle('is-tweaked', r.key === key);
+    for (const r of this.rows) r.el.classList.toggle('is-tweaked', this.isTweaked(r.key, r.layer));
+  }
+
+  private isTweaked(key: string, layer: Layer | null): boolean {
+    return this.tweakedKey !== null && (key === this.tweakedKey || layer?.group === this.tweakedKey);
   }
 
   destroy(): void {
@@ -270,13 +320,14 @@ export class LayerPanel {
     if (this.layers.length) this.rows.push(this.makeRow(OTHER_KEY, null, trackColor(otherTrack)));
     this.listEl.replaceChildren(...this.rows.map((r) => r.el));
     this.emptyEl.hidden = this.layers.length > 0;
+    this.emptyEl.textContent = 'This song plays as one part, so there is nothing to mute by itself. Give each part a line of its own, like drums: s("bd*4"), or list them in stack(drums, bass).';
     this.refreshButtons();
   }
 
   private makeRow(key: string, layer: Layer | null, color: string): Row {
     const el = document.createElement('li');
     el.className = 'layer-panel__row';
-    el.classList.toggle('is-tweaked', key === this.tweakedKey);
+    el.classList.toggle('is-tweaked', this.isTweaked(key, layer));
     el.style.setProperty('--layer-color', color);
     el.innerHTML = `
       <span class="layer-panel__swatch"></span>
@@ -287,7 +338,7 @@ export class LayerPanel {
     const nameEl = el.querySelector<HTMLElement>('.layer-panel__name')!;
     if (layer) {
       nameEl.textContent = layer.name;
-      nameEl.title = (layer.nameGuessed ? 'Name guessed from the code\n\n' : '') + layer.text;
+      nameEl.title = (layer.note ? `${layer.note}\n\n` : layer.nameGuessed ? 'Name guessed from the code\n\n' : '') + layer.text;
       nameEl.classList.toggle('is-guessed', layer.nameGuessed);
       nameEl.addEventListener('click', () => this.opts.onSelectLayer?.(layer));
       if (layer.mutedInCode) {
@@ -296,7 +347,7 @@ export class LayerPanel {
       }
     } else {
       nameEl.textContent = 'other';
-      nameEl.title = 'Events with no mini-notation string, so they cannot be traced to a layer (e.g. note(60))';
+      nameEl.title = 'Sounds that could not be traced to one of the parts';
       el.classList.add('is-other');
       el.hidden = !this.sawOther;
     }

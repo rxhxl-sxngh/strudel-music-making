@@ -1,6 +1,7 @@
 import { mini2ast } from '@strudel/mini';
 import { parse } from 'acorn';
 import { parseLayers } from '../layers/parseLayers.ts';
+import { expressionIn } from '../layers/structure.ts';
 import { parseSongLine, type NamedSection } from './songLine.ts';
 
 /**
@@ -63,6 +64,10 @@ export interface Lane {
   end: number | null;
   /** The whole `.mask("<1!8 0!8>")` call at the end of the part, if it has one. */
   mask: [number, number] | null;
+  /** The code puts sections together, with arrange() for one, and that decides when the part plays. */
+  arranged?: boolean;
+  /** Made in a loop: several layers that share this code. */
+  copies?: boolean;
 }
 
 export interface Section {
@@ -379,25 +384,6 @@ class Reader {
 
 // ---- putting the lanes together
 
-/** The outermost expressions that lie inside [start, end). */
-function expressionIn(body: Node, start: number, end: number): Node | null {
-  if (!body || typeof body !== 'object') return null;
-  if (Array.isArray(body)) {
-    for (const n of body) {
-      const hit = expressionIn(n, start, end);
-      if (hit) return hit;
-    }
-    return null;
-  }
-  if (typeof body.type !== 'string' || body.end <= start || body.start >= end) return null;
-  if (body.start >= start && body.end <= end) return body.type === 'ExpressionStatement' ? body.expression : body;
-  for (const k in body) {
-    const hit = k === 'type' ? null : expressionIn(body[k], start, end);
-    if (hit) return hit;
-  }
-  return null;
-}
-
 const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
 
 /** The shortest whole number of bars all these lengths fit into, or null if it is more than `max`. */
@@ -443,32 +429,40 @@ export function readSong(code: string): Song | null {
     for (const d of n.declarations) if (d.id.type === 'Identifier' && d.init) vars.set(d.id.name, d.init);
   }
 
-  const { layers } = parseLayers(code);
+  const { layers, kind, song: whole } = parseLayers(code);
   const last = [...program.body].reverse().find((n: Node) => n.type === 'ExpressionStatement');
   const parts = layers.length
-    ? layers.map((l) => ({ name: l.name, guessed: l.nameGuessed, muted: l.mutedInCode, src: [l.start, l.end] as [number, number], node: expressionIn(program.body, l.start, l.end) }))
+    ? layers.map((l) => ({ name: l.name, guessed: l.nameGuessed, muted: l.mutedInCode, src: [l.start, l.end] as [number, number], node: expressionIn(program.body, l.start, l.end), layer: l }))
     : last
-      ? [{ name: 'song', guessed: true, muted: false, src: [last.start, last.end] as [number, number], node: last.expression }]
+      ? [{ name: 'song', guessed: true, muted: false, src: [last.start, last.end] as [number, number], node: last.expression, layer: undefined }]
       : [];
   if (!parts.length) return null;
 
   // stack(a, b).mask(...): what is chained onto the stack counts for every part in it.
   const nodes = new Set<Node>(parts.map((p) => p.node));
   const shared = new Reader(code, vars, nodes);
-  for (const n of program.body) {
+  if (whole) shared.visit(expressionIn(program.body, ...whole));
+  else for (const n of program.body) {
     const root = n.type === 'LabeledStatement' ? n.body.expression : n.expression;
     if (root && !nodes.has(root) && parts.some((p) => p.node && p.node.start >= root.start && p.node.end <= root.end)) shared.visit(root);
   }
 
-  const lanes: Lane[] = parts.map(({ name, guessed, muted, src, node }) => {
+  const arrangement = kind === 'arranged' ? longest(shared.found.filter((s) => s.kind === 'section')) : null;
+  const lanes: Lane[] = parts.map(({ name, guessed, muted, src, node, layer }) => {
+    if (kind === 'arranged') {
+      // Bars start over in every section, so what a part's own code does per bar has no fixed place in the song.
+      const main = arrangement && { ...arrangement, steps: arrangement.steps.map((s) => ({ ...s, off: s.off || !layer!.sections!.includes(s.src[0]) })) };
+      const gates = shared.found.filter((s) => s.kind === 'gate');
+      return { name, guessed, muted, src, ranges: [src, ...layer!.uses!], main, gates, end: null, mask: null, arranged: true, copies: layer!.copies };
+    }
     const mask = layers.length ? sectionMask(code, node) : null;
     const reader = new Reader(code, vars, undefined, mask?.string);
     reader.visit(node);
     const all = [...reader.found, ...shared.found];
     const gates = all.filter((s) => s.kind === 'gate');
     const main = longest(all.filter((s) => s.kind === 'section')) ?? longest(gates) ?? longest(all);
-    const end = layers.length && !muted && CHAINABLE.has(node?.type) ? node.end : null;
-    return { name, guessed, muted, src, ranges: [src, ...reader.ranges], main, gates, end, mask: mask && mask.range };
+    const end = layers.length && !muted && !layer?.list && CHAINABLE.has(node?.type) ? node.end : null;
+    return { name, guessed, muted, src, ranges: [src, ...reader.ranges], main, gates, end, mask: mask && mask.range, copies: layer?.copies };
   });
 
   const formOf = (l: Lane) => [...new Set([...l.gates, ...(l.main && l.main.kind !== 'steps' ? [l.main] : [])])];

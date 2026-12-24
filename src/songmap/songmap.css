@@ -432,3 +432,6 @@ button.sm-label::before {
     min-height: 0;
   }
 }
+.sm-note:not([hidden]) + .sm-tools[hidden] + .sm-grid {
+  margin-top: 6px;
+}
