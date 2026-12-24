@@ -16,7 +16,19 @@ sound in your pattern gets its own lane or ring, and hits light up as you hear t
   - **Off**.
 - If your code calls `.pianoroll()`, `.punchcard()`, `.scope()` and similar, the code
   takes over the canvas. Underscore versions such as `._punchcard()` draw inline in the editor.
-- **Share** copies a link with your code in it. Your code is also saved in the browser as you type.
+- **Share** makes a link with the whole song inside it (nothing is uploaded). Opening a link only
+  loads the code; it runs when you press Play, and your own song is set aside so you can go back.
+- **Record** saves what you hear as a WAV file. If nothing is playing it starts the song, and if
+  you stop the music it lets the echoes ring out first.
+- Your code is also saved in the browser as you type.
+
+### What did my edit change?
+
+Change something while it plays and press Ctrl+Enter. For the next loop the stage shows the
+difference, like `git diff`: new notes are outlined in green, removed notes stay as struck-out
+ghosts, and notes that only sound different (louder, longer, filtered) get an amber edge. The card
+in the corner lists it per sound. If the edit is only heard later, as in `<a b c d>`, the marks wait
+for it.
 
 ### Which code made that sound?
 
@@ -68,6 +80,12 @@ Code layout:
   event (`hap.context.locations`), keeps them mapped through edits in a CodeMirror field, and
   takes over the editor's highlight hook. Painters report where they drew each event to its
   `HitList` so the stage can find the event under the pointer.
+
+- `src/diff/` is the edit diff. `model.ts` compares the events of two versions; `EditDiff.ts`
+  feeds removed notes to the current view as ghosts and draws marks over the `HitList` shapes,
+  so it works with any view that reports its shapes.
+- `src/share/` makes and opens links (`link.ts` documents the format). `src/record/` copies the
+  final mix in an AudioWorklet and writes the WAV.
 
 ## Deploying
 

@@ -60,6 +60,7 @@ declare module '@strudel/draw' {
 
 declare module '@strudel/webaudio' {
   export function getAudioContext(): AudioContext;
+  export function getSuperdoughAudioController(): { output: { destinationGain: GainNode | null } };
   export const webaudioOutput: (...args: any[]) => unknown;
   export function initAudioOnFirstClick(): Promise<void>;
   export function registerSynthSounds(): Promise<void>;

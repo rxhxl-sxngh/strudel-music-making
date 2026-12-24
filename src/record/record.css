@@ -1,0 +1,39 @@
+/* Record button and its result panel. */
+
+#record {
+  font-variant-numeric: tabular-nums;
+}
+#record::first-letter {
+  color: var(--ui-error);
+}
+
+#record.recording {
+  border-color: var(--ui-error);
+  /* a level meter along the bottom edge */
+  background:
+    linear-gradient(var(--ui-error), var(--ui-error)) left bottom / calc(var(--level, 0) * 100%) 3px no-repeat,
+    #3a2026;
+}
+
+#record.waiting {
+  border-color: var(--ui-warm);
+}
+
+.rec-text {
+  margin: 0 0 8px;
+}
+
+.rec-audio {
+  display: block;
+  width: 100%;
+  height: 36px;
+}
+
+.rec-download {
+  padding: 6px 12px;
+  border-radius: 6px;
+  background: var(--ui-accent);
+  color: #0b1220;
+  font-weight: 600;
+  text-decoration: none;
+}

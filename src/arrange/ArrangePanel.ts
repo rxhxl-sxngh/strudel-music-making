@@ -163,6 +163,18 @@ export class ArrangePanel {
     this.segments = [...prev.slice(-2), ...this.segments];
   }
 
+  get isOn() {
+    return this.state.enabled;
+  }
+
+  /** Leave song mode, so a song that was just loaded plays as written. */
+  turnOff() {
+    if (!this.state.enabled) return;
+    this.state.enabled = false;
+    this.save();
+    this.render();
+  }
+
   plays(key: string, cycle: number): boolean {
     if (!this.state.enabled) return true;
     const row = this.state.cells[key];
