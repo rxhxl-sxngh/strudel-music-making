@@ -2,8 +2,9 @@ import type { cardFor } from '../concepts/cards.ts';
 import { evaluate, Pattern } from '@strudel/core';
 import { transpiler } from '@strudel/transpiler';
 import { valueToMidi } from '../pianoroll/pitch';
-import { capturePatterns, checkQuest, eventsOf, type LaneResult, type Layers, type Mark } from './check';
-import { answerText, applySolution, CPS, findLayer, isQuestCode, ownCode, questCode, quests, solvedLayers, type Lane, type Quest } from './quests';
+import { barsToHear, capturePatterns, checkQuest, eventsOf, type LaneResult, type Layers, type Mark } from './check';
+import { roleFromName } from '../songmap/roles';
+import { answerText, applySolution, cpsOf, findLayer, isQuestCode, ownCode, questCode, quests, setOf, sets, solvedLayers, type Lane, type Quest, type QuestSet } from './quests';
 import { isStarterCode } from '../starters/starters';
 import { phoneLayout, pressPlay } from '../touch';
 import './quests.css';
@@ -19,7 +20,7 @@ export interface QuestHost {
   /** Put a different song in the editor. The old one is kept among the earlier songs. */
   openSong(code: string): void;
   /** Keep code among the earlier songs. */
-  keep(code: string): void;
+  keep(code: string | null): void;
   /** Untouched examples and starters. */
   isKnownCode(code: string): boolean;
   stop(): void;
@@ -68,10 +69,6 @@ const button = (cls: string, text: string, onClick: () => void, title?: string) 
   b.addEventListener('click', onClick);
   return b;
 };
-
-// The song is in C minor, so black keys are spelled as flats.
-const NOTE_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
-const noteName = (midi: number) => NOTE_NAMES[midi % 12] + (Math.floor(midi / 12) - 1);
 
 // The filter scale runs over the range people hear bass in, spaced logarithmically like pitch.
 const HZ: [number, number] = [50, 12000];
@@ -127,6 +124,20 @@ export class QuestPanel {
     return quests[this.state.index];
   }
 
+  private get set(): QuestSet {
+    return setOf(this.state.index);
+  }
+
+  private isDone = (q: Quest) => this.state.done.includes(q.id);
+
+  /** The quest to go on with: the open one or, once its set is complete, the first one left in the next set. */
+  private get upNext(): number {
+    const { index } = this.state;
+    if (!this.set.quests.every(this.isDone)) return index;
+    const next = quests.findIndex((q, i) => i > this.set.last && !this.isDone(q));
+    return next < 0 ? index : next;
+  }
+
   private get passed() {
     return !!this.results?.length && this.results.every((r) => r.pass);
   }
@@ -137,7 +148,15 @@ export class QuestPanel {
   }
 
   get progress() {
-    return { done: this.state.done.length, total: quests.length, next: this.state.index + 1 };
+    const next = this.upNext;
+    const set = setOf(next);
+    return {
+      done: quests.filter(this.isDone).length,
+      total: quests.length,
+      next: next + 1,
+      /** Every set before the next quest's is complete, and that one hasn't been touched. */
+      newSet: set.first > 0 && !set.quests.some(this.isDone),
+    };
   }
 
   /** The short form for phones, where it shares the screen with the code: the quest list and the explanation fold away. */
@@ -156,8 +175,9 @@ export class QuestPanel {
   }
 
   private resume() {
-    if (this.state.questCode) this.open(this.state.index, this.state.questCode);
-    else this.go(this.state.index);
+    const next = this.upNext;
+    if (this.state.questCode && next === this.state.index) this.open(next, this.state.questCode);
+    else this.go(next);
   }
 
   // ---- hooks for the REPL
@@ -173,7 +193,7 @@ export class QuestPanel {
     // Some other song's events say nothing about this quest.
     if (!this.inQuest) return;
     const { index } = this.state;
-    const { bars } = this.quest;
+    const bars = barsToHear(this.quest);
     const captured = this.captured.size ? this.captured : new Map([['', pattern]]);
     const target = await this.target(index);
     if (index !== this.state.index || !this.inQuest) return;
@@ -216,7 +236,7 @@ export class QuestPanel {
     // What comes first in the tab depends on the song.
     if (!this.state.active) return this.render();
     this.state.shared = shared;
-    this.state.away = shared || !isQuestCode(this.host.getCode());
+    this.state.away = shared || !isQuestCode(this.host.getCode(), this.state.index);
     this.error = false;
     this.save();
     this.host.onOpenChange();
@@ -245,7 +265,7 @@ export class QuestPanel {
         const layers: Layers = new Map();
         for (const [label, code] of Object.entries(solvedLayers(index))) {
           const { pattern } = await evaluate(code, transpiler);
-          layers.set(label, eventsOf(pattern, quests[index].bars, valueToMidi));
+          layers.set(label, eventsOf(pattern, barsToHear(quests[index]), valueToMidi));
         }
         return layers;
       });
@@ -276,7 +296,7 @@ export class QuestPanel {
     // These events come from code that isn't in the editor, so they must not light it up.
     this.host.playPattern(
       pattern.withContext((c: object) => ({ ...c, locations: [] })),
-      CPS,
+      cpsOf(this.set),
     );
     this.listening = true;
     this.render();
@@ -301,6 +321,7 @@ export class QuestPanel {
     this.hintsShown = 0;
     this.answerShown = false;
     this.stepsOpen = false;
+    this.setShown = null;
     this.listening = false;
     this.error = false;
     this.save();
@@ -315,9 +336,11 @@ export class QuestPanel {
   }
 
   private go(index: number) {
-    const carryOn = index === this.state.index + 1 && this.passed && this.inQuest;
+    // Each set has a song of its own, so there is nothing to carry from one to the other.
+    const carryOn = index === this.state.index + 1 && index <= this.set.last && this.passed && this.inQuest;
     // Starting over or jumping to another quest drops what was built, so keep it.
-    if (!carryOn && this.inQuest && this.host.getCode() !== questCode(this.state.index)) this.host.keep(this.host.getCode());
+    const built = this.inQuest ? this.host.getCode() : this.state.questCode;
+    if (!carryOn && built !== questCode(this.state.index)) this.host.keep(built);
     this.open(index, questCode(index, carryOn ? this.host.getCode() : undefined));
   }
 
@@ -399,23 +422,37 @@ export class QuestPanel {
     return !this.state.active && !this.state.done.length && !this.state.questCode && this.host.isKnownCode(code) && !isStarterCode(code);
   }
 
+  /** The set whose steps are listed, when it isn't the one the player is in. */
+  private setShown: QuestSet | null = null;
+
   private stepper() {
     const nav = el('nav', 'quest-steps');
     nav.setAttribute('aria-label', 'Quests');
     let group: HTMLElement | undefined;
-    quests.forEach((q, i) => {
-      if (q.chapter !== quests[i - 1]?.chapter) {
+    const shown = this.setShown ?? setOf(this.upNext);
+    shown.quests.forEach((q, n) => {
+      const i = shown.first + n;
+      if (q.chapter !== shown.quests[n - 1]?.chapter) {
         group = el('div', 'quest-chapter');
         group.append(el('span', '', q.chapter));
         nav.append(group);
       }
-      const done = this.state.done.includes(q.id);
+      const done = this.isDone(q);
       const step = button('quest-step', done ? '✓' : String(i + 1), () => this.go(i), `${i + 1}. ${q.title}${done ? ' (done)' : ''}`);
       step.setAttribute('aria-label', step.title);
       step.classList.toggle('done', done);
       if (this.state.active && i === this.state.index) step.setAttribute('aria-current', 'step');
       group!.append(step);
     });
+    for (const other of sets.filter((s) => s !== shown)) {
+      const more = button('small quest-set', `Quests ${other.first + 1} to ${other.last + 1}`, () => {
+        this.setShown = other;
+        this.render();
+        this.root.querySelector<HTMLElement>('.quest-set')?.focus();
+      });
+      more.dataset.test = 'quests-other-set';
+      nav.append(more);
+    }
     return nav;
   }
 
@@ -423,17 +460,26 @@ export class QuestPanel {
     const box = el('div', 'quest-intro');
     const started = this.state.done.length > 0 || this.state.questCode !== null;
     const actions = el('div', 'quest-actions');
-    const all = quests.every((q) => this.state.done.includes(q.id));
+    const all = quests.every(this.isDone);
+    const { newSet, next } = this.progress;
     const start = button(
       this.isNewcomer ? 'primary' : 'small',
-      all ? 'Open the quests again' : started ? `Continue with quest ${this.state.index + 1}` : 'Start with one kick',
+      all ? 'Open the quests again' : newSet ? `Start quest ${next}` : started ? `Continue with quest ${next}` : 'Start with one kick',
       () => this.start(),
     );
     start.dataset.test = 'quests-start';
     actions.append(start);
-    if (all && this.state.questCode) actions.append(button('small', 'Build on the quest song', () => this.makeMine(), 'Open a copy of it as your own song'));
+    if ((all || newSet) && this.state.questCode && isQuestCode(this.state.questCode, this.state.index) && this.set.quests.every(this.isDone)) actions.append(button('small', 'Build on the quest song', () => this.makeMine(), 'Open a copy of it as your own song'));
     if (all) {
-      box.append(el('h3', '', 'All twelve quests are done'), actions);
+      box.append(el('h3', '', 'All the quests are done'), actions);
+      return [box];
+    }
+    if (newSet) {
+      box.append(
+        el('h3', '', 'Twelve more: make a loop feel alive'),
+        el('p', '', 'You can build a song. These take a new, stiff beat and loosen it up with what code is good at: rules that change a few bars, dice, delayed copies, and a build that ends in a drop.'),
+        actions,
+      );
       return [box];
     }
     box.append(
@@ -456,6 +502,12 @@ export class QuestPanel {
       b.dataset.card = name;
       return b;
     };
+    if (this.passed && !this.untested) {
+      // By now the news is what the player made, and it should be in view.
+      const p = el('p', '', 'You used: ');
+      p.append(...this.quest.cards.map(link));
+      return [p];
+    }
     const known = new Set(quests.slice(0, this.state.index).flatMap((q) => q.cards));
     const fresh = this.quest.cards.filter((c) => !known.has(c));
     const out = fresh.map((name) => {
@@ -488,13 +540,13 @@ export class QuestPanel {
     leave.dataset.test = 'quests-leave';
     const parts: HTMLElement[] = [head];
     if (this.isCompact) {
-      const toggle = button('small quest-toggle', `${index + 1} of ${quests.length} ${this.stepsOpen ? '▴' : '▾'}`, () => {
+      const toggle = button('small quest-toggle', `${index + 1} of ${this.set.last + 1} ${this.stepsOpen ? '▴' : '▾'}`, () => {
         this.stepsOpen = !this.stepsOpen;
         this.render();
         this.root.querySelector<HTMLElement>('.quest-toggle')?.focus();
       });
       toggle.setAttribute('aria-expanded', String(this.stepsOpen));
-      toggle.setAttribute('aria-label', `Quest ${index + 1} of ${quests.length}. All quests`);
+      toggle.setAttribute('aria-label', `Quest ${index + 1} of ${this.set.last + 1}. All quests`);
       head.append(toggle);
       if (this.stepsOpen) {
         const all = el('div', 'quest-all');
@@ -561,7 +613,7 @@ export class QuestPanel {
 
   private laneRow(r: LaneResult) {
     const { lane } = r;
-    const row = el('div', `quest-lane role-${lane.layer === 'melody' ? 'lead' : lane.layer}`);
+    const row = el('div', `quest-lane role-${roleFromName(lane.layer) ?? 'lead'}`);
     const status = this.untested ? '○' : r.pass ? '✓' : '✗';
     const name = el('div', 'quest-lane-name');
     const icon = el('span', this.untested ? '' : r.pass ? 'pass' : 'fail', status);
@@ -580,11 +632,26 @@ export class QuestPanel {
     track.style.setProperty('--bars', String(bars));
     const rowOf = (m: Mark) => (lane.kind === 'notes' && lane.anyOctave ? m.midi! % 12 : m.midi!);
     const rows = lane.kind === 'notes' ? [...new Set(marks.map(rowOf))].sort((a, b) => b - a) : [0];
-    const rowHeight = lane.kind === 'notes' ? 12 : 20;
+    // Loudness, odds and climbing controls are read off the height, so they get more of it.
+    const rowHeight = lane.kind === 'notes' ? 12 : lane.kind === 'ramp' ? 56 : marks.some((m) => m.level !== undefined) ? 34 : 20;
     track.style.height = `${rows.length * rowHeight + 4}px`;
+    const names = this.set.noteNames;
+    if (lane.kind === 'hits' && lane.free !== undefined) {
+      const free = el('i', 'quest-free', 'up to you');
+      free.style.left = `${(lane.free / bars) * 100}%`;
+      free.style.width = `${100 / bars}%`;
+      track.append(free);
+    }
+    if (lane.kind === 'ramp') {
+      for (const hz of [100, 1000, 10000]) {
+        const tag = el('span', 'quest-row-label', hz >= 1000 ? `${hz / 1000}k` : String(hz));
+        tag.style.top = `${2 + (1 - hzPercent(hz) / 100) * (rowHeight - 12)}px`;
+        track.append(tag);
+      }
+    }
     if (lane.kind === 'notes') {
       rows.forEach((midi, i) => {
-        const label = lane.index ? (lane.index[midi] ?? '·') : lane.anyOctave ? NOTE_NAMES[midi] : noteName(midi);
+        const label = lane.index ? (lane.index[midi] ?? '·') : lane.anyOctave ? names[midi] : names[midi % 12] + (Math.floor(midi / 12) - 1);
         const tag = el('span', 'quest-row-label', label);
         tag.style.top = `${2 + i * rowHeight}px`;
         track.append(tag);
@@ -593,12 +660,14 @@ export class QuestPanel {
     for (const m of marks) {
       const mark = el('i', `quest-mark ${m.state}`);
       // Drums have no length worth comparing, so they are drawn as short, equal hits.
-      const length = lane.kind === 'hits' ? Math.min(m.end - m.begin, bars > 1 ? 0.2 : 0.1) : Math.min(m.end, bars) - m.begin;
+      const length = lane.kind === 'hits' || (lane.kind === 'differs' && m.state !== 'missing') ? Math.min(m.end - m.begin, bars > 1 ? 0.2 : 0.1) : Math.min(m.end, bars) - m.begin;
       mark.style.left = `${(m.begin / bars) * 100}%`;
       mark.style.width = `calc(${(length / bars) * 100}% - 2px)`;
       const i = lane.kind === 'notes' ? rows.indexOf(rowOf(m)) : 0;
-      mark.style.top = `${2 + i * rowHeight + 1}px`;
-      mark.style.height = `${rowHeight - 2}px`;
+      const height = lane.kind === 'ramp' ? 6 : Math.max(3, (rowHeight - 2) * (m.level ?? 1));
+      const down = lane.kind === 'ramp' ? (1 - hzPercent(m.value!) / 100) * (rowHeight - height) : rowHeight - 1 - height;
+      mark.style.top = `${2 + i * rowHeight + down}px`;
+      mark.style.height = `${height}px`;
       track.append(mark);
     }
     const head = el('div', 'quest-playhead');
@@ -629,7 +698,7 @@ export class QuestPanel {
   }
 
   private verdict() {
-    const last = this.state.index === quests.length - 1;
+    const last = this.state.index === this.set.last;
     const line = el('p', 'quest-verdict');
     line.setAttribute('role', 'status');
     if (this.error) {
@@ -643,8 +712,8 @@ export class QuestPanel {
       line.textContent = `Edit the code, then ${pressPlay} to hear it and run the tests.`;
     } else if (this.passed) {
       line.classList.add('pass');
-      line.append(el('b', '', last ? 'You made a song. ' : 'All tests pass. '), this.quest.won);
-      if (last) line.append(' So far everyone who gets here has the same song. Next, make it one that only you have.');
+      line.append(el('b', '', last ? `${this.set.wonBefore} ` : 'All tests pass. '), this.quest.won);
+      if (last) line.append(` ${this.set.wonAfter}`);
     } else {
       const ok = this.results.filter((r) => r.pass).length;
       line.textContent = `${ok} of ${this.results.length} ${this.results.length === 1 ? 'test' : 'tests'} passing. Edit the code and ${pressPlay} to test it again.`;
@@ -656,13 +725,20 @@ export class QuestPanel {
     const q = this.quest;
     const { index } = this.state;
     const bar = el('div', 'quest-actions');
-    if (this.passed && !this.untested && index + 1 < quests.length) {
-      bar.append(button('primary small', `Next: ${quests[index + 1].title} →`, () => this.go(index + 1)));
+    const next = quests[index + 1];
+    const setDone = index === this.set.last;
+    if (this.passed && !this.untested && next && !setDone) {
+      bar.append(button('primary small', `Next: ${next.title} →`, () => this.go(index + 1)));
     }
-    if (this.passed && !this.untested && index + 1 === quests.length) {
+    if (this.passed && !this.untested && setDone) {
       const mine = button('primary small', 'Make it my own song →', () => this.makeMine(), 'Leave the quests and carry on with this song');
       mine.dataset.test = 'quests-make-mine';
       bar.append(mine);
+      if (next) {
+        const more = button('small', `Quest ${index + 2}: ${next.title}`, () => this.go(index + 1), 'Starts a new song. This one is kept under New song, Earlier songs');
+        more.dataset.test = 'quests-next-set';
+        bar.append(more);
+      }
     }
     bar.append(
       button(

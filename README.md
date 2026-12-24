@@ -159,11 +159,14 @@ noodle over the loop until a melody sticks; keep versions and compare them.
   yours, lay it out in sections, add small changes, share it. It reads the code, so each suggestion names what it is about
   ("drums, bass and chords are still exactly as the starter wrote them") and says why in programming terms. It never writes
   music for you: it opens the panel to do it in, or offers one-line changes to your own parts. "Not for this song" waves a
-  step off. The quests are in the same tab, and the last one leads here.
+  step off. The quests are in the same tab, and the last one of each set leads here.
 - **Quests** go from one kick drum to a full song in twelve short challenges. Each one draws its
   target as a ghost pattern and runs a test per part every time you run your code, so a mistake
   reads like a failed test: `clap: 1 of 2, missing at beat 2`. Any code that makes the right
   events passes. Your own song is put aside and comes back when you leave.
+  Twelve more take a stiff beat and make it feel alive: accents, swing, chance, interlocking rhythms, rules that change
+  every fourth bar, patterns that drift, delayed copies, call and response, and a build with a drop. Where there is no
+  single right answer the test checks a property. Dice are judged over 64 bars, and a fill only has to be different.
 - **Chords** sets the song's key and helps you find chords that fit it. A scale is an array, a chord takes every other
   item starting at one index, and a progression is a loop over chords. Click a chord to hear it, see which items it uses
   and whether it feels like home, away, or a pull back home. Start from a common progression or build your own, try it over the
@@ -228,7 +231,8 @@ Code layout:
 - `src/guide/` is the next-step guide. `read.ts` reads the parts, their roles and what is still stock from the code,
   `steps.ts` holds the suggestions (add one by adding a check), and the tests apply every offered change to every song the
   app ships and run it.
-- `src/quests/` is the quests half of the Guide tab. `quests.ts` is the content (add a quest by adding an entry;
+- `src/quests/` is the quests half of the Guide tab. `quests.ts` and `aliveQuests.ts` are the two sets, each with a song
+  of its own (add a quest by adding an entry, and keep the ids, which progress is saved under;
   its target comes from the `solution` code), `check.ts` compares a pattern's events with the
   target's, and `quests.test.ts` checks that every quest starts out failing and can be solved.
 - `src/jam/` is the Jam panel, `src/takes/` the Takes panel.

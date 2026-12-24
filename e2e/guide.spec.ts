@@ -1,8 +1,8 @@
-import { applySolution, questCode, quests } from '../src/quests/quests';
+import { applySolution, questCode, sets } from '../src/quests/quests';
 import { encodeSong } from '../src/share/link';
 import { expect, test, type App } from './app';
 
-const LAST = quests.length - 1;
+const LAST = sets[0].last;
 const LOOP = `setcpm(120/4)
 drums: s("bd*4, ~ sn ~ sn")
 bass: note("<d2 d2 f2 g2>").s("sawtooth").lpf(400)
@@ -57,6 +57,50 @@ test('the last quest leads into a song of your own', async ({ app, page }) => {
   await page.locator('#new-song').click();
   await page.locator('.starter-earlier-song').first().click();
   await expect.poll(() => app.code()).toContain('// waiting');
+});
+
+test('after the twelfth quest, a second set starts a new song and keeps the first', async ({ app, page }) => {
+  await atLastQuest(app);
+  const solved = applySolution(questCode(LAST), LAST);
+  await app.type(solved);
+  await app.play();
+  await page.locator('[data-test="quests-next-set"]').click();
+  await expect.poll(() => app.code()).toBe(questCode(LAST + 1));
+  await app.type(applySolution(questCode(LAST + 1), LAST + 1));
+  await app.play();
+  await expect(page.locator('.quest-verdict.pass')).toBeVisible();
+  await expect(page.locator('.quest-step.done')).toHaveCount(1);
+  // The other set can be looked at without leaving this one.
+  await page.locator('[data-test="quests-other-set"]').click();
+  await expect(page.locator('.quest-step.done')).toHaveCount(1);
+  expect(await app.code()).toContain(sets[1].mark);
+
+  await page.locator('#new-song').click();
+  const earlier = page.locator('.starter-earlier-song').first();
+  await earlier.click();
+  await expect.poll(() => app.code()).toBe(solved);
+});
+
+test('progress saved before there was a second set carries over', async ({ app, page }) => {
+  const song = applySolution(questCode(LAST), LAST);
+  await page.addInitScript(
+    ([saved]) => {
+      if (!localStorage.getItem('smm:quests')) localStorage.setItem('smm:quests', saved);
+    },
+    [JSON.stringify({ active: false, away: false, shared: false, index: LAST, done: sets[0].quests.map((q) => q.id), stash: null, questCode: song })],
+  );
+  await app.open({ song: LOOP });
+  await app.openTab('quests');
+  // Someone who stops here has the next step for their own song on top, as before.
+  await expect(card(app, 'arrange')).toBeVisible();
+  await page.locator('[data-test="quests-start"]').click();
+  await expect.poll(() => app.code()).toBe(questCode(LAST + 1));
+  await page.locator('[data-test="quests-leave"]').click();
+  await expect.poll(() => app.code()).toBe(LOOP);
+  await page.reload();
+  await app.openTab('quests');
+  await page.locator('[data-test="quests-start"]').click();
+  await expect.poll(() => app.code()).toBe(questCode(LAST + 1));
 });
 
 test('it follows the code, however the change is made', async ({ app, page }) => {

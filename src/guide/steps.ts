@@ -74,6 +74,18 @@ function chain(part: Part, call: string, label: string): Action {
   return { kind: 'edit', label, preview: `${part.name}: … ${call}`, plan: change({ from: at, to: at, insert: `\n  ${call}` }, label) };
 }
 
+/** Whether two parts never play in the same bar, going by the masks that close them. */
+function takeTurns(a: Part, b: Part): boolean {
+  const bars = (p: Part) => {
+    const mask = /"<([^>]*)>"/.exec(LAST_MASK.exec(p.text)?.[0] ?? '')?.[1];
+    return mask?.split(' ').flatMap((step) => Array<boolean>(Number(step.split('!')[1] ?? 1)).fill(step[0] === '1'));
+  };
+  const [x, y] = [bars(a), bars(b)];
+  if (!x || !y) return false;
+  for (let i = 0; i < x.length * y.length; i++) if (x[i % x.length] && y[i % y.length]) return false;
+  return true;
+}
+
 export function stepsFor(r: Reading, ctx: Context): Step[] {
   const out: Step[] = [];
   const { parts, song } = r;
@@ -172,7 +184,7 @@ export function stepsFor(r: Reading, ctx: Context): Step[] {
   const mine = parts.filter((p) => !p.origin);
   const oldLead = stock.find((p) => p.role === 'lead' && p.label);
   const newLead = mine.find((p) => p.role === 'lead');
-  if (oldLead && newLead) {
+  if (oldLead && newLead && !takeTurns(oldLead, newLead)) {
     const at = r.code.lastIndexOf(oldLead.label!, oldLead.start);
     out.push({
       id: 'two-leads',

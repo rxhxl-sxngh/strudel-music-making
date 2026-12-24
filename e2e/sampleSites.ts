@@ -6,7 +6,8 @@ import type { BrowserContext } from '@playwright/test';
  * loud tone: enough to tell sound from silence.
  */
 
-const DIRT = ['bd', 'sd', 'sn', 'hh', 'oh', 'cp', 'rim', 'cr', '808oh', '808bd'];
+// Only names the real Dirt-Samples list has, or a test would pass on a sound that is silent for people. It has no oh or rim.
+const DIRT = ['bd', 'sd', 'sn', 'hh', 'cp', 'rm', 'rs', 'cr', '808oh', '808bd'];
 const MACHINES = ['RolandTR909_bd', 'RolandTR909_sd', 'RolandTR909_hh', 'RolandTR808_bd', 'RolandTR808_hh'];
 
 const map = (names: string[], base: string) => ({

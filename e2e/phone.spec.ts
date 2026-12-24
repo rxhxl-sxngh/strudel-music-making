@@ -80,7 +80,7 @@ test('help with a layer opens under the code, without the keyboard', async ({ ap
 });
 
 test('a note about a mistake fits the screen, and its fix can be tapped', async ({ app, page }) => {
-  await app.open({ song: '$: s("bdd*4, ~ cp ~ cp, hh*8, ~ ~ ~ rim").gain(.6).lpf(4000).room(.2)' });
+  await app.open({ song: '$: s("bdd*4, ~ cp ~ cp, hh*8, ~ ~ ~ rm").gain(.6).lpf(4000).room(.2)' });
   await page.locator('#play').tap();
   const note = page.locator('[data-test="mistake"]');
   const box = (await note.boundingBox())!;
