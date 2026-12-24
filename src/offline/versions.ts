@@ -54,8 +54,7 @@ export async function startVersions(host: VersionHost) {
   workers.addEventListener('controllerchange', () => {
     if (first) {
       first = false;
-      const urls = performance.getEntriesByType('resource').map((r) => r.name).filter((url) => isSoundFile(url) || (isSoundList(url) && !url.startsWith(location.origin)));
-      workers.controller?.postMessage({ type: 'keep', urls });
+      keepEarlierSounds();
     }
     void compare();
   });
@@ -75,6 +74,22 @@ export async function startVersions(host: VersionHost) {
   setInterval(check, 60_000);
   document.addEventListener('visibilitychange', check);
   addEventListener('online', check);
+}
+
+/**
+ * On a first visit sounds are loaded before there is a worker. Tell it which,
+ * so it can store them after all. Includes downloads that are still under way.
+ */
+function keepEarlierSounds() {
+  const now = performance.now();
+  new PerformanceObserver((list) => {
+    const urls = list
+      .getEntries()
+      .filter((r) => r.startTime <= now)
+      .map((r) => r.name)
+      .filter((url) => isSoundFile(url) || (isSoundList(url) && !url.startsWith(location.origin)));
+    if (urls.length) navigator.serviceWorker.controller?.postMessage({ type: 'keep', urls: [...new Set(urls)] });
+  }).observe({ type: 'resource', buffered: true });
 }
 
 /** Which build a worker belongs to. */

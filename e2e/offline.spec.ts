@@ -128,8 +128,13 @@ test('a release that is only half there changes nothing', async ({ app, page, si
   await expect(app.editor).toBeVisible();
   expect(await version(page)).toBe(1);
   site.gone = /^$/;
-  await look(page);
-  await stored(page, 2);
+  // A page nobody has touched would switch right away.
+  await page.mouse.click(5, 5);
+  // The browser's own check may still be busy failing, and asking then only joins it. So ask until it is there.
+  await expect(async () => {
+    await look(page);
+    await expect(newVersion(page)).toBeVisible({ timeout: 1500 });
+  }).toPass({ timeout: 20_000 });
 });
 
 test('a release can switch it all off', async ({ app, page, site }) => {

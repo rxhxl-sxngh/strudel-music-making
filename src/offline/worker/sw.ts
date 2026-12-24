@@ -235,14 +235,13 @@ async function storeList(url: string, res: Response) {
 
 /** On a first visit the page loads its sounds before there is a worker. It names them afterwards. */
 async function keepUsed(urls: string[]) {
-  for (const url of urls) {
-    try {
+  // Side by side, so one slow answer doesn't hold up the rest.
+  await Promise.allSettled(
+    urls.map(async (url) => {
       const cacheName = isSoundFile(url) ? SOUNDS : LISTS;
-      if (await caches.match(url, { cacheName, ignoreVary: true })) continue;
+      if (await caches.match(url, { cacheName, ignoreVary: true })) return;
       const res = await fetch(url);
       if (isKeepable(res)) await (cacheName === SOUNDS ? storeSound : storeList)(url, res);
-    } catch {
-      // It is stored the next time it is used.
-    }
-  }
+    }),
+  );
 }
