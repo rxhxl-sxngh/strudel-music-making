@@ -1,6 +1,7 @@
 import { evaluate } from '@strudel/core';
 import { transpiler } from '@strudel/transpiler';
 import { starters, starterCode, type Starter, type StarterRole } from './starters';
+import { examples } from '../examples';
 import { isTouch } from '../touch';
 import { songTitle, type ShelvedSong } from '../shelf/shelf';
 import './starters.css';
@@ -216,6 +217,7 @@ export class StarterPicker {
       el('h3', 'starter-or', 'Or change a song that already plays'),
       grid,
       foot,
+      this.small(),
     );
     this.dialog.addEventListener('click', (e) => {
       if (e.target === this.dialog) this.dialog.close();
@@ -266,18 +268,35 @@ export class StarterPicker {
     this.earlier.hidden = !songs.length;
     const row = el('div', 'starter-earlier-row');
     for (const song of songs) {
-      const b = el('button', 'starter-earlier-song');
       const when = new Date(song.time).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-      b.append(el('b', '', songTitle(song.code)), el('span', '', `Left ${when}`));
-      b.title = song.code.slice(0, 400);
-      b.addEventListener('click', () => {
-        this.dialog.close();
-        this.host.setCode(song.code);
-        if (this.host.isPlaying()) this.host.evaluate();
-      });
-      row.append(b);
+      row.append(
+        this.songButton(songTitle(song.code), `Left ${when}`, song.code, () => {
+          if (this.host.isPlaying()) this.host.evaluate();
+        }),
+      );
     }
     this.earlier.replaceChildren(el('h3', '', 'Earlier songs'), row);
+  }
+
+  /** Songs of a few lines, for looking at one idea. */
+  private small() {
+    const section = el('section', 'starter-earlier starter-small');
+    const row = el('div', 'starter-earlier-row');
+    for (const ex of examples) row.append(this.songButton(ex.name, ex.about, ex.code, () => this.host.evaluate()));
+    section.append(el('h3', '', 'Or look at one small idea'), row);
+    return section;
+  }
+
+  private songButton(name: string, note: string, code: string, opened: () => void) {
+    const b = el('button', 'starter-earlier-song');
+    b.append(el('b', '', name), el('span', '', note));
+    b.title = code.slice(0, 400);
+    b.addEventListener('click', () => {
+      this.dialog.close();
+      this.host.setCode(code);
+      opened();
+    });
+    return b;
   }
 
   private card(s: Starter) {

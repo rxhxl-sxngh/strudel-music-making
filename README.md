@@ -9,16 +9,12 @@ everywhere, and hits light up as you hear them.
 ## Using it
 
 - **Ctrl+Enter** (Cmd+Enter on Mac) plays or updates the music. **Ctrl+.** stops it.
-- **Example** loads a starter song.
-- **✦ New song** starts from a genre, and lists your **Earlier songs**. Whatever replaces the song in the
+- **✦ New song** starts from a genre or a small example, and lists your **Earlier songs**. Whatever replaces the song in the
   editor (a starter, an example, a shared link, a quest, a take), the old one is kept there.
 - **Visual** switches how the music is drawn:
   - **Tracks**: one lane per layer, scrolling past a playhead. The drums in a layer get a row and a shade each.
   - **Orbit**: one revolution per cycle, one ring per layer or drum.
   - **Piano roll**: notes by pitch over time, in their layer's colour.
-  - **Punchcard**: the current bar as a grid of sixteen slots, one row per layer or drum, like a drum machine.
-  - **Spiral**: one turn is one loop, so the same moment of every loop lies on the same spoke. What
-    repeats lines up; what changes breaks the line.
   - **Oscilloscope**: the sound wave itself, with the sounding notes below it.
   - **Off**.
 - If your code calls `.pianoroll()`, `.punchcard()`, `.scope()` and similar, the code
@@ -29,15 +25,18 @@ everywhere, and hits light up as you hear them.
   you stop the music it lets the echoes ring out first.
 - Your code is also saved in the browser as you type.
 - On a first visit, a window offers the two ways in: the quests, or a song that already plays.
-- On a phone, **⋯ More** holds what doesn't fit in the bar (Stage, Record, Share and the rest), an open
-  quest sits right above the code, and a row of pattern symbols (`~ * [] <>`…) appears while you type.
+- On a phone, **⋯ More** holds what doesn't fit in the bar (Stage, Record, Share and the rest), the tools
+  open from the bottom of the screen with the code still in view above them, and a row of pattern symbols
+  (`~ * [] <>`…) appears while you type.
 
 ### Making room
 
 The code and the visuals come first; everything else opens when you want it.
 
-- Click a name under the visuals (**Guide**, **Arrange**, **Shape**…) to open that tool. Click it again, or ✕, to
+- Click a name under the visuals (**Guide**, **Sounds**, **Shape**) to open that tool. Click it again, or ✕, to
   give the space back.
+- The other tools, such as **Chords** and **Jam**, get a tab the first time the guide opens them. **All tools** shows
+  them right away, and **Fewer** goes back to the first three.
 - **Song map** and **Layers** are one slim line each: jump to a bar, mute (M) or hear one part alone (S) from
   there. Click ▸ to see every part in detail.
 - Drag the line between code and visuals, or the top edge of an open tool. The arrow keys work too, and a
@@ -201,12 +200,12 @@ Code layout:
   `src/style.css`.
 - `src/visuals.ts` holds the built-in visuals. Each is a painter `(ctx, time, haps, drawTime)`.
   Take colours from `hapColor` and lanes from `placeOf`, so the view agrees with the others.
-  The newer ones live in `src/views/`, and draw with the shared lanes, colours and hit shapes (`kit.ts`).
+  The oscilloscope is in `src/scope.ts`.
 - `src/layers/` is the layer panel, and decides which layer an event belongs to. `tracks.ts` gives each layer
   its colour and finds it again after an edit, so changing one layer never repaints the others.
 - `src/songmap/` is the song map. `model.ts` reads the structure from the code without running it, and
   its tests compare that with what Strudel plays. `seek.ts` moves playback.
-- `src/examples.ts` holds the starter songs.
+- `src/examples.ts` holds the small examples in New song.
 - `src/arrange/` is the Arrange panel. It wraps Strudel's `.p()` during evaluation so each
   block can be filtered by song section without re-evaluating.
 - `src/guide/` is the next-step guide. `read.ts` reads the parts, their roles and what is still stock from the code,

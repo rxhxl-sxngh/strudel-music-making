@@ -1,10 +1,27 @@
-import { asLink, DIM, MONO, type ViewKit } from './kit';
+import type { HitList, LinkHap } from './codelink';
+
+/** What the view needs from the app: lanes, colours, the spotlight, the sound, and where to report what it drew. */
+export interface ScopeKit {
+  /** Makes room for these events. Returns the ids of the rows from top to bottom, the same ones in every view. */
+  rows(haps: Hap[]): string[];
+  /** The id of the row an event belongs to. */
+  rowOf(hap: Hap): string;
+  colorOf(hap: Hap, lightness?: number): string;
+  emphasisOf(hap: Hap): 'focus' | 'dim' | null;
+  /** Strokes the current path the way every view outlines a spotlighted note. */
+  spotlight(ctx: CanvasRenderingContext2D, dpr: number, stroke: () => void): void;
+  /** A short name for one note, e.g. `bd` or `bass E3`. */
+  labelOf(hap: Hap): string;
+  hits: HitList;
+  /** The last step before the speakers. */
+  output(): AudioNode;
+}
 
 /**
  * Oscilloscope: the sound wave itself, as the speakers get it. Below it are
  * the sounding notes that add up to that wave, so it still leads to the code.
  */
-export function createScope(kit: ViewKit, output: () => AudioNode) {
+export function createScope(kit: ScopeKit) {
   let analyser: AnalyserNode | null = null;
   let source: AudioNode | null = null;
   let wave = new Float32Array(0);
@@ -12,7 +29,7 @@ export function createScope(kit: ViewKit, output: () => AudioNode) {
   let peak = 0.3;
 
   function listen(): AnalyserNode {
-    const node = output();
+    const node = kit.output();
     if (analyser && source === node) return analyser;
     analyser = new AnalyserNode(node.context, { fftSize: 4096 });
     node.connect(analyser);
@@ -60,10 +77,10 @@ export function createScope(kit: ViewKit, output: () => AudioNode) {
     ctx.stroke();
 
     // One chip per sounding note.
-    ctx.font = `${12 * dpr}px ${MONO}`;
+    ctx.font = `${12 * dpr}px ui-monospace, monospace`;
     ctx.textBaseline = 'middle';
     let x = 10 * dpr;
-    const order = new Map(kit.fit(haps).map((row, i) => [row.id, i]));
+    const order = new Map(kit.rows(haps).map((id, i) => [id, i]));
     const laneOf = (hap: Hap) => order.get(kit.rowOf(hap))!;
     const y = h - chipH - 8 * dpr;
     for (const hap of [...sounding].sort((a, b) => laneOf(a) - laneOf(b))) {
@@ -71,7 +88,7 @@ export function createScope(kit: ViewKit, output: () => AudioNode) {
       const cw = ctx.measureText(label).width + 16 * dpr;
       if (x + cw > w - 10 * dpr) break;
       const em = kit.emphasisOf(hap);
-      ctx.globalAlpha = em === 'dim' ? DIM : 1;
+      ctx.globalAlpha = em === 'dim' ? 0.14 : 1;
       ctx.fillStyle = kit.colorOf(hap, 66);
       ctx.beginPath();
       ctx.roundRect(x, y, cw, chipH, 6 * dpr);
@@ -79,7 +96,7 @@ export function createScope(kit: ViewKit, output: () => AudioNode) {
       if (em === 'focus') kit.spotlight(ctx, dpr, () => ctx.stroke());
       ctx.fillStyle = '#0b1220';
       ctx.fillText(label, x + 8 * dpr, y + chipH / 2);
-      kit.hits.rect(asLink(hap), x, y, cw, chipH);
+      kit.hits.rect(hap as unknown as LinkHap, x, y, cw, chipH);
       x += cw + 6 * dpr;
     }
     ctx.globalAlpha = 1;

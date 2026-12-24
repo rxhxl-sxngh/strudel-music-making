@@ -283,18 +283,7 @@
   font: 12px/1.5 ui-monospace, monospace;
 }
 
-/* ---- phones: the open quest sits above the code, so it has to be short */
-
-#quest-slot {
-  padding: 8px 12px 10px;
-  border-bottom: 1px solid var(--ui-border);
-  background: var(--ui-panel);
-}
-
-#quest-slot[hidden],
-.stage-mode-on #quest-slot {
-  display: none;
-}
+/* ---- phones: the open quest shares the screen with the code, so it has to be short */
 
 .quests.compact .quest-ruler,
 .quests.compact .quest-message {

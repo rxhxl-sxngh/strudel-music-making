@@ -4,7 +4,7 @@ import { valueToMidi } from '../pianoroll/pitch';
 import { capturePatterns, checkQuest, eventsOf, type LaneResult, type Layers, type Mark } from './check';
 import { answerText, applySolution, CPS, findLayer, isQuestCode, ownCode, questCode, quests, solvedLayers, type Lane, type Quest } from './quests';
 import { isStarterCode } from '../starters/starters';
-import { pressPlay } from '../touch';
+import { phoneLayout, pressPlay } from '../touch';
 import './quests.css';
 
 const STORAGE = 'smm:quests';
@@ -94,7 +94,6 @@ export class QuestPanel {
   private listening = false;
   /** Set when this run is the one that solved the quest, for the celebration. */
   private justPassed = false;
-  private isCompact = false;
   private stepsOpen = false;
   private ideaOpen = false;
   private captured = new Map<string, any>();
@@ -105,6 +104,7 @@ export class QuestPanel {
     this.state = this.load();
     this.render();
     void this.showTarget();
+    phoneLayout?.addEventListener('change', () => this.render());
     const frame = () => {
       this.movePlayheads();
       requestAnimationFrame(frame);
@@ -129,15 +129,9 @@ export class QuestPanel {
     return { done: this.state.done.length, total: quests.length, next: this.state.index + 1 };
   }
 
-  /** The short form for phones: the quest list and the explanation fold away. */
-  get compact() {
-    return this.isCompact;
-  }
-
-  set compact(on: boolean) {
-    if (on === this.isCompact) return;
-    this.isCompact = on;
-    this.render();
+  /** The short form for phones, where it shares the screen with the code: the quest list and the explanation fold away. */
+  private get isCompact() {
+    return this.inQuest && !!phoneLayout?.matches;
   }
 
   /** Open the quest the player is on, and let them hear where it starts. */

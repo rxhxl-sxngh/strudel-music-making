@@ -72,7 +72,8 @@ test('another song starts without the notes of the last one', async ({ app, page
   await app.open({ song: '$: s("bdd")' });
   await app.play();
   await expect(notes(page)).toHaveCount(1);
-  await page.locator('#example').selectOption({ index: 1 });
+  await page.locator('#new-song').click();
+  await page.locator('.starter-small button').nth(1).click();
   await expect(notes(page)).toHaveCount(0);
 });
 

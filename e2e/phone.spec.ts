@@ -36,6 +36,32 @@ for (const width of [360, 390, 412]) {
   });
 }
 
+test('the tools are next to the code, and leave room for it when open', async ({ app, page }) => {
+  await app.open({ song: Array(30).fill('// a long song').join('\n') });
+  const height = page.viewportSize()!.height;
+  for (const tab of ['quests', 'sounds', 'shape']) {
+    const button = page.locator(`#dock [data-tab="${tab}"]`);
+    await expect(button).toBeInViewport({ ratio: 1 });
+    await button.tap();
+    const [code, tool] = [(await page.locator('#editor').boundingBox())!, (await page.locator('#dock').boundingBox())!];
+    expect(Math.min(tool.y, code.y + code.height) - code.y, tab).toBeGreaterThan(height * 0.25);
+    expect(tool.height, tab).toBeGreaterThan(height * 0.35);
+  }
+  await page.locator('#dock-collapse').tap();
+  await expect(page.locator('#dock-body')).toBeHidden();
+  await page.locator('#test-canvas').scrollIntoViewIfNeeded();
+  await expect(page.locator('#guide-tab')).toBeInViewport({ ratio: 1 });
+});
+
+test('a quest stays in view next to its code', async ({ app, page }) => {
+  await app.open();
+  await page.locator('[data-test="hint-quests"]').tap();
+  await expect(page.locator('.quest-goal')).toBeInViewport({ ratio: 1 });
+  await expect(app.editor.locator('.cm-line').first()).toBeInViewport();
+  await page.reload();
+  await expect(page.locator('.quest-goal')).toBeInViewport({ ratio: 1 });
+});
+
 test('a tap plays the song, without bringing up the keyboard', async ({ app, page }) => {
   await app.open();
   await page.locator('#play').tap();

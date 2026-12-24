@@ -78,7 +78,6 @@ const DRAW_TIME: [number, number] = [-2, 2];
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const playBtn = $<HTMLButtonElement>('play');
 const stopBtn = $<HTMLButtonElement>('stop');
-const exampleSelect = $<HTMLSelectElement>('example');
 const visualSelect = $<HTMLSelectElement>('visual');
 const statusEl = $<HTMLSpanElement>('status');
 const hintEl = $<HTMLDivElement>('stage-hint');
@@ -86,6 +85,8 @@ const canvas = $<HTMLCanvasElement>('test-canvas');
 
 // ---- code persistence: a shared link wins, then the last session, then the first example
 
+/** Somebody who was here before, and may know their way around. */
+const returning = localStorage.getItem(STORAGE_CODE) !== null;
 const opened = await takeSharedSong();
 
 function initialCode(): string {
@@ -135,7 +136,7 @@ let soundsReady = false;
 let packsLoaded = false;
 let scrub: NumberScrub | undefined;
 /** Set once the dock exists; the quests can change before that, when a shared link opens. */
-let placeQuests = () => {};
+let updateQuestState = () => {};
 
 function onUpdateState(state: ReplState) {
   playBtn.classList.toggle('playing', state.started);
@@ -345,8 +346,6 @@ const quests = new QuestPanel({
     rerun();
     showTab('quests');
     dockBody.scrollTo(0, 0);
-    // On a phone the dock is a long way below the code the quest was next to.
-    if (phoneLayout?.matches) dockEl.scrollIntoView({ behavior: 'smooth' });
   },
   openSong: (code) => openSong(code),
   keep: (code) => shelf.keep(code),
@@ -361,15 +360,18 @@ const quests = new QuestPanel({
   },
   onOpenChange: () => {
     guide.setActive(!quests.isOpen);
-    placeQuests();
+    updateQuestState();
   },
   focusAt: (offset) => {
     const view = editorRef?.editor;
     if (!view) return;
     view.dispatch({ selection: { anchor: offset }, scrollIntoView: !phoneLayout?.matches });
     focusUnlessTouch(view);
-    // CodeMirror would scroll the whole page there and push the quest off a phone's screen.
-    if (phoneLayout?.matches) requestAnimationFrame(() => $('editor').scrollTo(0, view.lineBlockAt(offset).bottom - $('editor').clientHeight + 24));
+    // CodeMirror doesn't know that a phone's open tool covers the lower half of the page.
+    if (phoneLayout?.matches) {
+      workspace.scrollTo(0, 0);
+      requestAnimationFrame(() => $('editor').scrollTo(0, view.lineBlockAt(offset).bottom - $('editor').clientHeight + 24));
+    }
   },
 });
 let share: Share | undefined;
@@ -679,15 +681,36 @@ const panels: Record<string, HTMLElement> = {
   sounds: later(sounds),
 };
 const tabs = [...dockEl.querySelectorAll<HTMLButtonElement>('[data-tab]')];
-const questSlot = $('quest-slot');
 const workspace = document.querySelector<HTMLElement>('.workspace')!;
 let openTab = '';
+
+/** The extra tools that have a tab. Newcomers start without any; opening one from the guide or the song map adds it. */
+const STORAGE_TOOLS = 'smm:tools';
+const allTools = $<HTMLButtonElement>('all-tools');
+const extraTabs = tabs.filter((t) => 'extra' in t.dataset);
+const extraTools = extraTabs.map((t) => t.dataset.tab!);
+const savedTools = localStorage.getItem(STORAGE_TOOLS)?.split(' ') ?? (returning ? extraTools : []);
+function showTools(names: string[]) {
+  for (const t of extraTabs) t.hidden = !names.includes(t.dataset.tab!);
+  const all = extraTabs.every((t) => !t.hidden);
+  allTools.textContent = all ? 'Fewer' : 'All tools';
+  allTools.title = all ? 'Keep only the tools you need to begin with' : 'Show every tool this app has';
+  localStorage.setItem(STORAGE_TOOLS, names.join(' '));
+}
+const shownTools = () => extraTabs.filter((t) => !t.hidden).map((t) => t.dataset.tab!);
+allTools.addEventListener('click', () => {
+  const all = shownTools().length === extraTools.length;
+  // The open tool keeps its tab.
+  showTools(extraTools.filter((name) => !all || name === openTab));
+});
+showTools(savedTools);
+
 const questHint = $('stage-hint-quests');
 /** An open quest gets more room. Beginners find the quests on the empty stage, until they have done one or have them open. */
-function updateQuestState() {
+updateQuestState = () => {
   dockEl.classList.toggle('in-quest', openTab === 'quests' && quests.isOpen);
   questHint.hidden = openTab === 'quests' || quests.isOpen || quests.progress.done > 0;
-}
+};
 questHint.querySelector('button')!.addEventListener('click', () => {
   showTab('quests');
   quests.start();
@@ -705,9 +728,9 @@ function closeTool() {
 }
 function showTab(name: string) {
   if (!panels[name]) name = 'quests';
-  if (name === 'quests' && !questSlot.hidden) return workspace.scrollTo({ top: 0, behavior: 'smooth' });
   openTab = name;
   localStorage.setItem(STORAGE_TAB, name);
+  if (extraTools.includes(name) && !shownTools().includes(name)) showTools([...shownTools(), name]);
   dockEl.classList.remove('collapsed');
   dockBody.replaceChildren(panels[name]);
   fillPanel.get(panels[name])?.();
@@ -716,8 +739,8 @@ function showTab(name: string) {
 }
 for (const t of tabs) {
   t.addEventListener('click', () => {
-    // Next to the visuals a second click gives them the space back. On a phone there is nothing to win.
-    if (t.dataset.tab === openTab && !phoneLayout?.matches) closeTool();
+    // A second click gives the visuals their space back.
+    if (t.dataset.tab === openTab) closeTool();
     else showTab(t.dataset.tab!);
   });
 }
@@ -726,7 +749,7 @@ $('dock-collapse').addEventListener('click', () => {
   closeTool();
   tab?.focus();
 });
-const lastTool = localStorage.getItem(STORAGE_TAB) ?? (phoneLayout?.matches ? 'quests' : '');
+const lastTool = localStorage.getItem(STORAGE_TAB) ?? (quests.isOpen ? 'quests' : '');
 if (lastTool) showTab(lastTool);
 else collapseDock();
 
@@ -753,23 +776,7 @@ dockEl.prepend(
   }).root,
 );
 
-// On a phone the dock is a long scroll below the code, so an open quest moves up next to it.
-placeQuests = () => {
-  updateQuestState();
-  const up = !!phoneLayout?.matches && quests.isOpen;
-  if (up !== questSlot.hidden) return;
-  questSlot.hidden = !up;
-  quests.compact = up;
-  if (up) {
-    questSlot.append(quests.root);
-    if (openTab === 'quests') collapseDock();
-    workspace.scrollTo(0, 0);
-  } else if (openTab === 'quests') showTab('quests');
-  else quests.root.remove();
-};
-placeQuests();
 guide.setActive(!quests.isOpen);
-phoneLayout?.addEventListener('change', () => placeQuests());
 
 // ---- rhythm x-ray: how the "quoted pattern" at the cursor splits the loop
 
@@ -830,20 +837,9 @@ $('symbols').addEventListener('click', saveSoon);
 
 playBtn.addEventListener('click', () => {
   if (isTouch) editor.editor.contentDOM.blur(); // puts the keyboard away, so the result can be seen
-  if (!questSlot.hidden) workspace.scrollTo({ top: 0, behavior: 'smooth' });
   void editor.evaluate();
 });
 stopBtn.addEventListener('click', () => editor.stop());
-
-exampleSelect.add(new Option('Examples…', '', true, true));
-examples.forEach((ex, i) => exampleSelect.add(new Option(ex.name, String(i))));
-exampleSelect.addEventListener('change', () => {
-  const ex = examples[Number(exampleSelect.value)];
-  if (!ex) return;
-  openSong(ex.code);
-  exampleSelect.value = '';
-  if (editor.repl.scheduler.started) editor.evaluate();
-});
 
 // ---- share links and recording
 
