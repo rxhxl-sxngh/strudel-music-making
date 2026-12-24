@@ -125,3 +125,91 @@
 .layer-panel__empty[hidden] {
   display: none;
 }
+
+.layer-panel__header h2 {
+  opacity: 1;
+}
+.layer-panel__toggle {
+  min-height: 0;
+  padding: 2px 6px 2px 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: 600 12px/1.4 system-ui, sans-serif;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* One chip per layer: its name, mute, solo, and a line that jumps when it sounds. */
+.layer-panel.is-compact {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.is-compact .layer-panel__header {
+  display: contents;
+}
+.is-compact .layer-panel__clear {
+  order: 1;
+  flex: none;
+  margin-left: auto;
+  white-space: nowrap;
+}
+.is-compact .layer-panel__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+.is-compact .layer-panel__row:not([hidden]) {
+  position: relative;
+  display: flex;
+  gap: 1px;
+  padding: 1px 2px 3px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.045);
+}
+.is-compact .layer-panel__swatch {
+  width: 7px;
+  height: 7px;
+  margin-right: 4px;
+}
+.is-compact .layer-panel__name {
+  max-width: 11em;
+  margin-right: 2px;
+  font-size: 12px;
+}
+.is-compact .layer-panel__btn {
+  width: 18px;
+  height: 18px;
+  border-color: transparent;
+  color: inherit;
+  font-size: 10px;
+  opacity: 0.65;
+}
+.is-compact .layer-panel__btn:is(:hover, :focus-visible, .is-on) {
+  opacity: 1;
+}
+.is-compact .layer-panel__btn:hover {
+  border-color: currentColor;
+}
+.is-compact .layer-panel__btn.is-on {
+  color: #111;
+}
+.is-compact .layer-panel__meter {
+  position: absolute;
+  right: 4px;
+  bottom: 0;
+  left: 4px;
+  height: 2px;
+}
+.is-compact .layer-panel__strip,
+.is-compact .layer-panel__rate {
+  display: none;
+}
+.is-compact .layer-panel__empty {
+  margin: 2px 0;
+  font: 12px/1.4 system-ui, sans-serif;
+}

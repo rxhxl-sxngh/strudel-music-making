@@ -245,6 +245,79 @@ button.sm-label::before {
   box-shadow: 0 0 0 1.5px var(--ui-accent);
 }
 
+/* Closed, next to the visuals: the whole song as one slim line. */
+@media (min-width: 801px) and (min-height: 501px) {
+  .songmap:not([hidden], .open) {
+    display: grid;
+    grid-template-columns: 7.5rem minmax(0, 1fr) auto;
+    column-gap: 12px;
+    align-items: center;
+    padding-block: 5px;
+  }
+
+  .songmap:not(.open) .sm-head {
+    display: contents;
+  }
+
+  .songmap:not(.open) :is(.sm-toggle, .sm-where) {
+    grid-column: 1;
+    justify-self: start;
+    max-width: 100%;
+  }
+
+  .songmap:not(.open) :is(.sm-length, .sm-arrange) {
+    grid-column: 3;
+    justify-self: end;
+  }
+
+  .songmap:not(.open) :is(.sm-toggle, .sm-length) {
+    grid-row: 1;
+  }
+
+  .songmap:not(.open) :is(.sm-where, .sm-arrange) {
+    grid-row: 2;
+  }
+
+  .songmap:not(.open) :is(.sm-grid, .sm-note) {
+    grid-row: 1 / 3;
+    grid-column: 2;
+  }
+
+  /* While there is something to explain, the words get the line. */
+  .songmap:not(.open) .sm-note:not([hidden]) + .sm-grid {
+    display: none;
+  }
+
+  .songmap:not(.open) .sm-note {
+    margin: 0;
+  }
+
+  .songmap:not(.open) .sm-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1px;
+  }
+
+  .songmap:not(.open) .sm-label {
+    display: none;
+  }
+
+  .songmap:not(.open) .sm-over {
+    left: 0;
+  }
+
+  .songmap:not(.open) .sm-sections {
+    height: 28px;
+  }
+
+  .songmap:not(.open) .sm-sections .sm-strip {
+    height: 13px;
+  }
+
+  .songmap:not(.open) .sm-sections .sm-name {
+    line-height: 14px;
+  }
+}
+
 @media (max-width: 800px), (max-height: 500px) {
   .songmap {
     --sm-label: 4rem;

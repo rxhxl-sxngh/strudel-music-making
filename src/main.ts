@@ -14,10 +14,14 @@ import {
   initAudio,
   registerSynthSounds,
   samples,
+  soundMap,
   superdough,
   webaudioOutput,
 } from '@strudel/webaudio';
+import './touch.css';
 import { ensureMaster, setOrbitLevel, unlockAudioOnGesture } from './audio/output';
+import { preloadCode, preloadHaps } from './audio/preload';
+import { GapFiller } from './drawGaps';
 import { focusUnlessTouch, isTouch, phoneLayout, playKey } from './touch';
 import { fitAboveKeyboard, MoreMenu, SymbolKeys } from './phone';
 import { examples } from './examples';
@@ -51,17 +55,21 @@ import type { StageMode } from './stagemode';
 import { previewHaps } from './stagemode/preview';
 import { loadLater } from './loadLater';
 import { SongMap, seekTo } from './songmap';
+import { Splitter } from './layout/Splitter';
 import { NumberScrub } from './scrub';
-import { loadSoundPacks } from './sounds/packs';
+import { loadSoundPacks, machineMap } from './sounds/packs';
 import type { Plan } from './sounds/insert';
 import type { ChordPanel } from './chords';
+import type { ShaperPanel } from './shaper';
 import { KeyStore } from './key';
+import { Guide } from './guide';
 import { StarterPicker } from './starters/StarterPicker';
 import { isStarterCode } from './starters/starters';
 import { templates as arrangeForms } from './arrange/model';
 import { EditDiff } from './diff/EditDiff';
 import { Share, setAside, takeSharedSong } from './share';
 import { Recorder } from './record/Recorder';
+import type { Mistakes, Run } from './mistakes';
 
 const STORAGE_CODE = 'smm:code';
 const STORAGE_VISUAL = 'smm:visual';
@@ -124,6 +132,7 @@ function setStatus(text: string, kind: 'idle' | 'playing' | 'error' = 'idle') {
 }
 
 let soundsReady = false;
+let packsLoaded = false;
 let scrub: NumberScrub | undefined;
 /** Set once the dock exists; the quests can change before that, when a shared link opens. */
 let placeQuests = () => {};
@@ -132,15 +141,65 @@ function onUpdateState(state: ReplState) {
   playBtn.classList.toggle('playing', state.started);
   playBtn.textContent = state.started ? '↻ Update' : '▶ Play';
   hintEl.classList.toggle('hidden', state.started);
-  if (state.error) {
-    quests.onError();
-    setStatus(String(state.error.message ?? state.error), 'error');
+  if (state.error) quests.onError();
+  if (state.error && state.error !== lastError) {
+    lastError = state.error;
+    checkRun({ code: (state as ReplState & { code: string }).code, error: state.error });
+  } else if (!state.error) lastError = undefined;
+  showState(state);
+}
+
+let lastError: Error | undefined;
+
+function showState(state: ReplState) {
+  // While its cause is being repaired, an old error has nothing left to say.
+  const stopped = state.error && (mistakes ? mistakes.stopped : "This code can't run yet.");
+  const hint = mistakes?.hint;
+  if (stopped) {
+    setStatus(state.started ? `${stopped} The version before keeps playing.` : stopped, 'error');
   } else if (state.started) {
-    setStatus(state.isDirty && !scrub?.active ? `Playing · code changed, ${playKey} to update` : 'Playing', 'playing');
+    setStatus((state.isDirty || state.error) && !scrub?.active ? `Playing · code changed, ${playKey} to update` : hint ? `Playing · ${hint}` : 'Playing', 'playing');
   } else if (soundsReady) {
     setStatus(`Stopped · ${playKey} to play`);
   }
+  statusEl.classList.toggle('has-note', !!stopped || !!hint);
 }
+
+// ---- mistakes: what is wrong with the code that just ran, in words, at the right line
+
+let mistakes: Mistakes | undefined;
+let lastRun: Run | undefined;
+const loadMistakes = loadLater(async () => {
+  const { Mistakes, knownFrom } = await import('./mistakes');
+  const known = knownFrom([core, draw, mini, tonal, webaudio], {
+    sounds: () => soundMap.get(),
+    banks: () => [...new Set(Object.keys(machineMap).map((s) => s.slice(0, s.lastIndexOf('_'))))],
+    loaded: () => packsLoaded,
+  });
+  return (mistakes = new Mistakes(editor.editor, {
+    known,
+    onSounds: (fn) => void soundMap.listen(fn),
+    onFixed: (wasStopped) => {
+      localStorage.setItem(STORAGE_CODE, editor.code);
+      if (mayRerun()) host.evaluate();
+      // It was run before, so this is the rest of that; silently if only a check was asked for.
+      else if (wasStopped) void editor.evaluate(wantedPlay);
+    },
+    onChange: () => showState((editor.repl as unknown as { state: ReplState }).state),
+  }));
+});
+
+function checkRun(run: Run) {
+  lastRun = run;
+  loadMistakes()
+    .then((m) => void (lastRun === run && m.check(run)))
+    .catch((e) => {
+      console.warn('the mistake checker failed', e);
+      if ('error' in run) setStatus(String((run.error as Error)?.message ?? run.error), 'error');
+    });
+}
+
+statusEl.addEventListener('click', () => mistakes?.reveal());
 
 // ---- the editor + REPL
 
@@ -158,7 +217,7 @@ const prebake = async () => {
   // GUESS: these sample packs are a sensible default set; swap or add more as the project grows.
   // index.html starts these downloads early; keep the addresses there in step.
   const packs = Promise.all([samples('github:tidalcycles/dirt-samples'), loadSoundPacks()]).then(
-    () => true,
+    () => (packsLoaded = true),
     (e) => {
       console.warn('sample sounds failed to load', e);
       return false;
@@ -176,11 +235,14 @@ const prebake = async () => {
   soundsReady = true;
   setStatus(havePacks ? `Ready · ${playKey} to play` : `Ready · ${playKey} to play · sampled sounds didn't load, synths still work`);
   loadExtras();
+  preloadCode(host.getCode() || initialCode());
 };
 
 // ---- layer panel: one row per $: block or stack() part, with mute/solo and activity
 
 const layerPanel = new LayerPanel($('layers'), {
+  // The stage already draws every layer. A phone's page scrolls, so there the rows cost nothing.
+  startOpen: !!phoneLayout?.matches,
   getTime: () => (editor.repl.scheduler.started ? editor.repl.scheduler.now() : null),
   onSelectLayer: (layer) => {
     editor.editor.dispatch({ selection: { anchor: layer.start, head: layer.end }, scrollIntoView: true });
@@ -230,11 +292,16 @@ function openSong(code: string, shared = false) {
   if (old !== code) shelf.keep(old);
   host.setCode(code);
   $('editor').scrollTo(0, 0);
+  if (soundsReady) preloadCode(code);
   share?.songReplaced();
   quests.songReplaced(shared);
+  guide.songReplaced();
   songKey.songReplaced();
   songKey.refresh(code);
   chordPanel?.songReplaced();
+  lastRun = undefined;
+  mistakes?.clear();
+  shaper?.songReplaced();
 }
 const songHost = { ...host, setCode: (code: string) => openSong(code) };
 
@@ -252,8 +319,35 @@ const editHost = { ...host, evaluate: rerun };
 const arrange = new ArrangePanel({ ...editHost, blockColor: (hap) => layerPanel.blockColor(hap) });
 const jam = new JamPanel(editHost, songKey);
 const takes = new TakesPanel({ ...songHost, look: (hap) => ({ row: placeOf(hap).row, color: layerColor(hap) }) });
+const guide = new Guide(
+  {
+    getCode: host.getCode,
+    apply: (plan) => insertHost.apply(plan),
+    isSongMode: () => arrange.isOn,
+    openTab: (tab) => showTab(tab),
+    show: (from, to) => {
+      const view = editorRef?.editor;
+      view?.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true });
+      if (view) focusUnlessTouch(view);
+    },
+    newSong: () => starterPicker.open(),
+    share: () => $('share').click(),
+    record: () => $('record').click(),
+    onNews: (news) => $('guide-tab').classList.toggle('has-news', news),
+  },
+  songKey,
+);
 const quests = new QuestPanel({
   ...host,
+  guide: guide.root,
+  onMadeMine: () => {
+    guide.songReplaced();
+    rerun();
+    showTab('quests');
+    dockBody.scrollTo(0, 0);
+    // On a phone the dock is a long way below the code the quest was next to.
+    if (phoneLayout?.matches) dockEl.scrollIntoView({ behavior: 'smooth' });
+  },
   openSong: (code) => openSong(code),
   keep: (code) => shelf.keep(code),
   isKnownCode,
@@ -265,7 +359,10 @@ const quests = new QuestPanel({
     repl?.setCps(cps);
     void repl?.setPattern(pattern, true);
   },
-  onOpenChange: () => placeQuests(),
+  onOpenChange: () => {
+    guide.setActive(!quests.isOpen);
+    placeQuests();
+  },
   focusAt: (offset) => {
     const view = editorRef?.editor;
     if (!view) return;
@@ -343,7 +440,39 @@ const chords = loadLater(async () => {
   ));
 });
 
+// ---- the shaper: one layer's envelope, filter and effects as pictures to drag
+
+let shaper: ShaperPanel | undefined;
+const shape = loadLater(async () => {
+  const [{ ShaperPanel }, { loadSoundsOf }] = await Promise.all([import('./shaper'), import('./sounds/preview')]);
+  return (shaper = new ShaperPanel({
+    ...insertHost,
+    ...snippetHost,
+    // The tab can only be opened once the editor and its number dragging exist.
+    live: scrub!.live,
+    mark: (pos) => scrub!.mark(pos),
+    select: (from, to) => {
+      editor.editor.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true });
+      focusUnlessTouch(editor.editor);
+    },
+    mayPlay: () => !share?.isUnplayed,
+    colorAt: (code, offset) => {
+      const track = layerPanel.trackAt(code, offset);
+      return track ? trackColor(track) : undefined;
+    },
+    soundType: (name) => soundMap.get()[name.toLowerCase()]?.data?.type,
+    events: () => lastPreview,
+    layerKeyOf: (hap) => layerPanel.trackOf(hap)?.key,
+    load: loadSoundsOf,
+    setLevel: setOrbitLevel,
+    quiet: (keys) => layerPanel.hush(keys),
+  }));
+});
+
 let lastPreview: Hap[] = [];
+/** The song as written, before mute, solo and the visuals. */
+let lastPattern: any;
+const drawGaps = new GapFiller(DRAW_TIME[1]);
 
 const editor = new StrudelMirror({
   root: $('editor'),
@@ -359,8 +488,9 @@ const editor = new StrudelMirror({
   editPattern: (pattern) => {
     editDiff.beforeSwap();
     const preview = (lastPreview = previewHaps(pattern));
+    preloadHaps(preview);
     // Mute/solo filters events but keeps painters, which travel in the query state.
-    const unmuted = pattern;
+    const unmuted = (lastPattern = pattern);
     pattern = layerPanel.editPattern(pattern, preview);
     // After the layer panel, which gives new layers the colours the map asks for.
     songMap.setPattern(unmuted);
@@ -370,7 +500,9 @@ const editor = new StrudelMirror({
     return pattern.getPainters().length ? pattern : pattern.onPaint(defaultPainter);
   },
   onDraw: (haps, time, painters) => {
+    if (editor.repl.scheduler.started) drawGaps.fill(haps, time, (editor.repl.scheduler as any).pattern);
     stageMode?.feed(haps, time);
+    shaper?.feed(haps, time);
     if (stageMode?.active) return;
     drawContext.clearRect(0, 0, canvas.width, canvas.height);
     for (const paint of painters) paint(drawContext, time, haps, DRAW_TIME);
@@ -393,6 +525,7 @@ const editor = new StrudelMirror({
     void quests.afterEval(bag);
     editDiff.afterEval(bag);
     share?.afterEval();
+    if (!scrub?.active) checkRun({ code: bag.code, pattern: lastPattern });
   },
   onToggle: (started) => {
     if (!started) codeLink.clearPlaying();
@@ -402,6 +535,16 @@ const editor = new StrudelMirror({
   },
 });
 editorRef = editor;
+
+/** Whether the last run was meant to be heard, or only checked. */
+let wantedPlay = true;
+const evaluate = editor.evaluate.bind(editor);
+editor.evaluate = async (autostart = true) => {
+  wantedPlay = autostart;
+  if (editor.code) return evaluate(autostart);
+  await editor.stop();
+  setStatus('There is no code to play. Write some, or pick ✦ New song.');
+};
 songKey.refresh(editor.code);
 setInterval(() => songKey.refresh(editor.code), 300);
 if (opened && 'song' in opened) {
@@ -412,7 +555,7 @@ if (isTouch) {
   // Phone screens are narrow: wrap long lines instead of making people scroll sideways.
   editor.changeSetting('isLineWrappingEnabled', true);
   editor.changeSetting('fontSize', 16);
-  hintEl.textContent = 'Tap ▶ Play to start';
+  $('stage-hint-text').textContent = 'Tap ▶ Play to start';
 }
 
 // ---- code-to-sound linking: sounding code glows, notes point back to their code
@@ -512,9 +655,10 @@ scrub = new NumberScrub(editor.editor, {
   onLayer: (key) => layerPanel.setTweaked(key),
 });
 
-// ---- dock tabs
+// ---- dock tabs: one tool at a time, or none, which leaves the space to the visuals
 
-const STORAGE_TAB = 'smm:tab';
+/** The open tool, or '' when the user closed it. */
+const STORAGE_TAB = 'smm:tool';
 const dockEl = $<HTMLDivElement>('dock');
 const dockBody = $<HTMLDivElement>('dock-body');
 /** What to do when the tab of a part that loads later is opened. */
@@ -529,6 +673,7 @@ const panels: Record<string, HTMLElement> = {
   quests: quests.root,
   arrange: arrange.root,
   chords: later(chords),
+  shape: later(shape),
   jam: jam.root,
   takes: takes.root,
   sounds: later(sounds),
@@ -537,9 +682,26 @@ const tabs = [...dockEl.querySelectorAll<HTMLButtonElement>('[data-tab]')];
 const questSlot = $('quest-slot');
 const workspace = document.querySelector<HTMLElement>('.workspace')!;
 let openTab = '';
+const questHint = $('stage-hint-quests');
+/** An open quest gets more room. Beginners find the quests on the empty stage, until they have done one or have them open. */
+function updateQuestState() {
+  dockEl.classList.toggle('in-quest', openTab === 'quests' && quests.isOpen);
+  questHint.hidden = openTab === 'quests' || quests.isOpen || quests.progress.done > 0;
+}
+questHint.querySelector('button')!.addEventListener('click', () => {
+  showTab('quests');
+  quests.start();
+});
 function collapseDock() {
   dockEl.classList.add('collapsed');
+  dockBody.replaceChildren();
   for (const t of tabs) t.setAttribute('aria-selected', 'false');
+  updateQuestState();
+}
+function closeTool() {
+  openTab = '';
+  localStorage.setItem(STORAGE_TAB, '');
+  collapseDock();
 }
 function showTab(name: string) {
   if (!panels[name]) name = 'quests';
@@ -550,16 +712,50 @@ function showTab(name: string) {
   dockBody.replaceChildren(panels[name]);
   fillPanel.get(panels[name])?.();
   for (const t of tabs) t.setAttribute('aria-selected', String(t.dataset.tab === name));
+  updateQuestState();
 }
-tabs.forEach((t) => t.addEventListener('click', () => showTab(t.dataset.tab!)));
+for (const t of tabs) {
+  t.addEventListener('click', () => {
+    // Next to the visuals a second click gives them the space back. On a phone there is nothing to win.
+    if (t.dataset.tab === openTab && !phoneLayout?.matches) closeTool();
+    else showTab(t.dataset.tab!);
+  });
+}
 $('dock-collapse').addEventListener('click', () => {
-  openTab = '';
-  collapseDock();
+  const tab = tabs.find((t) => t.dataset.tab === openTab);
+  closeTool();
+  tab?.focus();
 });
-showTab(localStorage.getItem(STORAGE_TAB) ?? 'quests');
+const lastTool = localStorage.getItem(STORAGE_TAB) ?? (phoneLayout?.matches ? 'quests' : '');
+if (lastTool) showTab(lastTool);
+else collapseDock();
+
+// ---- dividers: how much room the code and the open tool get
+
+workspace.append(
+  new Splitter({
+    area: workspace,
+    axis: 'x',
+    variable: '--code-width',
+    storageKey: 'smm:code-width',
+    label: 'Width of the code',
+    range: { min: 28, max: 70 },
+  }).root,
+);
+dockEl.prepend(
+  new Splitter({
+    area: document.querySelector<HTMLElement>('.stage-pane')!,
+    axis: 'y',
+    variable: '--tool-height',
+    storageKey: 'smm:tool-height',
+    label: 'Height of the open tool',
+    range: { min: 25, max: 70 },
+  }).root,
+);
 
 // On a phone the dock is a long scroll below the code, so an open quest moves up next to it.
 placeQuests = () => {
+  updateQuestState();
   const up = !!phoneLayout?.matches && quests.isOpen;
   if (up !== questSlot.hidden) return;
   questSlot.hidden = !up;
@@ -572,6 +768,7 @@ placeQuests = () => {
   else quests.root.remove();
 };
 placeQuests();
+guide.setActive(!quests.isOpen);
 phoneLayout?.addEventListener('change', () => placeQuests());
 
 // ---- rhythm x-ray: how the "quoted pattern" at the cursor splits the loop
@@ -701,7 +898,7 @@ if (!localStorage.getItem(STORAGE_CODE) && !opened) starterPicker.open(true);
 /** Fetch what isn't needed to start playing, once there is a quiet moment. */
 function loadExtras() {
   const idle = window.requestIdleCallback ?? ((run: () => void) => setTimeout(run, 200));
-  for (const load of [conceptCards, loadStageMode, chords, sounds]) {
+  for (const load of [loadMistakes, conceptCards, loadStageMode, chords, shape, sounds]) {
     idle(() => void load().catch((e) => console.warn('a part of the app failed to load', e)));
   }
 }

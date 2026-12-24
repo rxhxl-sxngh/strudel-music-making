@@ -58,7 +58,7 @@ test('timing calls after the string', () => {
 });
 
 test('friendly parse errors and skipped coin flips', () => {
-  assert.match(analyze('c [e g').error ?? '', /isn't closed/);
+  assert.match(analyze('c [e g').error ?? '', /never closed/);
   const flips = Array.from({ length: 8 }, (_, c) => analyze('hh*8?', c));
   assert.ok(flips.some((x) => x.boxes.some((b) => b.skipped)));
 });

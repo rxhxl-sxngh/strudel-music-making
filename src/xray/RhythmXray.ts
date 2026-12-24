@@ -1,4 +1,5 @@
 import './xray.css';
+import { inWords } from '../mistakes/words';
 import { analyze, findMiniStrings, fraction, stringAt, timingCallsAfter, type Box, type MiniString, type Xray } from './model';
 
 /**
@@ -101,7 +102,7 @@ export class RhythmXray {
     this.clock.append(this.hand);
     this.lanes.append(this.playhead);
     this.body.append(this.lanes, this.clock);
-    this.empty.innerHTML = 'Click inside any <code>"quoted pattern"</code> in your code, like <code>"bd [sd sd] ~ hh*2"</code>, to see how it splits the loop into steps.';
+    this.empty.innerHTML = 'Click inside a <code>"quoted pattern"</code> in the code to see how it splits the loop.';
     root.append(this.head, this.empty, this.body, this.detail, this.notesEl);
     this.showEmpty(true);
 
@@ -274,7 +275,7 @@ export class RhythmXray {
       this.notesEl.replaceChildren();
       this.detail.hidden = false;
       this.detail.className = 'xray-detail error';
-      this.detail.textContent = `Can't read this pattern yet: ${x.error}`;
+      this.detail.replaceChildren("Can't read this pattern yet. ", ...inWords(x.error));
       return;
     }
 

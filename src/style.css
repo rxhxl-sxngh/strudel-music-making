@@ -60,9 +60,15 @@ body {
 
 .controls {
   display: flex;
+  flex: 1 1 auto;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 4px;
   align-items: center;
+}
+
+/* What makes the song is on the left, over the code; how it looks and where it goes is on the right. */
+.controls .field:has(#visual) {
+  margin-left: auto;
 }
 
 /* As wide as "Update", so pressing Play doesn't push the bar onto a second line. */
@@ -70,12 +76,14 @@ body {
   min-width: 7.6em;
 }
 
-#example {
-  width: 150px;
+/* As wide as what is chosen, so the arrow stays next to it. */
+.controls select {
+  field-sizing: content;
+  max-width: 150px;
 }
 
-/* On a laptop the menus go by what is chosen in them; screen readers still get the names. */
-@media (min-width: 801px) and (max-width: 1500px) {
+/* In the bar the menus go by what is chosen in them; screen readers still get the names. */
+@media (min-width: 1181px) and (min-height: 501px) {
   .more-menu .field > span {
     position: absolute;
     width: 1px;
@@ -104,6 +112,17 @@ select {
   border-radius: 6px;
   padding: 6px 12px;
   cursor: pointer;
+}
+
+/* Play is the one that stands out in the bar. */
+:where(.controls) button,
+:where(.controls) select {
+  background-color: transparent;
+  border-color: transparent;
+}
+
+:where(.controls) select option {
+  background-color: #222733;
 }
 
 button:hover,
@@ -143,8 +162,62 @@ button:disabled {
 
 .workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  position: relative;
+  grid-template-columns: minmax(0, var(--code-width, 50%)) minmax(0, 1fr);
   min-height: 0;
+}
+
+/* ---- dividers you can drag */
+
+.splitter {
+  position: absolute;
+  z-index: 3;
+  touch-action: none;
+}
+
+.splitter::after {
+  content: '';
+  position: absolute;
+  background: var(--ui-accent);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.splitter:is(:hover, :focus-visible, .dragging)::after {
+  opacity: 1;
+}
+
+.splitter:focus {
+  outline: none;
+}
+
+.splitter-x {
+  top: 0;
+  bottom: 0;
+  left: calc(var(--code-width, 50%) - 5px);
+  width: 9px;
+  cursor: col-resize;
+}
+
+.splitter-x::after {
+  inset: 0 3px;
+}
+
+.splitter-y {
+  top: -5px;
+  right: 0;
+  left: 0;
+  height: 9px;
+  cursor: row-resize;
+}
+
+.splitter-y::after {
+  inset: 3px 0;
+}
+
+.dock.collapsed .splitter,
+.stage-mode-on .splitter {
+  display: none;
 }
 
 .pane {
@@ -166,6 +239,11 @@ button:disabled {
   min-height: 100%;
 }
 
+/* The theme's grey next to the blue-black visuals would split the page in two. */
+body:not(.stage-mode-on) #editor {
+  background: #12141a !important;
+}
+
 .stage-pane {
   display: flex;
   flex-direction: column;
@@ -177,17 +255,17 @@ button:disabled {
 
 .stage {
   position: relative;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   /* The panels below scroll; what you are playing stays in view. */
   min-height: max(120px, 27%);
 }
 
 .layers-dock {
   flex: 0 1 auto;
-  min-height: 72px;
+  min-height: 36px;
   max-height: 30%;
   overflow: auto;
-  padding: 8px;
+  padding: 6px 8px;
   border-top: 1px solid var(--ui-border);
   background: var(--ui-panel);
 }
@@ -211,14 +289,32 @@ button:disabled {
   position: absolute;
   inset: 0;
   display: grid;
-  place-items: center;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 0 16px;
   color: var(--ui-muted);
+  text-align: center;
   pointer-events: none;
-  transition: opacity 0.3s;
+  transition: opacity 0.3s, visibility 0.3s;
+}
+
+.stage-hint p {
+  margin: 0;
+}
+
+.stage-hint button {
+  margin-left: 6px;
+  pointer-events: auto;
 }
 
 .stage-hint.hidden {
   opacity: 0;
+  visibility: hidden;
+}
+
+.stage-hint.hidden button {
+  pointer-events: none;
 }
 
 /* Named rows, because the symbol row is usually hidden. */
@@ -264,20 +360,44 @@ button:disabled {
   color: var(--ui-accent);
 }
 
-/* ---- dock: Arrange / Jam / Takes */
+/* ---- dock: one tool at a time under the visuals, or only the names of them */
 
 .dock {
+  position: relative;
   flex: 0 1 auto;
   display: flex;
   flex-direction: column;
-  max-height: 58%;
   border-top: 1px solid var(--ui-border);
   background: var(--ui-panel);
 }
 
-/* Without this it won't get smaller than what is in it, and its end falls off the page. */
+/* The same height for every tool, so switching between them doesn't move the visuals. */
 .dock:not(.collapsed) {
+  height: var(--tool-height, min(44%, 400px));
   min-height: 180px;
+}
+
+/* An open quest is what you are working on, so it gets more, and what to press next stays in view. */
+.dock.in-quest:not(.collapsed) {
+  height: var(--tool-height, min(60%, 480px));
+}
+
+@media (min-width: 801px) and (min-height: 501px) {
+  .in-quest .quests > .quest-actions {
+    position: sticky;
+    bottom: -12px;
+    margin-bottom: -12px;
+    padding-block: 8px 12px;
+    background: var(--ui-panel);
+  }
+
+  .in-quest .quest-help {
+    scroll-margin-bottom: 48px;
+  }
+
+  .stage-pane:has(> .in-quest) > .songmap:has(> .sm-note:not([hidden])) {
+    display: none;
+  }
 }
 
 .dock-tabs {
@@ -285,6 +405,15 @@ button:disabled {
   gap: 2px;
   padding: 4px 8px 0;
   border-bottom: 1px solid var(--ui-border);
+}
+
+.dock.collapsed .dock-tabs {
+  padding-bottom: 4px;
+  border-bottom: none;
+}
+
+.dock-tabs button:hover {
+  color: var(--ui-text);
 }
 
 .dock-tabs button {
@@ -315,6 +444,7 @@ button:disabled {
 }
 
 .dock-body {
+  flex: 1 1 auto;
   overflow: auto;
   padding: 10px 12px 12px;
   min-height: 0;
@@ -641,6 +771,13 @@ code {
   background: #0c0e12;
 }
 
+/* So that Capture shows below it without scrolling. */
+@media (min-width: 801px) and (max-height: 820px) {
+  .jam-strip {
+    height: 56px;
+  }
+}
+
 .jam-actions {
   display: flex;
   flex-wrap: wrap;
@@ -781,38 +918,11 @@ button.primary.small {
   font-size: 12px;
 }
 
-/* ---- phones: upright (narrow) and sideways (short).
-   Everything keeps a usable height and the workspace scrolls as one page,
-   with Play and Stop always in reach at the top. */
+/* ---- the More menu, wherever the whole bar doesn't fit on one line */
 
-@media (max-width: 800px), (max-height: 500px) {
-  body {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr) auto auto;
-  }
-
-  .topbar {
-    padding: 6px max(8px, env(safe-area-inset-right)) 6px max(8px, env(safe-area-inset-left));
-  }
-
+@media (max-width: 1180px), (max-height: 500px) {
   .brand {
     display: none;
-  }
-
-  /* Play, Stop, New song and More always fit; the rest is in the More menu. */
-  .controls {
-    flex: 1 1 auto;
-    min-width: 0;
-    flex-wrap: nowrap;
-  }
-
-  .controls > * {
-    flex: none;
-    white-space: nowrap;
-  }
-
-  #example {
-    width: auto;
   }
 
   #more {
@@ -856,6 +966,19 @@ button.primary.small {
     grid-template-columns: 64px minmax(0, 1fr);
   }
 
+  .controls .more-menu .field:has(#visual) {
+    margin-left: 0;
+  }
+
+  .more-menu :is(button, select) {
+    background-color: #222733;
+    border-color: var(--ui-border);
+  }
+
+  .more-menu :is(button, select):hover {
+    border-color: var(--ui-accent);
+  }
+
   .more-menu > button {
     text-align: left;
   }
@@ -866,10 +989,45 @@ button.primary.small {
   .more-menu #share {
     order: -1;
   }
+}
+
+/* ---- phones: upright (narrow) and sideways (short).
+   Everything keeps a usable height and the workspace scrolls as one page,
+   with Play and Stop always in reach at the top. */
+
+@media (max-width: 800px), (max-height: 500px) {
+  body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+  }
+
+  .topbar {
+    padding: 6px max(8px, env(safe-area-inset-right)) 6px max(8px, env(safe-area-inset-left));
+  }
+
+  /* Play, Stop, New song and More always fit; the rest is in the More menu. */
+  .controls {
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-wrap: nowrap;
+  }
+
+  .controls > * {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  .controls select {
+    max-width: none;
+  }
 
   .workspace {
     display: block;
     overflow: hidden auto;
+  }
+
+  .splitter {
+    display: none;
   }
 
   .editor-pane {
@@ -908,8 +1066,10 @@ button.primary.small {
 
   .layers-dock,
   .dock,
-  .dock:not(.collapsed) {
+  .dock:not(.collapsed),
+  .dock.in-quest:not(.collapsed) {
     flex: none;
+    height: auto;
     min-height: 0;
     max-height: none;
   }
@@ -919,8 +1079,17 @@ button.primary.small {
     padding: 6px;
   }
 
+  /* Tabs that don't fit scroll sideways under the button that hides the panel. */
+  .dock-tabs {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
   .dock-tabs .dock-collapse {
+    position: sticky;
+    right: 0;
     flex: 0 0 36px;
+    background: var(--ui-panel);
   }
 
   .layers-dock .layer-panel__row {
@@ -1018,7 +1187,7 @@ button.primary.small {
   }
 
   .dock-tabs button {
-    padding: 6px 4px;
+    padding: 6px 2px;
     font-size: 13px;
   }
 }

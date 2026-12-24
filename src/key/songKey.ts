@@ -182,6 +182,53 @@ export interface Edit {
   insert: string;
 }
 
+/** Blocks of `//` lines, with the offset each starts at. A sentence can run on over several lines. */
+function commentBlocks(code: string): { from: number; text: string }[] {
+  const out: { from: number; text: string }[] = [];
+  const re = /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\/\*[\s\S]*?\*\/|\/\/[^\n]*(?:\n[ \t]*\/\/[^\n]*)*/g;
+  for (const m of code.matchAll(re)) if (m[0].startsWith('//')) out.push({ from: m.index, text: m[0] });
+  return out;
+}
+
+/** What separates two words of a comment: spaces, or a line break and the next `//`. */
+const GAP = '(?:[ \\t]+|[ \\t]*\\n[ \\t]*//[ \\t]*)';
+const COMMENT_ARRAY = /[A-G][b#]? \w+ is the array \[[^\]\n]*\]/g;
+const COMMENT_KEY = new RegExp(`(?<![\\w#])([A-G][b#]?)(${GAP})(major|minor|dorian)(?![\\w])(?!${GAP}(?:third|sixth|seventh|chord|change))`, 'g');
+/** "Am, F, C, G" */
+const COMMENT_LIST = new RegExp(`(?<![\\w#])[A-G][b#]?[\\w^]*(?:,${GAP}[A-G][b#]?[\\w^]*){2,}`, 'g');
+/** A chord name that can't be an ordinary word: "Dm9", "C^7", "Am". A lone capital A can, and so can "Do". */
+const COMMENT_CHORD = /(?<![\w#^.:/"])[A-G][b#]?(?:m7b5|\^[79]?|m[679]?|7b9|[679]|o7)(?![\w#])/g;
+const PURE_CHORDS = /^[<[\s]*[A-G][b#]?[\w^]*(?:[\s,]+[A-G][b#]?[\w^]*)*[\]>\s]*$/;
+const PURE_NOTES = /^[<[\s]*[A-Ga-g][b#]?-?\d(?:[\s,]+[A-Ga-g][b#]?-?\d)*[\]>\s]*$/;
+const PURE_SCALE = /^[A-Ga-g][b#]?-?\d?:[a-z][a-z:]*$/;
+
+/** Comments that name the key, its chords or its notes would be lying after a move, so they move along. */
+function moveComments(code: string, from: Key, to: Key, moveChord: (symbol: string) => string): Edit[] {
+  const edits: Edit[] = [];
+  const add = (at: number, old: string, insert: string) => {
+    // The more specific readings come first, so what they changed is left alone by later ones.
+    if (edits.some((e) => at < e.to && at + old.length > e.from)) return;
+    if (old !== insert) edits.push({ from: at, to: at + old.length, insert });
+  };
+  for (const block of commentBlocks(code)) {
+    const each = (text: string, at: number, token: RegExp, move: (m: RegExpMatchArray) => string) => {
+      for (const m of text.matchAll(token)) add(at + m.index!, m[0], move(m));
+    };
+    each(block.text, block.from, COMMENT_ARRAY, () => arrayComment(to).slice(3));
+    each(block.text, block.from, COMMENT_KEY, (m) => (m[1] === tonic(from) && m[3] === from.mode ? tonic(to) + m[2] + to.mode : m[0]));
+    for (const m of block.text.matchAll(/"([^"]*)"/g)) {
+      const at = block.from + m.index! + 1;
+      const text = m[1].replace(/\n[ \t]*\/\//g, ' ');
+      if (PURE_SCALE.test(text)) each(m[1], at, SCALE_TOKEN, (t) => moveScale(t[1], t[2], t[3], from, to));
+      else if (PURE_NOTES.test(text)) each(m[1], at, NOTE_TOKEN, (t) => moveNote(t[1], t[2], from, to));
+      else if (PURE_CHORDS.test(text)) each(m[1], at, CHORD_TOKEN, (t) => moveChord(t[0]));
+    }
+    for (const m of block.text.matchAll(COMMENT_LIST)) each(m[0], block.from + m.index!, CHORD_TOKEN, (t) => moveChord(t[0]));
+    each(block.text, block.from, COMMENT_CHORD, (m) => moveChord(m[0]));
+  }
+  return edits;
+}
+
 /** Edits that move every written pitch in the song. `moveChord` handles one chord symbol. */
 export function moveSong(code: string, from: Key, to: Key, moveChord: (symbol: string) => string): Edit[] {
   const edits: Edit[] = [];
@@ -194,14 +241,8 @@ export function moveSong(code: string, from: Key, to: Key, moveChord: (symbol: s
   swap('scale', SCALE_TOKEN, (m) => moveScale(m[1], m[2], m[3], from, to));
   swap('note', NOTE_TOKEN, (m) => moveNote(m[1], m[2], from, to));
   swap('chord', CHORD_TOKEN, (m) => moveChord(m[0]));
-  // Comments that name the key would now be lying.
-  for (const m of code.matchAll(/^([ \t]*\/\/ .*· )([A-G][b#]?) (major|minor|dorian)[ \t]*$/gm)) {
-    const at = m.index + m[1].length;
-    edits.push({ from: at, to: m.index + m[0].trimEnd().length, insert: keyName(to) });
-  }
-  for (const m of code.matchAll(/^\/\/ [A-G][b#]? \w+ is the array \[[^\]\n]*\]/gm)) {
-    edits.push({ from: m.index, to: m.index + m[0].length, insert: arrayComment(to) });
-  }
+  // Comments alone don't make a song that can be moved.
+  if (edits.length) edits.push(...moveComments(code, from, to, moveChord));
   return edits.sort((a, b) => a.from - b.from);
 }
 

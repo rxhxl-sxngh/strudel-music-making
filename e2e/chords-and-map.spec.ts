@@ -30,7 +30,7 @@ test('moving the song to another key changes the pitches, keeps the rest, and is
   expect(await app.page.evaluate(() => localStorage.getItem('smm:code'))).toBe(moved);
   await app.makesSound();
   await app.editor.click();
-  await app.page.keyboard.press('ControlOrMeta+z');
+  await app.shortcut('z');
   expect(await app.code()).toBe(SONG);
 });
 
@@ -97,13 +97,12 @@ test('every view draws the song, and the stage keeps its share of a laptop scree
   const views = await page.locator('#visual option').evaluateAll((all) => all.map((o) => (o as HTMLOptionElement).value));
   for (const view of views.filter((v) => v !== 'off')) {
     await page.locator('#visual').selectOption(view);
-    await page.waitForTimeout(300);
-    const colors = await page.locator('#test-canvas').evaluate((c: HTMLCanvasElement) => {
+    const colors = () => page.locator('#test-canvas').evaluate((c: HTMLCanvasElement) => {
       const { data } = c.getContext('2d')!.getImageData(0, 0, c.width, c.height);
       const seen = new Set<number>();
       for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 200) seen.add((data[i] >> 5) * 64 + (data[i + 1] >> 5) * 8 + (data[i + 2] >> 5));
       return seen.size;
     });
-    expect(colors, view).toBeGreaterThan(5);
+    await expect.poll(colors, view).toBeGreaterThan(5);
   }
 });

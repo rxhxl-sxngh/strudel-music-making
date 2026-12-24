@@ -5,6 +5,7 @@ declare module '@strudel/core' {
   export function evalScope(...modules: unknown[]): Promise<unknown>;
   export function evaluate(code: string, transpiler?: unknown): Promise<{ pattern: any }>;
   export const Pattern: any;
+  export function reify(value: unknown): any;
 }
 
 declare module '@strudel/codemirror' {
@@ -65,10 +66,15 @@ declare module '@strudel/webaudio' {
   export function getSuperdoughAudioController(): { output: { destinationGain: GainNode } };
   export function registerSynthSounds(): Promise<void>;
   export function samples(source: string | object, base?: string): Promise<void>;
+  /** Which file, at which speed, plays this event. */
+  export function getSampleInfo(value: Record<string, any>, samples: any): { url: string };
+  /** Fetches and decodes a file once; later calls get the same buffer. */
+  export function loadBuffer(url: string, ac: BaseAudioContext, name?: string): Promise<AudioBuffer>;
 }
 
 declare module '@strudel/soundfonts' {
   export function registerSoundfonts(): Promise<void>;
+  export function getFontBufferSource(font: string, value: Record<string, any>, ac: BaseAudioContext): Promise<AudioBufferSourceNode>;
 }
 
 declare module '@strudel/transpiler' {

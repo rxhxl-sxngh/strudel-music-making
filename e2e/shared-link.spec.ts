@@ -16,11 +16,11 @@ test('a shared song waits for Play', async ({ app, page }) => {
   await app.editor.click();
   await page.keyboard.press('ArrowDown');
   for (const tab of ['quests', 'chords', 'jam', 'takes', 'sounds', 'arrange']) await app.openTab(tab);
-  await page.locator('#stage-mode').click();
+  await (await app.topBarControl('#stage-mode')).click();
   await expect(page.locator('.stage-mode')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('.stage-mode')).toBeHidden();
-  await page.locator('#record').click();
+  await (await app.topBarControl('#record')).click();
   await app.isSilent();
   await app.isPlaying(false);
   expect(await runs(app)).toBe(0);

@@ -21,7 +21,8 @@ export class App {
       sessionStorage.setItem('test:seeded', '1');
       if (code !== null) localStorage.setItem('smm:code', code);
     }, song);
-    await this.page.goto(`./${path}`);
+    // Not "load": Safari counts the sample lists as part of the page, and some tests never answer those.
+    await this.page.goto(`./${path}`, { waitUntil: 'domcontentloaded' });
     await expect(this.editor).toBeVisible();
   }
 
@@ -33,10 +34,16 @@ export class App {
     return this.page.evaluate(() => (window as any).strudelEditor.code);
   }
 
+  /** A shortcut with Ctrl, or Cmd where the editor goes by Apple's keys, as it does on an iPhone. */
+  async shortcut(key: string) {
+    const apple = await this.page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.platform) || /iPhone|iPad/.test(navigator.userAgent));
+    await this.page.keyboard.press(`${apple ? 'Meta' : 'Control'}+${key}`);
+  }
+
   /** Change the code the way typing does, including the save that follows a key press. */
   async type(code: string) {
     await this.editor.click();
-    await this.page.keyboard.press('ControlOrMeta+a');
+    await this.shortcut('a');
     await this.page.keyboard.insertText(code);
     await this.page.keyboard.press('End');
     await expect.poll(() => this.page.evaluate(() => localStorage.getItem('smm:code'))).toBe(code);
@@ -91,8 +98,10 @@ export class App {
     return control;
   }
 
-  openTab(name: string) {
-    return this.page.locator(`#dock [data-tab="${name}"]`).click();
+  /** Open a tool under the visuals. Clicking the one that is open would close it. */
+  async openTab(name: string) {
+    const tab = this.page.locator(`#dock [data-tab="${name}"]`);
+    if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click();
   }
 }
 

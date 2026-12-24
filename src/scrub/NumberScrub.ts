@@ -1,7 +1,8 @@
 import './scrub.css';
-import { Prec, StateEffect, StateField, Transaction, type Range } from '@codemirror/state';
+import { Prec, StateEffect, StateField, type Range } from '@codemirror/state';
 import { Decoration, EditorView, keymap, type DecorationSet } from '@codemirror/view';
 import { layerAt, parseLayers } from '../layers/parseLayers';
+import { LiveEdit, type LiveEditHost } from './LiveEdit';
 import { findNumbers, formatLike, nudge, scrubValue, type ScrubNumber } from './numbers';
 
 /*
@@ -14,12 +15,7 @@ import { findNumbers, formatLike, nudge, scrubValue, type ScrubNumber } from './
  * drag becomes one undo step.
  */
 
-export interface ScrubHost {
-  isPlaying(): boolean;
-  /** Re-evaluate during a drag. */
-  preview(): Promise<unknown>;
-  /** The value is final: save it, and evaluate if playing. */
-  commit(): void;
+export interface ScrubHost extends LiveEditHost {
   /** Key of the layer whose number is being dragged, or null when done. */
   onLayer?(key: string | null): void;
 }
@@ -75,14 +71,14 @@ export class NumberScrub {
   private bubble = document.createElement('div');
   private bubbleTimer: number | undefined;
   private commitTimer: number | undefined;
-  private pumping: Promise<void> | null = null;
-  private stale = false;
-  private settling = false;
+  /** The edit in progress. Other controls that change the code while it plays share it. */
+  readonly live: LiveEdit;
 
   constructor(
     private view: EditorView,
     private host: ScrubHost,
   ) {
+    this.live = new LiveEdit(view, host);
     this.bubble.className = 'scrub-bubble';
     this.bubble.setAttribute('role', 'status');
     this.bubble.hidden = true;
@@ -139,7 +135,7 @@ export class NumberScrub {
 
   /** True while values are still changing, so other features can wait for the final one. */
   get active(): boolean {
-    return !!this.drag?.started || this.settling;
+    return this.live.active;
   }
 
   private bindTouch(content: HTMLElement) {
@@ -220,11 +216,16 @@ export class NumberScrub {
   private begin(d: Drag) {
     clearTimeout(this.commitTimer);
     document.documentElement.classList.add('scrubbing');
-    this.view.dispatch({
-      selection: { anchor: d.num.from },
-      effects: setActive.of(this.activeAt(d.num.from)),
-    });
+    this.live.begin();
+    this.view.dispatch({ selection: { anchor: d.num.from } });
+    this.mark(d.num.from);
     this.showBubble(d.num, d.text);
+  }
+
+  /** Light up the layer that the code at `pos` belongs to, here and in the layer panel. Null turns it off. */
+  mark(pos: number | null) {
+    if (pos === null) this.host.onLayer?.(null);
+    this.view.dispatch({ effects: setActive.of(pos === null ? null : this.activeAt(pos)) });
   }
 
   private activeAt(pos: number): Active {
@@ -242,14 +243,10 @@ export class NumberScrub {
 
   private write(d: Drag, text: string) {
     if (text === d.text) return;
-    this.view.dispatch({
-      changes: { from: d.num.from, to: d.num.from + d.text.length, insert: text },
-      annotations: Transaction.addToHistory.of(false),
-      userEvent: 'scrub',
-    });
+    const { base } = this.live;
+    this.live.show(base.slice(0, d.num.from) + text + base.slice(d.num.to));
     d.text = text;
     this.showBubble(d.num, text);
-    this.pump();
   }
 
   private cancel() {
@@ -265,50 +262,8 @@ export class NumberScrub {
     if (!d?.started) return;
     document.documentElement.classList.remove('scrubbing');
     this.bubble.hidden = true;
-    this.host.onLayer?.(null);
-    const { from } = d.num;
-    if (d.text !== d.num.text) {
-      // Rewind outside the history, then redo the net change inside it: one drag, one undo.
-      this.view.dispatch({
-        changes: { from, to: from + d.text.length, insert: d.num.text },
-        annotations: Transaction.addToHistory.of(false),
-      });
-      this.view.dispatch({
-        changes: { from, to: from + d.num.text.length, insert: d.text },
-        userEvent: 'scrub',
-      });
-    }
-    this.view.dispatch({ effects: setActive.of(null) });
-    this.settle();
-  }
-
-  /** Commit once the last in-flight preview is done, so it can't land after the final version. */
-  private async settle() {
-    this.settling = true;
-    await this.pumping;
-    this.settling = false;
-    if (!this.drag?.started) this.host.commit();
-  }
-
-  /** Evaluate the newest value, at most one at a time, spaced by how long evaluating takes. */
-  private pump() {
-    if (!this.host.isPlaying()) return;
-    this.stale = true;
-    this.pumping ??= (async () => {
-      while (this.stale && this.drag?.started) {
-        this.stale = false;
-        const t0 = performance.now();
-        try {
-          await this.host.preview();
-        } catch (e) {
-          console.warn('number scrub', e);
-        }
-        const cost = performance.now() - t0;
-        await new Promise((r) => setTimeout(r, Math.max(30, 90 - cost, cost)));
-      }
-      this.stale = false;
-      this.pumping = null;
-    })();
+    this.mark(null);
+    void this.live.finish();
   }
 
   /** Alt+= and Alt+-: step the number at the cursor. */

@@ -1,13 +1,13 @@
 import { Pattern } from '@strudel/core';
 import { withSongLine } from '../songmap/songLine';
 import {
-  barsToMini,
   guessRole,
   nameFromHaps,
   roleLabels,
   sectionEnergy,
   sectionTips,
   templates,
+  writeMasks,
   type Layer,
   type Section,
   type Template,
@@ -57,6 +57,9 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
 /** Strudel's untouched Pattern.prototype.p, kept so each evaluation wraps it afresh. */
 let originalP: ((this: any, id: unknown) => any) | undefined;
 
+/** How far into the song to look for a part's first notes. */
+const LOOK_BARS = 64;
+
 export class ArrangePanel {
   readonly root = el('div', 'arr');
   private state: Saved;
@@ -103,7 +106,8 @@ export class ArrangePanel {
       if (typeof id !== 'string' || id.startsWith('_') || id.endsWith('_')) return original.call(this, id);
       let haps: Hap[] = [];
       try {
-        haps = this.queryArc(0, 4).filter((h: Hap) => h.hasOnset());
+        // A part that is held back for the first sections still has a role, a colour and a weight.
+        for (let from = 0; from < LOOK_BARS && !haps.length; from += 4) haps = this.queryArc(from, from + 4).filter((h: Hap) => h.hasOnset());
       } catch {
         // Some patterns can't be queried outside the scheduler; they still play.
       }
@@ -494,44 +498,4 @@ export class ArrangePanel {
     this.tipEl.classList.add('flash');
     setTimeout(() => this.tipEl.classList.remove('flash'), 400);
   }
-}
-
-const BLOCK = /^([A-Za-z_$][\w$]*)\s*:(?!:)/;
-const MASK_LINE = /^\s*\.mask\("<[01! ]+>"\)\s*$/;
-
-/**
- * Appends `.mask("<1!8 0!8 …>")` to each top-level `$:`/`name:` block, in
- * order. Returns null if the blocks in the code don't line up with `masks`.
- */
-export function writeMasks(code: string, masks: boolean[][]): string | null {
-  const lines = code.split('\n');
-  const starts: number[] = [];
-  lines.forEach((line, i) => {
-    const m = line.match(BLOCK);
-    if (m && !m[1].startsWith('_') && !m[1].endsWith('_')) starts.push(i);
-  });
-  if (starts.length !== masks.length) return null;
-
-  const isContinuation = (line: string) => /^\s/.test(line) || /^[.)\]}]/.test(line) || line.trim() === '' || line.startsWith('//');
-  // Work bottom-up so earlier line numbers stay valid.
-  for (let b = starts.length - 1; b >= 0; b--) {
-    let end = starts[b];
-    const limit = b + 1 < starts.length ? starts[b + 1] : lines.length;
-    for (let i = starts[b] + 1; i < limit && isContinuation(lines[i]); i++) end = i;
-    while (end > starts[b] && (lines[end].trim() === '' || lines[end].trim().startsWith('//'))) end--;
-    const mask = `  .mask("${barsToMini(masks[b])}")`;
-    const always = masks[b].every(Boolean);
-    if (always) {
-      // Plays everywhere: no mask needed, and drop one written earlier.
-      if (MASK_LINE.test(lines[end])) lines.splice(end, 1);
-      continue;
-    }
-    if (MASK_LINE.test(lines[end])) {
-      lines[end] = mask;
-      continue;
-    }
-    lines[end] = lines[end].replace(/;\s*$/, '');
-    lines.splice(end + 1, 0, mask);
-  }
-  return lines.join('\n');
 }

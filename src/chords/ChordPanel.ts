@@ -6,7 +6,7 @@ import { mod12, pitchName, unmovedCall } from '../key/songKey';
 import { isTouch } from '../touch';
 import type { Plan } from '../sounds/insert';
 import { RHYTHMS, SOUNDS, bassBody, chordBody, planMove, planNewChords, planSwapChords, songChords, tempoOf, type Choice, type ChordPlan } from './insert';
-import { FEELS, PROGRESSIONS, SPICE, SPICE_ID, describeChord, feelOf, moveChord, palette, parseChord, resizeChord, sharedNotes, writeIndexes, type Bars, type Chord, type Size } from './theory';
+import { FEELS, PROGRESSIONS, SPICE, SPICE_ID, chordLabel, describeChord, feelOf, moveChord, palette, parseChord, resizeChord, sharedNotes, writeIndexes, type Bars, type Chord, type Size } from './theory';
 
 /**
  * Chords: set the song's key, hear the chords that fit it, line some up in a
@@ -330,8 +330,8 @@ export class ChordPanel {
         card.classList.toggle('on', chord.symbol === this.shown);
         const hear = el('button', 'chd-hear');
         const at = i === SPICE_ID ? spice.degree : i;
-        hear.append(el('b', '', chord.symbol), el('small', '', i === SPICE_ID ? `${at}, altered` : `from ${at}`), el('span', 'chd-feel', feel.label));
-        hear.title = `Hear ${chord.symbol} (${KINDS[parseChord(chord.symbol)!.suffix] ?? 'chord'})`;
+        hear.append(el('b', '', chordLabel(chord.symbol)), el('small', '', i === SPICE_ID ? `${at}, altered` : `from ${at}`), el('span', 'chd-feel', feel.label));
+        hear.title = `Hear ${chordLabel(chord.symbol)} (${KINDS[parseChord(chord.symbol)!.suffix] ?? 'chord'})`;
         hear.addEventListener('click', () => {
           this.shown = chord.symbol;
           this.render();
@@ -340,7 +340,7 @@ export class ChordPanel {
         const add = el('button', 'chd-add', this.slot === null ? '+' : '⇄');
         const full = this.slot === null && this.loop.length >= MAX_LOOP;
         add.disabled = full;
-        add.title = full ? `A loop holds up to ${MAX_LOOP} chords here` : this.slot === null ? `Add ${chord.symbol} to the end of the loop` : `Put ${chord.symbol} in place of ${this.loop[this.slot]}`;
+        add.title = full ? `A loop holds up to ${MAX_LOOP} chords here` : this.slot === null ? `Add ${chordLabel(chord.symbol)} to the end of the loop` : `Put ${chordLabel(chord.symbol)} in place of ${chordLabel(this.loop[this.slot])}`;
         add.setAttribute('aria-label', add.title);
         add.addEventListener('click', () => {
           this.shown = chord.symbol;
@@ -369,15 +369,16 @@ export class ChordPanel {
     const chord = describeChord(shown, key);
     const indexes = writeIndexes(shown, key);
     if (!chord || !indexes) {
-      this.about.append(el('code', '', shown), ' is a chord this panel can play but not take apart.');
+      this.about.append(el('code', '', chordLabel(shown)), ' is a chord this panel can play but not take apart.');
       return;
     }
     const names = (notes: number[]) => notes.map((n) => pitchName(n, key)).join(', ');
     const outside = chord.notes.filter((_, i) => chord.indexes[i] === null);
     this.about.append(
-      el('code', '', `${shown} = ${indexes.replaceAll(',', ', ')}.map(i => scale[i])`),
+      el('code', '', `${chordLabel(shown)} = ${indexes.replaceAll(',', ', ')}.map(i => scale[i])`),
       ` plays ${names(chord.notes)}. `,
     );
+    if (chordLabel(shown) !== shown) this.about.append('In code it is written ', el('code', '', shown), '. ');
     const isSpice = this.palette()[SPICE_ID].symbol === shown;
     const feel = FEELS[feelOf(chord, key)];
     const strong = el('strong', '', `${feel.label}. `);
@@ -388,10 +389,10 @@ export class ChordPanel {
       const shared = sharedNotes(before, chord);
       this.about.append(
         shared.length > 1
-          ? ` It shares ${names(shared)} with ${before.symbol}, so the change is smooth.`
+          ? ` It shares ${names(shared)} with ${chordLabel(before.symbol)}, so the change is smooth.`
           : shared.length
-            ? ` It shares only ${names(shared)} with ${before.symbol}, so you hear a clear step.`
-            : ` It shares nothing with ${before.symbol}, so the change is a jump.`,
+            ? ` It shares only ${names(shared)} with ${chordLabel(before.symbol)}, so you hear a clear step.`
+            : ` It shares nothing with ${chordLabel(before.symbol)}, so the change is a jump.`,
       );
     }
   }
@@ -406,7 +407,7 @@ export class ChordPanel {
         const on = chords.join() === this.loop.join();
         b.classList.toggle('on', on);
         b.setAttribute('aria-pressed', String(on));
-        b.title = chords.join(' ');
+        b.title = chords.map(chordLabel).join(' ');
         b.addEventListener('click', () => {
           this.slot = null;
           this.setLoop(chords);
@@ -424,7 +425,7 @@ export class ChordPanel {
         const chip = el('div', 'chd-chip');
         chip.style.setProperty('--tone', chord ? toneColor(FEELS[feelOf(chord, key)].tone) : 'var(--ui-muted)');
         chip.classList.toggle('on', i === this.slot);
-        const name = el('button', '', symbol);
+        const name = el('button', '', chordLabel(symbol));
         name.title = i === this.slot ? 'Click again to let go' : 'Hear it, then replace it with ⇄ on any chord above';
         name.setAttribute('aria-pressed', String(i === this.slot));
         name.addEventListener('click', () => {
@@ -434,7 +435,7 @@ export class ChordPanel {
           if (this.slot !== null && !this.looping) void this.playChord(symbol);
         });
         const drop = el('button', 'chd-drop', '×');
-        drop.setAttribute('aria-label', `Remove ${symbol}, chord ${i + 1}`);
+        drop.setAttribute('aria-label', `Remove ${chordLabel(symbol)}, chord ${i + 1}`);
         drop.addEventListener('click', () => {
           this.slot = null;
           this.setLoop(this.loop.filter((_, k) => k !== i));

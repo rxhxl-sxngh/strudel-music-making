@@ -32,6 +32,31 @@ everywhere, and hits light up as you hear them.
 - On a phone, **⋯ More** holds what doesn't fit in the bar (Stage, Record, Share and the rest), an open
   quest sits right above the code, and a row of pattern symbols (`~ * [] <>`…) appears while you type.
 
+### Making room
+
+The code and the visuals come first; everything else opens when you want it.
+
+- Click a name under the visuals (**Guide**, **Arrange**, **Shape**…) to open that tool. Click it again, or ✕, to
+  give the space back.
+- **Song map** and **Layers** are one slim line each: jump to a bar, mute (M) or hear one part alone (S) from
+  there. Click ▸ to see every part in detail.
+- Drag the line between code and visuals, or the top edge of an open tool. The arrow keys work too, and a
+  double-click resets. All of this is remembered.
+
+### When something is wrong
+
+Run code with a mistake in it and a note appears under the line, in plain words, with a wavy line
+under the exact place and a button that fixes it when the fix is clear. That covers code that can't
+run (a bracket that is never closed, `s(bd)` without quotes, `.volume(.5)`) and code that runs but
+isn't what you hear: a misspelt sound or drum machine, lines without `$:`, two layers with one
+name, `note("0 2 4")` far below hearing, chords without `.voicing()`, a scale or chord that
+doesn't exist, `setcpm(120)` where 120 BPM was meant.
+
+Notes only come after Play or Update, never while you type. They go when you work on the place they
+mark, and **✕** hides one for the rest of the visit. Until broken code is repaired, the version
+before it keeps playing. The words and checks live in `src/mistakes`, and
+`src/mistakes/mistakes.test.ts` lists every mistake it knows with its message and its fix.
+
 ### What did my edit change?
 
 Change something while it plays and press Ctrl+Enter. For the next loop the stage shows the
@@ -109,6 +134,11 @@ The strip under the visuals shows the whole song as blocks over time, read out o
 These follow how producers actually work: build one full loop, then arrange it into a song;
 noodle over the loop until a melody sticks; keep versions and compare them.
 
+- **Guide** suggests the next step for the song in the editor, from a loop to something finished: fill the loop, make it
+  yours, lay it out in sections, add small changes, share it. It reads the code, so each suggestion names what it is about
+  ("drums, bass and chords are still exactly as the starter wrote them") and says why in programming terms. It never writes
+  music for you: it opens the panel to do it in, or offers one-line changes to your own parts. "Not for this song" waves a
+  step off. The quests are in the same tab, and the last one leads here.
 - **Quests** go from one kick drum to a full song in twelve short challenges. Each one draws its
   target as a ghost pattern and runs a test per part every time you run your code, so a mistake
   reads like a failed test: `clap: 1 of 2, missing at beat 2`. Any code that makes the right
@@ -123,6 +153,11 @@ noodle over the loop until a melody sticks; keep versions and compare them.
   and whether it feels like home, away, or a pull back home. Start from a common progression or build your own, try it over the
   playing song, then swap it into your chord part (the bass can follow) or add it as a new layer. Picking another key
   offers to move the whole song there: the indexes stay and the array underneath changes.
+- **Shape** shows why a layer sounds the way it does. The sound goes through a pipeline (volume shape, filter, grit,
+  left/right, echo, reverb), and each step is a picture with handles to drag: the volume as a function of time, the filter as
+  a curve over frequencies, the echo as a loop that gets quieter. Or pick a word, like *plucky*, *dark* or *far away*, and see
+  which step makes it so. It all reads from and writes to the layer's own calls, `.decay(.15).sustain(0)`, and a pattern of
+  values such as `lpf(sine.range(500, 2000))` moves as a whole. **Hear it without this step** plays the difference.
 - **Jam** plays notes from the song's scale on the A to ; keys in time with your loop. Nothing is
   recorded until you press **Capture to code**, which turns the last bars you played into an
   `n("...").scale(...)` block.
@@ -142,12 +177,13 @@ npm run preview   # serve the built site
 npm test          # unit tests
 npm run test:e2e  # browser tests of the built site (run the build first)
 npm run measure   # load time and work per frame of the built site
+npm run loudness  # how loud every song and layer is, also through a phone speaker (needs the internet)
 ```
 
-The browser tests in `e2e/` open the built site in Chromium and check that songs make sound, that a shared
+The browser tests in `e2e/` open the built site in Chromium, in Safari's engine (WebKit, also at iPhone size) and in Firefox, and check that songs make sound, that a shared
 link never runs before Play, that your own song survives quests, starters and links, and that phones can
 reach every control. They run on every pull request. Sample sites are replaced by stand-ins, so the tests
-work offline (after `npx playwright install chromium` once). They find things by id and `data-test`, not by wording.
+work offline (after `npx playwright install chromium webkit firefox` once). They find things by id and `data-test`, not by wording.
 
 Built with Vite + TypeScript and the Strudel packages `@strudel/codemirror`, `@strudel/core`,
 `@strudel/draw`, `@strudel/webaudio`, `@strudel/mini`, `@strudel/tonal`, `@strudel/transpiler`
@@ -173,7 +209,10 @@ Code layout:
 - `src/examples.ts` holds the starter songs.
 - `src/arrange/` is the Arrange panel. It wraps Strudel's `.p()` during evaluation so each
   block can be filtered by song section without re-evaluating.
-- `src/quests/` is the Quests panel. `quests.ts` is the content (add a quest by adding an entry;
+- `src/guide/` is the next-step guide. `read.ts` reads the parts, their roles and what is still stock from the code,
+  `steps.ts` holds the suggestions (add one by adding a check), and the tests apply every offered change to every song the
+  app ships and run it.
+- `src/quests/` is the quests half of the Guide tab. `quests.ts` is the content (add a quest by adding an entry;
   its target comes from the `solution` code), `check.ts` compares a pattern's events with the
   target's, and `quests.test.ts` checks that every quest starts out failing and can be solved.
 - `src/jam/` is the Jam panel, `src/takes/` the Takes panel.

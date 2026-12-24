@@ -14,8 +14,19 @@ concurrency:
 
 jobs:
   test:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: test
+            browsers: --only-shell chromium
+            projects: --project=desktop --project=phone
+          - name: Safari and Firefox engines
+            browsers: webkit firefox
+            projects: --project=iphone --project=safari --project=firefox
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,12 +36,18 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
-      - run: npx playwright install --with-deps --only-shell chromium
-      - run: npm run test:e2e
+      - run: npx playwright install --with-deps ${{ matrix.browsers }}
+      - name: Virtual sound device
+        # Without one, time stands still in Firefox's audio and nothing plays.
+        if: contains(matrix.browsers, 'firefox')
+        run: |
+          sudo apt-get install -y pulseaudio
+          pulseaudio --start --exit-idle-time=-1 --load="module-null-sink sink_name=virtual"
+      - run: npm run test:e2e -- ${{ matrix.projects }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: browser-test-report
+          name: browser-test-report-${{ strategy.job-index }}
           path: |
             playwright-report
             test-results

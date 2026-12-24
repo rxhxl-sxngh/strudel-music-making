@@ -20,9 +20,23 @@ const UNDO_MAKEUP = 10 ** ((0.6 * LIMIT.threshold * (1 - 1 / LIMIT.ratio)) / 20)
 let master: AudioNode | undefined;
 let wired: GainNode | null = null;
 
+/**
+ * Strudel sets the output to as many channels as the device has. A computer
+ * without a sound device has 0 (WebKit on Linux always says so), which
+ * browsers refuse, and then nothing runs at all. Let it see the stereo output
+ * the browser has anyway: the song plays, unheard where there is no device.
+ */
+function allowNoDevice({ destination }: AudioContext) {
+  if (destination.maxChannelCount > 0) return;
+  for (const name of ['maxChannelCount', 'channelCount']) {
+    Object.defineProperty(destination, name, { value: 2, writable: true, configurable: true });
+  }
+}
+
 /** Put the limiter between Strudel's mix and the speakers. Safe to call often. */
 export function ensureMaster(): AudioNode {
   const ctx = getAudioContext();
+  allowNoDevice(ctx);
   const mix = getSuperdoughAudioController().output.destinationGain;
   // Strudel builds a new mix node when its output is reset, so check each time.
   if (master && wired === mix) return master;
@@ -75,4 +89,9 @@ export function unlockAudioOnGesture() {
   for (const type of ['pointerdown', 'touchend', 'click', 'keydown']) {
     window.addEventListener(type, unlock, { capture: true, passive: true });
   }
+
+  // Back from another app or the lock screen: carry on without needing another tap, where the browser allows it.
+  document.addEventListener('visibilitychange', () => {
+    if (worklets && !document.hidden) unlock();
+  });
 }
