@@ -57,7 +57,7 @@ export function eventsOf(pattern: any, bars: number, toMidi: (value: unknown) =>
 
 /**
  * Records what each labelled block passes to Strudel's `.p()` during one
- * evaluation, before mute, solo or song mode change it. Strudel installs a
+ * evaluation, before mute or solo change it. Strudel installs a
  * fresh `.p` for every evaluation, so the wrapper never stacks up.
  */
 export function capturePatterns(Pattern: any): Map<string, any> {

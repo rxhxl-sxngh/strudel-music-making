@@ -9,16 +9,12 @@ everywhere, and hits light up as you hear them.
 ## Using it
 
 - **Ctrl+Enter** (Cmd+Enter on Mac) plays or updates the music. **Ctrl+.** stops it.
-- **Example** loads a starter song.
-- **✦ New song** starts from a genre, and lists your **Earlier songs**. Whatever replaces the song in the
+- **✦ New song** starts from a genre or a small example, and lists your **Earlier songs**. Whatever replaces the song in the
   editor (a starter, an example, a shared link, a quest, a take), the old one is kept there.
 - **Visual** switches how the music is drawn:
   - **Tracks**: one lane per layer, scrolling past a playhead. The drums in a layer get a row and a shade each.
   - **Orbit**: one revolution per cycle, one ring per layer or drum.
   - **Piano roll**: notes by pitch over time, in their layer's colour.
-  - **Punchcard**: the current bar as a grid of sixteen slots, one row per layer or drum, like a drum machine.
-  - **Spiral**: one turn is one loop, so the same moment of every loop lies on the same spoke. What
-    repeats lines up; what changes breaks the line.
   - **Oscilloscope**: the sound wave itself, with the sounding notes below it.
   - **Off**.
 - If your code calls `.pianoroll()`, `.punchcard()`, `.scope()` and similar, the code
@@ -29,17 +25,20 @@ everywhere, and hits light up as you hear them.
   you stop the music it lets the echoes ring out first.
 - Your code is also saved in the browser as you type.
 - On a first visit, a window offers the two ways in: the quests, or a song that already plays.
-- On a phone, **⋯ More** holds what doesn't fit in the bar (Stage, Record, Share and the rest), an open
-  quest sits right above the code, and a row of pattern symbols (`~ * [] <>`…) appears while you type.
+- On a phone, **⋯ More** holds what doesn't fit in the bar (Stage, Record, Share and the rest), the tools
+  open from the bottom of the screen with the code still in view above them, and a row of pattern symbols
+  (`~ * [] <>`…) appears while you type.
 
 ### Making room
 
 The code and the visuals come first; everything else opens when you want it.
 
-- Click a name under the visuals (**Guide**, **Arrange**, **Shape**…) to open that tool. Click it again, or ✕, to
+- Click a name under the visuals (**Guide**, **Sounds**, **Shape**) to open that tool. Click it again, or ✕, to
   give the space back.
-- **Song map** and **Layers** are one slim line each: jump to a bar, mute (M) or hear one part alone (S) from
-  there. Click ▸ to see every part in detail.
+- The other tools, such as **Chords** and **Jam**, get a tab the first time the guide opens them. **All tools** shows
+  them right away, and **Fewer** goes back to the first three.
+- **Timeline** and **Layers** are one slim line each: jump to a bar, mute (M) or hear one part alone (S) from
+  there. Click ▸ Timeline to see every part and switch it on or off by section.
 - Drag the line between code and visuals, or the top edge of an open tool. The arrow keys work too, and a
   double-click resets. All of this is remembered.
 
@@ -90,19 +89,22 @@ to see the code behind it. Esc leaves.
 
 The key comes from the `.scale()` in your code, or is guessed from the notes if there is none.
 
-### The song map
+### The timeline
 
-The strip under the visuals shows the whole song as blocks over time, read out of the code:
-`arrange(...)`, `"<verse!8 drop!8>".pick({...})`, `cat(...)`, `.mask("<0!8 1!8>")` and plain
-`<a b c d>` steps. The stripes in a block are the parts that play there.
+The strip under the visuals shows the whole song as blocks over time, and is where a loop becomes a song. It is read from
+the code and writes to the code, so typing and clicking are the same thing, and undo works on both.
 
-- Click a block to go to its code. Pointing at it outlines the code of every part involved.
+- **Lay it out as…** turns a loop into a common form (club track, pop song, beat tape, slow bloom): each part gets a
+  `.mask("<1!16 0!8>")`, 1 for bars it plays and 0 for bars it is silent, and a line like
+  `// song: Intro 16, Build 8, Drop 16` names the sections. One cycle counts as one bar.
+- Open **Timeline** and click a cell to switch a part on or off in a section. Click a section to go there, and **Halve** or
+  **Double** it. Rename sections in the `// song:` line.
 - Click the bar numbers to play from there. The beat carries on.
-- Open **Song map** to see each part on its own line, with what it plays in every step.
-- Sections take their names from the code (`arrange([8, verse], ...)`, or a comment after an entry),
-  or from a line like `// song: Intro 16, Build 8, Drop 16`, which Arrange adds when it writes into
-  the code. Without names they get letters, and the same letter means the same parts.
-- While stopped the map follows your typing. While playing it shows what you hear.
+- Point at a block to outline its code, and click a part's name to go to it.
+- It also reads `arrange(...)`, `"<verse!8 drop!8>".pick({...})`, `cat(...)` and plain `<a b c d>` steps. Sections take their
+  names from the code, or else get letters, and the same letter means the same parts. Lengths written that way are changed
+  in the code.
+- While stopped it follows your typing. While playing it shows what you hear.
 
 ### Which code made that sound?
 
@@ -118,6 +120,10 @@ The strip under the visuals shows the whole song as blocks over time, read out o
 - Rest the mouse on an underlined function, like `struct` or `off`, or on a symbol inside a
   pattern string, like `<` or `*`, for its concept card: the same idea as code you already know,
   and a before/after picture of the loop. On a phone, tap the function; tap it again to edit.
+- Every layer has a **?** after its name: what that part does in a song, a remark or two if it came with a
+  starter, edits to try (one click to make, one to take back) and the cards of everything it uses. That keeps
+  the starters' code down to one screen.
+- The quests and the Shape tab show the same texts, so there is one place to fix a wording: `src/concepts/cards.ts`.
 - **▶** on a card plays the before and after versions when your song is stopped.
 - **F1** opens the card at the cursor. **All cards** on any card lists every one.
 
@@ -131,7 +137,7 @@ The strip under the visuals shows the whole song as blocks over time, read out o
 
 ### The workbench (under the visuals)
 
-These follow how producers actually work: build one full loop, then arrange it into a song;
+These follow how producers actually work: build one full loop, then lay it out as a song on the timeline;
 noodle over the loop until a melody sticks; keep versions and compare them.
 
 - **Guide** suggests the next step for the song in the editor, from a loop to something finished: fill the loop, make it
@@ -143,11 +149,6 @@ noodle over the loop until a melody sticks; keep versions and compare them.
   target as a ghost pattern and runs a test per part every time you run your code, so a mistake
   reads like a failed test: `clap: 1 of 2, missing at beat 2`. Any code that makes the right
   events passes. Your own song is put aside and comes back when you leave.
-- **Arrange** turns a loop into a song. Each `$:` or named block (`drums: ...`) is a row, each
-  song section a column. Turn on **Song mode** and parts come and go by section, starting from a
-  common form (club track, pop song, beat tape, slow bloom) and its usual energy curve. Click a
-  section name to jump there, ⟲ to loop it while you work, and **Write into code** to bake the
-  arrangement into `.mask("<1!16 0!8 ...>")` calls. One cycle counts as one bar.
 - **Chords** sets the song's key and helps you find chords that fit it. A scale is an array, a chord takes every other
   item starting at one index, and a progression is a loop over chords. Click a chord to hear it, see which items it uses
   and whether it feels like home, away, or a pull back home. Start from a common progression or build your own, try it over the
@@ -201,14 +202,14 @@ Code layout:
   `src/style.css`.
 - `src/visuals.ts` holds the built-in visuals. Each is a painter `(ctx, time, haps, drawTime)`.
   Take colours from `hapColor` and lanes from `placeOf`, so the view agrees with the others.
-  The newer ones live in `src/views/`, and draw with the shared lanes, colours and hit shapes (`kit.ts`).
+  The oscilloscope is in `src/scope.ts`.
 - `src/layers/` is the layer panel, and decides which layer an event belongs to. `tracks.ts` gives each layer
   its colour and finds it again after an edit, so changing one layer never repaints the others.
-- `src/songmap/` is the song map. `model.ts` reads the structure from the code without running it, and
-  its tests compare that with what Strudel plays. `seek.ts` moves playback.
-- `src/examples.ts` holds the starter songs.
-- `src/arrange/` is the Arrange panel. It wraps Strudel's `.p()` during evaluation so each
-  block can be filtered by song section without re-evaluating.
+- `src/songmap/` is the timeline. `model.ts` reads the structure from the code without running it, and
+  its tests compare that with what Strudel plays. `edit.ts` turns every change into an edit of the code, `forms.ts` holds
+  the song forms (add one by adding an entry), and `seek.ts` moves playback. `oldArrange.ts` brings over arrangements that
+  earlier versions kept in the browser.
+- `src/examples.ts` holds the small examples in New song.
 - `src/guide/` is the next-step guide. `read.ts` reads the parts, their roles and what is still stock from the code,
   `steps.ts` holds the suggestions (add one by adding a check), and the tests apply every offered change to every song the
   app ships and run it.

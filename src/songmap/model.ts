@@ -1,7 +1,7 @@
 import { mini2ast } from '@strudel/mini';
 import { parse } from 'acorn';
 import { parseLayers } from '../layers/parseLayers.ts';
-import { parseSongLine } from './songLine.ts';
+import { parseSongLine, type NamedSection } from './songLine.ts';
 
 /**
  * Reads a song's structure out of its code, without running it.
@@ -17,7 +17,8 @@ import { parseSongLine } from './songLine.ts';
  *
  * Every layer becomes a lane with the structures found in its code, each step
  * keeping the source range it came from. The song's sections are then the
- * stretches between the moments where any lane is switched or replaced.
+ * stretches between the moments where any lane is switched or replaced, or the
+ * ones a `// song: Intro 16, Drop 16` line names. edit.ts writes both.
  */
 
 export interface Step {
@@ -42,10 +43,14 @@ export interface Structure {
   via: string;
   bars: number;
   steps: Step[];
+  /** This is the lane's own section mask, the one the timeline edits. */
+  own?: boolean;
 }
 
 export interface Lane {
   name: string;
+  /** The name was guessed from the code. */
+  guessed: boolean;
   /** Muted in the code with an underscore. */
   muted: boolean;
   src: [number, number];
@@ -54,6 +59,10 @@ export interface Lane {
   /** What the lane's blocks show, or null when it plays the same bar over and over. */
   main: Structure | null;
   gates: Structure[];
+  /** Where a mask can be added; null when the part can't take one. */
+  end: number | null;
+  /** The whole `.mask("<1!8 0!8>")` call at the end of the part, if it has one. */
+  mask: [number, number] | null;
 }
 
 export interface Section {
@@ -77,6 +86,8 @@ export interface Song {
   form: 'song' | 'loop';
   sections: Section[];
   lanes: Lane[];
+  /** All sections come from masks the timeline can rewrite, so their lengths can change too. */
+  flexible: boolean;
 }
 
 /** Longer than this and the parts are drifting against each other rather than forming a song, or a loop. */
@@ -103,7 +114,7 @@ const atomsOf = (node: Node): string[] => {
  * The steps of a string that is one `<...>`, or null if it isn't or if it
  * repeats within a bar. `at` is the offset of the opening quote in the code.
  */
-export function miniSteps(content: string, at = 0): Pick<Structure, 'bars' | 'steps'> | null {
+export function miniSteps(content: string, at = 0, atLeast = 2): Pick<Structure, 'bars' | 'steps'> | null {
   let ast: Node;
   try {
     ast = mini2ast(`"${content}"`);
@@ -145,7 +156,7 @@ export function miniSteps(content: string, at = 0): Pick<Structure, 'bars' | 'st
       });
       t += length;
     }
-    if (steps.length > 1 && t > 1 + EPS && (!best || t > best.bars)) best = { bars: t, steps };
+    if (steps.length >= atLeast && t > 1 + EPS && (!best || t > best.bars)) best = { bars: t, steps };
   }
   return best;
 }
@@ -165,7 +176,22 @@ const BENDS_TIME = new Set(
 );
 const SQUEEZES = new Set('seq sequence fastcat stepcat timecat timeCat polymeter polyrhythm pm pr'.split(' '));
 const PICKS = /^(pick|inhabit|squeeze)/;
+/** A mask that is only a list of on and off bars, the way the timeline writes it. */
+export const SECTION_MASK = /^<[01](?:!\d+)?(?: [01](?:!\d+)?)*>$/;
 const LEVELS = new Set(['gain', 'velocity', 'postgain']);
+
+/** The section mask chained onto a part. It may be followed by other calls, as long as those leave time alone. */
+function sectionMask(code: string, node: Node): { range: [number, number]; string: Node } | null {
+  for (; node?.type === 'CallExpression' && node.callee.type === 'MemberExpression'; node = node.callee.object) {
+    const { property } = node.callee;
+    const [arg] = node.arguments;
+    if (property.name === 'mask' && node.arguments.length === 1 && code[arg.start] === '"' && SECTION_MASK.test(arg.value)) {
+      return { range: [code.lastIndexOf('.', property.start), node.end], string: arg };
+    }
+    if (BENDS_TIME.has(property.name) || PICKS.test(property.name) || property.name === 'slow' || property.name === 'fast') return null;
+  }
+  return null;
+}
 
 class Reader {
   readonly found: Structure[] = [];
@@ -175,11 +201,13 @@ class Reader {
   private code: string;
   private vars: Map<string, Node>;
   private skip: Set<Node>;
+  private ownMask: Node;
 
-  constructor(code: string, vars: Map<string, Node>, skip: Set<Node> = new Set()) {
+  constructor(code: string, vars: Map<string, Node>, skip: Set<Node> = new Set(), ownMask: Node = null) {
     this.code = code;
     this.vars = vars;
     this.skip = skip;
+    this.ownMask = ownMask;
   }
 
   /** Collects the structures in an expression. `scale` is how many bars one of its cycles takes. */
@@ -236,11 +264,14 @@ class Reader {
   }
 
   private mini(start: number, end: number, scale: number, role: 'gate' | 'level' | null) {
-    const found = miniSteps(this.code.slice(start + 1, end - 1), start);
+    const found = miniSteps(this.code.slice(start + 1, end - 1), start, role === 'gate' ? 1 : 2);
     if (!found) return;
     const gate = asGate(found);
+    // "<1!16>" changes nothing, but "<0!16>" silences the part.
+    if (gate.length === 1 && !gate[0].off) return;
+    const own = start === this.ownMask?.start;
     const isGate = role === 'gate' || (role === 'level' && gate.some((s) => s.off));
-    this.add({ kind: isGate ? 'gate' : 'steps', via: role === 'gate' ? 'mask' : '<...>', bars: found.bars, steps: isGate ? gate : found.steps }, scale);
+    this.add({ kind: isGate ? 'gate' : 'steps', via: role === 'gate' ? 'mask' : '<...>', bars: found.bars, steps: isGate ? gate : found.steps, own }, scale);
   }
 
   private add(s: Structure, scale: number) {
@@ -387,11 +418,14 @@ export function stepAt(s: Structure, bar: number): Step {
   return s.steps.find((x) => t < x.to) ?? s.steps[s.steps.length - 1];
 }
 
-/** Whether a lane is switched on at a bar, going by the code. */
-export function isOnAt(lane: Lane, bar: number): boolean {
-  if (lane.muted || lane.gates.some((g) => stepAt(g, bar).off)) return false;
-  return !(lane.main && stepAt(lane.main, bar).off);
+/** Whether a lane is switched on at a bar, going by the code. `beside` leaves its own section mask out of it. */
+export function isOnAt(lane: Lane, bar: number, beside = false): boolean {
+  const off = (s: Structure | null) => !!s && !(beside && s.own) && stepAt(s, bar).off;
+  return !lane.muted && !lane.gates.some(off) && !off(lane.main);
 }
+
+/** What `.mask(...)` can be put behind as it is. */
+const CHAINABLE = new Set(['CallExpression', 'Identifier', 'MemberExpression', 'Literal', 'TemplateLiteral']);
 
 const longest = (list: Structure[]) => list.reduce<Structure | null>((a, b) => (a && a.bars >= b.bars ? a : b), null);
 
@@ -412,9 +446,9 @@ export function readSong(code: string): Song | null {
   const { layers } = parseLayers(code);
   const last = [...program.body].reverse().find((n: Node) => n.type === 'ExpressionStatement');
   const parts = layers.length
-    ? layers.map((l) => ({ name: l.name, muted: l.mutedInCode, src: [l.start, l.end] as [number, number], node: expressionIn(program.body, l.start, l.end) }))
+    ? layers.map((l) => ({ name: l.name, guessed: l.nameGuessed, muted: l.mutedInCode, src: [l.start, l.end] as [number, number], node: expressionIn(program.body, l.start, l.end) }))
     : last
-      ? [{ name: 'song', muted: false, src: [last.start, last.end] as [number, number], node: last.expression }]
+      ? [{ name: 'song', guessed: true, muted: false, src: [last.start, last.end] as [number, number], node: last.expression }]
       : [];
   if (!parts.length) return null;
 
@@ -426,13 +460,15 @@ export function readSong(code: string): Song | null {
     if (root && !nodes.has(root) && parts.some((p) => p.node && p.node.start >= root.start && p.node.end <= root.end)) shared.visit(root);
   }
 
-  const lanes: Lane[] = parts.map(({ name, muted, src, node }) => {
-    const reader = new Reader(code, vars);
+  const lanes: Lane[] = parts.map(({ name, guessed, muted, src, node }) => {
+    const mask = layers.length ? sectionMask(code, node) : null;
+    const reader = new Reader(code, vars, undefined, mask?.string);
     reader.visit(node);
     const all = [...reader.found, ...shared.found];
     const gates = all.filter((s) => s.kind === 'gate');
     const main = longest(all.filter((s) => s.kind === 'section')) ?? longest(gates) ?? longest(all);
-    return { name, muted, src, ranges: [src, ...reader.ranges], main, gates };
+    const end = layers.length && !muted && CHAINABLE.has(node?.type) ? node.end : null;
+    return { name, guessed, muted, src, ranges: [src, ...reader.ranges], main, gates, end, mask: mask && mask.range };
   });
 
   const formOf = (l: Lane) => [...new Set([...l.gates, ...(l.main && l.main.kind !== 'steps' ? [l.main] : [])])];
@@ -440,10 +476,17 @@ export function readSong(code: string): Song | null {
   const lengths = (formal.length ? formal : lanes.flatMap((l) => (l.main ? [l.main] : []))).map((s) => s.bars);
   const max = MAX_BARS[formal.length ? 'song' : 'loop'];
   const common = commonBars(lengths, max);
+  const flexible = formal.every((s) => s.own);
+  // The song line says how long the song is, as long as everything that comes and goes fits into it.
+  const named = parseSongLine(code);
+  const total = named?.reduce((a, s) => a + s.bars, 0) ?? 0;
+  if (named && total > 1 && total <= MAX_BARS.song && (!formal.length || (common && total % common === 0))) {
+    return { bars: total, lanes, flexible, drifts: false, form: 'song', sections: nameSections(lanes, formOf, total, named) };
+  }
   const bars = common ?? Math.min(max, Math.ceil(Math.max(...lengths) - EPS));
-  const base = { bars, lanes, drifts: common === null };
+  const base = { bars, lanes, flexible, drifts: common === null };
   if (!formal.length) return { ...base, form: 'loop', sections: barSections(lanes, bars) };
-  return { ...base, form: 'song', sections: nameSections(code, lanes, formOf, bars) };
+  return { ...base, form: 'song', sections: nameSections(lanes, formOf, bars, null) };
 }
 
 /** Code ranges of what the lanes play at a bar. */
@@ -468,7 +511,7 @@ function barSections(lanes: Lane[], bars: number): Section[] {
   }));
 }
 
-function nameSections(code: string, lanes: Lane[], formOf: (l: Lane) => Structure[], bars: number): Section[] {
+function nameSections(lanes: Lane[], formOf: (l: Lane) => Structure[], bars: number, named: NamedSection[] | null): Section[] {
   const forms = lanes.map(formOf);
   const keyAt = (bar: number) =>
     lanes.map((l, i) => (isOnAt(l, bar) ? forms[i].map((s) => (s.kind === 'section' ? stepAt(s, bar).text : 'on')).join('+') : 'off')).join('|');
@@ -481,8 +524,7 @@ function nameSections(code: string, lanes: Lane[], formOf: (l: Lane) => Structur
     playing: playingAt(lanes, from),
   });
 
-  const named = parseSongLine(code);
-  if (named && named.reduce((a, s) => a + s.bars, 0) === bars) {
+  if (named) {
     let t = 0;
     return named.map((s) => make(t, (t += s.bars), s.name, [s.src]));
   }

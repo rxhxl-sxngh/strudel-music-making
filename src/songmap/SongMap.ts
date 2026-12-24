@@ -1,12 +1,15 @@
 import type { EditorView } from '@codemirror/view';
-import { focusUnlessTouch, isTouch } from '../touch';
-import { isOnAt, laneOfHap, readSong, type Song, type Step, type Structure } from './model';
+import type { Change } from '../sounds/insert';
+import { focusUnlessTouch, isTouch, phoneLayout } from '../touch';
+import { applyForm, canLayOut, cellOf, hasCells, newLength, resizeSection, toggleCell } from './edit';
+import { forms, sectionTips } from './forms';
+import { isOnAt, laneOfHap, readSong, stepAt, type Song, type Step } from './model';
 import { SourceMarks } from './sourceMarks';
 
 /*
- * The song map: the whole song as blocks over time, read out of the code. It
- * only shows and points; the code is where a song is changed (Arrange is the
- * place to edit sections with the mouse, and it writes code this map reads).
+ * The timeline: the whole song as blocks over time. It is read out of the code
+ * and every change is written into the code (edit.ts), so there is nothing to
+ * keep in step: typing a mask and clicking a cell are the same thing.
  */
 
 type Queryable = { queryArc(begin: number, end: number): Hap[] };
@@ -20,9 +23,8 @@ export interface SongMapHost {
   /** The colour of the layer at this place in the code, or null when the code has no layers. */
   colorAt(code: string, offset: number): string | null;
   nameOf(hap: Hap): string;
-  /** Arrange is switching parts on and off itself, so the code isn't the whole story. */
-  isSongMode(): boolean;
-  openArrange(): void;
+  /** Make these edits as one undoable step, and play them soon if the song is playing. */
+  apply(changes: Change[]): void;
   /** Play from a bar, starting if stopped. */
   playFrom(bar: number): void;
 }
@@ -61,6 +63,9 @@ const barsText = (from: number, to: number) => {
   return a >= b ? `bar ${a}` : `bars ${a} to ${b}`;
 };
 
+/** What a click on the timeline refers to: which parts and sections there are. */
+const outline = (song: Song | null) => JSON.stringify(song && [song.lanes.map((l) => l.name), song.sections.map((s) => [s.name, s.from, s.to])]);
+
 export class SongMap {
   readonly root = el('section', 'songmap');
   private song: Song | null = null;
@@ -74,7 +79,10 @@ export class SongMap {
   private reading = 0;
   private marks: SourceMarks;
   private open = localStorage.getItem(STORAGE) === 'open';
-  private songMode = false;
+  /** The section whose length the buttons change. */
+  private chosen = 0;
+  /** Something to tell, until the timeline is used again. */
+  private notice = '';
   private blocks: Block[] = [];
   private colors = '';
   private lastColorCheck = 0;
@@ -85,8 +93,9 @@ export class SongMap {
   private toggle = el('button', 'sm-toggle');
   private where = el('span', 'sm-where');
   private length = el('span', 'sm-length');
-  private arrange = el('button', 'small sm-arrange');
+  private form = el('select', 'sm-form');
   private note = el('p', 'sm-note');
+  private tools = el('div', 'sm-tools');
   private grid = el('div', 'sm-grid');
   private ruler = el('div', 'sm-ruler');
   private over = el('div', 'sm-over');
@@ -98,21 +107,28 @@ export class SongMap {
     private view: EditorView,
     private host: SongMapHost,
   ) {
-    this.root.setAttribute('aria-label', 'Song map');
+    this.root.setAttribute('aria-label', 'Timeline');
     this.root.hidden = true;
     this.marks = new SourceMarks(view, () => this.edited());
 
-    this.toggle.type = this.arrange.type = 'button';
-    this.toggle.addEventListener('click', () => {
-      this.open = !this.open;
-      localStorage.setItem(STORAGE, this.open ? 'open' : 'closed');
-      this.render();
+    this.toggle.type = 'button';
+    this.toggle.addEventListener('click', () => this.setOpen(!this.open));
+    this.form.add(new Option('Lay it out as…', '', true, true));
+    for (const f of forms) this.form.add(new Option(`${f.name}, ${f.sections.reduce((a, s) => a + s.bars, 0)} bars`, f.id));
+    this.form.title = `Turn the loop into a song: parts come and go by section. You can change every cell afterwards.\n\n${forms.map((f) => `${f.name}: ${f.about}`).join('\n')}`;
+    this.form.setAttribute('aria-label', 'Lay the song out in a common form');
+    this.form.addEventListener('change', () => {
+      const form = forms.find((f) => f.id === this.form.value);
+      this.form.value = '';
+      if (!form || !this.edit((code) => applyForm(code, form) ?? [], false)) return;
+      this.chosen = 0;
+      this.setOpen(true);
+      if (host.isPlaying()) host.playFrom(0);
     });
-    this.arrange.addEventListener('click', () => host.openArrange());
     const head = el('header', 'sm-head');
-    head.append(this.toggle, this.where, this.length, this.arrange);
+    head.append(this.toggle, this.where, this.length, this.form);
     this.setUpRuler();
-    this.root.append(head, this.note, this.grid);
+    this.root.append(head, this.note, this.tools, this.grid);
     new ResizeObserver(() => this.draw()).observe(this.grid);
 
     this.read(host.getCode());
@@ -121,6 +137,26 @@ export class SongMap {
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
+  }
+
+  /** Open it where a loop becomes a song. */
+  begin() {
+    this.setOpen(true);
+    // On a phone the open tool that led here covers the lower half of the page.
+    this.root.scrollIntoView({ block: phoneLayout?.matches ? 'start' : 'nearest' });
+    (this.form.hidden ? this.toggle : this.form).focus({ preventScroll: true });
+  }
+
+  say(text: string) {
+    this.notice = text;
+    this.render();
+  }
+
+  private setOpen(open: boolean) {
+    this.open = open;
+    this.notice = '';
+    localStorage.setItem(STORAGE, open ? 'open' : 'closed');
+    this.render();
   }
 
   /** Read the code about to run. The map only switches once it does run. */
@@ -136,6 +172,49 @@ export class SongMap {
     this.pending = undefined;
     this.pattern = pattern;
     this.show(song, code);
+  }
+
+  // ---- editing
+
+  /** Change the code in the editor. `sameSong` is for edits that point at a cell of the song on show. */
+  private edit(make: (code: string, song: Song) => Change[], sameSong = true): boolean {
+    const code = this.host.getCode();
+    const song = readSong(code);
+    if (!song) {
+      this.say("The code has a mistake in it, so the timeline can't change it. Fix that first.");
+      return false;
+    }
+    this.notice = '';
+    // The code was edited since it was last played: show that, instead of changing a cell that isn't there.
+    if (sameSong && outline(song) !== outline(this.song)) {
+      this.read(code);
+      return false;
+    }
+    const changes = make(code, song);
+    if (!changes.length) return false;
+    this.host.apply(changes);
+    this.read(this.host.getCode());
+    return true;
+  }
+
+  private toggleAt(lane: number, section: number) {
+    if (!this.edit((code, song) => toggleCell(code, song, lane, section))) return;
+    const { mask, src } = this.song!.lanes[lane];
+    this.point([mask ?? src], !phoneLayout?.matches);
+    this.unmark = window.setTimeout(() => this.marks.show([]), 2500);
+  }
+
+  private resize(bars: number) {
+    const i = this.chosen;
+    const { from } = this.song!.sections[i];
+    const was = this.host.isPlaying() ? this.position() : 0;
+    const before = this.song!.bars;
+    if (!this.edit((code, song) => resizeSection(code, song, i, bars))) return;
+    // Everything after the section moved, and so does the place that is playing.
+    const to = this.song!.sections[i].to;
+    const oldTo = to - (this.song!.bars - before);
+    const at = was < from ? was : was >= oldTo ? was + to - oldTo : Math.min(was, to - 1);
+    if (this.host.isPlaying()) this.host.playFrom(Math.floor(at));
   }
 
   // ---- reading
@@ -178,7 +257,7 @@ export class SongMap {
   /** Counts what each lane plays in every bar, a few milliseconds at a time. */
   private listen() {
     const { song, pattern } = this;
-    if (!song || !pattern || this.songMode) return;
+    if (!song || !pattern) return;
     const turn = ++this.reading;
     const fresh: LaneSound[] = song.lanes.map(() => ({ counts: [], max: 0, sample: null, sampleCount: 0, names: new Map() }));
     let bar = 0;
@@ -224,44 +303,74 @@ export class SongMap {
     if (!song) return;
     const looping = song.bars === 1;
     this.root.classList.toggle('open', this.open);
-    this.toggle.textContent = `${this.open ? '▾' : '▸'} Song map`;
+    this.toggle.textContent = `${this.open ? '▾' : '▸'} Timeline`;
     this.toggle.setAttribute('aria-expanded', String(this.open));
-    this.toggle.title = this.open ? 'Hide the parts' : 'Show every part on its own line';
+    this.toggle.title = this.open ? 'Hide the parts' : 'Show every part on its own line, to switch it on and off by section';
     this.toggle.disabled = looping;
-    this.arrange.hidden = song.form === 'song' && !this.songMode;
-    this.arrange.textContent = this.songMode ? 'Open Arrange' : 'Make it a song';
-    this.arrange.title = this.songMode ? 'Song mode is on there' : 'Open Arrange, where parts come and go by section';
-    this.note.hidden = !looping && !this.songMode;
-    if (this.songMode) {
-      this.note.textContent = 'Arrange is steering, and its sections are not in the code yet. Press Write into code there to see them here.';
-    } else {
-      this.note.replaceChildren('Every bar is the same. Swap a note for ', el('code', '', '<c2 eb2>'), ' and it takes turns, one per bar.');
-    }
+    this.form.hidden = !canLayOut(song) || (song.form === 'song' && !this.open);
+    this.note.hidden = !looping && !this.notice;
+    if (this.notice) this.note.textContent = this.notice;
+    else this.note.replaceChildren('Every bar is the same. Swap a note for ', el('code', '', '<c2 eb2>'), ' and it takes turns, one per bar.');
     this.grid.hidden = looping;
     this.blocks = [];
     this.strips = [];
-    const lit = document.activeElement?.closest('.sm-grid') === this.grid;
+    const focused = this.grid.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.at : undefined;
     this.grid.replaceChildren();
+    this.renderTools(song);
     if (looping) return;
 
     this.grid.append(el('span', 'sm-label sm-muted', 'bar'), this.ruler);
     this.fillRuler(song);
 
-    const sections = this.row(song.form === 'song' ? 'sections' : 'each bar', 'sm-sections', song.lanes.map((_, i) => i));
+    const isSong = song.form === 'song';
+    const sections = this.row(isSong ? 'sections' : 'each bar', 'sm-sections', song.lanes.map((_, i) => i));
     song.sections.forEach((s, i) => {
       const names = s.playing.map((l) => song.lanes[l].name);
       const who = names.length ? `${names.join(', ')} ${names.length === 1 ? 'plays' : 'play'}` : 'nothing plays';
+      const src = () => this.song?.sections[i]?.src ?? [];
+      if (!isSong) return void this.block(sections, s, s.name, `Bar ${s.name}: ${who}.`, src);
       const again = song.sections.findIndex((x) => x.key === s.key);
-      const repeats = song.form === 'song' && again < i ? ` Same parts as ${barsText(song.sections[again].from, song.sections[again].to)}.` : '';
-      const title = song.form === 'song' ? `${s.name}, ${barsText(s.from, s.to)}: ${who}.${repeats}` : `Bar ${s.name}: ${who}.`;
-      this.block(sections, s, s.name, title, () => this.song?.sections[i]?.src ?? []);
+      const repeats = again < i ? ` Same parts as ${barsText(song.sections[again].from, song.sections[again].to)}.` : '';
+      const b = this.block(sections, s, s.name, `${s.name}, ${barsText(s.from, s.to)}: ${who}.${repeats}`, src, {
+        hint: `${sectionTips[s.name] ?? ''}\n${isTouch ? 'Tap' : 'Click'} to go there.`,
+        run: () => {
+          this.chosen = i;
+          if (this.host.isPlaying()) this.jump(s.from);
+          if (this.host.isPlaying() || this.open) this.render();
+          else this.setOpen(true);
+        },
+      });
+      b.classList.toggle('chosen', this.open && !this.tools.hidden && i === this.chosen);
     });
 
-    if (this.open) song.lanes.forEach((lane, i) => this.lane(song, i, lane.main));
+    if (this.open) song.lanes.forEach((_, i) => this.lane(song, i));
     this.grid.append(this.over);
     this.over.replaceChildren(this.playhead, this.hoverLine);
-    if (lit) this.grid.querySelector<HTMLElement>('.sm-block')?.focus();
+    if (focused) this.grid.querySelector<HTMLElement>(`[data-at="${focused}"]`)?.focus({ preventScroll: true });
     this.draw();
+  }
+
+  /** How long the chosen section lasts. */
+  private renderTools(song: Song) {
+    this.tools.hidden = !this.open || !song.flexible || !hasCells(song);
+    if (this.tools.hidden) return;
+    this.chosen = Math.min(this.chosen, song.sections.length - 1);
+    const { name, from, to } = song.sections[this.chosen];
+    const button = (text: string, by: 0.5 | 2) => {
+      const bars = newLength(song, this.chosen, by);
+      const b = el('button', 'small', text);
+      b.type = 'button';
+      b.disabled = bars === null;
+      b.title = bars === null ? '' : `Make ${name} ${plural(bars, 'bar')} long`;
+      b.addEventListener('click', () => {
+        this.resize(bars!);
+        // The buttons were made anew; stay on the one that was pressed.
+        this.tools.querySelectorAll('button')[by === 2 ? 1 : 0]?.focus({ preventScroll: true });
+      });
+      return b;
+    };
+    this.tools.replaceChildren(el('b', '', name), el('span', '', plural(to - from, 'bar')), button('Halve', 0.5), button('Double', 2));
+    this.tools.append(el('span', 'sm-muted', `${isTouch ? 'Tap' : 'Click'} a cell to switch a part on or off there.`));
   }
 
   private row(label: string, cls: string, lanes: number[], onLabel?: () => void): HTMLElement {
@@ -279,13 +388,15 @@ export class SongMap {
     return row;
   }
 
-  private lane(song: Song, index: number, main: Structure | null) {
-    const { name, muted } = song.lanes[index];
+  private lane(song: Song, index: number) {
+    const lane = song.lanes[index];
+    const { name, muted, main } = lane;
     const row = this.row(name, 'sm-lane', [index], () => {
       const src = this.song?.lanes[index]?.src;
       if (src) this.goTo([src]);
     });
     row.classList.toggle('off', muted);
+    if (hasCells(song)) return this.cells(row, song, index);
     if (!main) {
       const src = () => (this.song ? [this.song.lanes[index].src] : []);
       return void this.block(row, { from: 0, to: song.bars }, '', `${name} plays the same bar over and over.`, src).classList.add('same');
@@ -298,8 +409,8 @@ export class SongMap {
       });
     }
     for (const s of steps) {
-      const off = s.off || !isOnAt(song.lanes[index], s.from);
-      const what = main.kind === 'gate' ? (off ? 'is silent' : 'plays') : off ? 'is silent' : `plays ${s.label}`;
+      const off = s.off || !isOnAt(lane, s.from);
+      const what = off ? 'is silent' : main.kind === 'gate' ? 'plays' : `plays ${s.label}`;
       const b = this.block(row, s, main.kind === 'gate' ? '' : s.label, `${name} ${what}, ${barsText(s.from, s.to)}.`, () => {
         const step = this.song?.lanes[index]?.main?.steps[s.at];
         return step ? [step.src] : [];
@@ -308,20 +419,52 @@ export class SongMap {
     }
   }
 
-  private block(row: HTMLElement, { from, to }: { from: number; to: number }, label: string, title: string, src: () => [number, number][]) {
+  /** One cell per section, to switch the part on or off there. */
+  private cells(row: HTMLElement, song: Song, index: number) {
+    const lane = song.lanes[index];
+    song.sections.forEach((s, i) => {
+      const { on, editable } = cellOf(lane, s);
+      const step = lane.main?.kind === 'section' ? stepAt(lane.main, s.from) : null;
+      const what = { all: 'plays', some: 'plays in some bars', none: 'is silent' }[on];
+      const src = () => {
+        const now = this.song?.lanes[index];
+        const from = now && (now.gates.find((g) => g.own) ?? now.main);
+        return !now ? [] : [from && from.kind !== 'steps' ? stepAt(from, s.from).src : now.src];
+      };
+      const act = editable ? { hint: `${isTouch ? 'Tap' : 'Click'} to switch it ${on === 'all' ? 'off' : 'on'}.`, run: () => this.toggleAt(index, i) } : undefined;
+      const b = this.block(row, s, step?.named && on !== 'none' ? step.label : '', `${lane.name} in ${s.name}, ${barsText(s.from, s.to)}: ${what}.`, src, act);
+      b.classList.toggle('off', on === 'none');
+      b.classList.toggle('some', on === 'some');
+      if (act) b.setAttribute('aria-pressed', { all: 'true', some: 'mixed', none: 'false' }[on]);
+    });
+  }
+
+  /** A block on a row. Without something of its own to do, a click goes to its code. */
+  private block(
+    row: HTMLElement,
+    { from, to }: { from: number; to: number },
+    label: string,
+    title: string,
+    src: () => [number, number][],
+    act = { hint: `${isTouch ? 'Tap' : 'Click'} to see the code.`, run: () => this.goTo(src()) },
+  ) {
     const bars = this.song!.bars;
     const b = el('button', 'sm-block');
     b.type = 'button';
     b.append(el('span', 'sm-name', label));
     b.style.left = `${(from / bars) * 100}%`;
     b.style.width = `${((to - from) / bars) * 100}%`;
-    b.title = `${title} ${isTouch ? 'Tap' : 'Click'} to see the code.`;
+    b.title = `${title} ${act.hint}`;
     b.setAttribute('aria-label', title);
+    b.dataset.at = `${this.strips.length}-${row.childElementCount}`;
     // One Tab stop per row; the arrow keys move along it.
     b.tabIndex = row.querySelector('.sm-block') ? -1 : 0;
+    b.addEventListener('focus', () => {
+      for (const other of row.querySelectorAll<HTMLElement>('.sm-block')) other.tabIndex = other === b ? 0 : -1;
+    });
     b.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && this.point(src()));
     b.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && this.point([]));
-    b.addEventListener('click', () => this.goTo(src()));
+    b.addEventListener('click', act.run);
     row.append(b);
     this.blocks.push({ el: b, from, to });
     return b;
@@ -335,14 +478,12 @@ export class SongMap {
     const next = all[i + by];
     if (i < 0 || !next) return;
     e.preventDefault();
-    all[i].tabIndex = -1;
-    next.tabIndex = 0;
     next.focus();
   }
 
-  private point(ranges: [number, number][]) {
+  private point(ranges: [number, number][], reveal = false) {
     clearTimeout(this.unmark);
-    this.marks.show(ranges);
+    this.marks.show(ranges, reveal);
   }
 
   private goTo(ranges: [number, number][]) {
@@ -358,7 +499,9 @@ export class SongMap {
     if (!song) return;
     this.colors = song.lanes.map((_, i) => this.colorOf(i)).join();
     const dpr = window.devicePixelRatio || 1;
-    this.grid.querySelectorAll<HTMLElement>('button.sm-label').forEach((l, i) => l.style.setProperty('--lane', this.colorOf(i)));
+    this.grid.querySelectorAll<HTMLElement>('button.sm-label').forEach((l, i) => {
+      for (const e of [l, l.nextElementSibling as HTMLElement]) e.style.setProperty('--lane', this.colorOf(i));
+    });
     for (const { canvas, lanes } of this.strips) {
       const w = Math.round(canvas.clientWidth * dpr);
       const h = Math.round(canvas.clientHeight * dpr);
@@ -402,7 +545,7 @@ export class SongMap {
       const bar = barAt(e);
       this.hoverLine.style.left = `${(bar / (this.song?.bars ?? 1)) * 100}%`;
       this.hoverLine.classList.add('show');
-      ruler.title = this.songMode ? 'Arrange is steering: click a section name there to jump' : `Play from bar ${bar + 1}`;
+      ruler.title = `Play from bar ${bar + 1}`;
     });
     ruler.addEventListener('pointerleave', () => this.hoverLine.classList.remove('show'));
     ruler.addEventListener('click', (e) => this.jump(barAt(e)));
@@ -415,7 +558,7 @@ export class SongMap {
   }
 
   private jump(bar: number) {
-    if (!this.songMode) this.host.playFrom(bar);
+    this.host.playFrom(bar);
   }
 
   private fillRuler(song: Song) {
@@ -440,13 +583,6 @@ export class SongMap {
   }
 
   private frame(at: number) {
-    if (this.songMode !== this.host.isSongMode()) {
-      this.songMode = !this.songMode;
-      this.reading++;
-      this.sounds = [];
-      this.render();
-      this.listen();
-    }
     const { song } = this;
     if (!song || this.root.hidden) return;
 
@@ -457,7 +593,7 @@ export class SongMap {
     }
 
     const past = song.drifts && this.host.now() >= song.bars;
-    const playing = this.host.isPlaying() && !this.songMode && !past;
+    const playing = this.host.isPlaying() && !past;
     const pos = this.position();
     this.playhead.hidden = !playing;
     if (playing) this.playhead.style.left = `${(pos / song.bars) * 100}%`;
@@ -466,7 +602,7 @@ export class SongMap {
 
     const bar = Math.floor(pos);
     const section = song.sections.find((s) => pos < s.to - 1e-6) ?? song.sections[0];
-    let where = past && this.host.isPlaying() && !this.songMode ? 'Parts have drifted past the map' : '';
+    let where = past && this.host.isPlaying() ? 'Parts have drifted past the timeline' : '';
     if (playing && song.bars > 1) {
       where =
         song.form === 'song'
@@ -480,7 +616,6 @@ export class SongMap {
   }
 
   private lengthText(song: Song): string {
-    if (this.songMode) return '';
     if (song.drifts) return `first ${song.bars} bars`;
     const text = song.form === 'song' ? plural(song.bars, 'bar') : `${song.bars}-bar loop`;
     // The tempo is only known once the code has run.

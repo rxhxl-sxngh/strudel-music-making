@@ -1,7 +1,9 @@
 import { StateEffect, StateField, type Range } from '@codemirror/state';
-import { Decoration, EditorView, type DecorationSet } from '@codemirror/view';
+import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view';
 import { playEvents, type Preview } from '../audio/playEvents';
-import { cardById, cards, type Card } from './cards.ts';
+import type { Plan } from '../sounds/insert.ts';
+import { cardById, cardFor, cards, type Card } from './cards.ts';
+import { layerHelp, layerSpots, type OfferedTry } from './layerHelp.ts';
 import { artPicture, eventPictures, toEvents, type PicHost } from './picture.ts';
 import { findSpots, spotAt, type Spot } from './spots.ts';
 import './concepts.css';
@@ -10,6 +12,9 @@ import './concepts.css';
  * Concept cards: rest the mouse on a Strudel function (or tap it on a phone)
  * to see what it does as code you already know, with a before/after picture.
  * F1 opens the card for whatever the cursor is on.
+ *
+ * Every named or `$:` layer also has a "?" after its label, with help for the
+ * layer as a whole.
  */
 
 const HOVER_DELAY = 450;
@@ -28,6 +33,8 @@ export interface ConceptHost extends PicHost {
   /** Sounds one event now-ish. `at` is on the clock that `audioTime` reads. */
   playHap(hap: any, at: number, cps: number): void;
   audioTime(): number;
+  /** Changes the song, as one undoable step, and plays the change if the song is playing. */
+  apply(plan: Plan): void;
   /** Starts the audio engine; resolves when it can play. Called from a click. */
   startAudio(): Promise<void>;
 }
@@ -38,12 +45,36 @@ const spotsField = StateField.define<{ spots: Spot[]; marks: DecorationSet }>({
   provide: (f) => EditorView.decorations.from(f, (v) => v.marks),
 });
 
+/** The "?" after a layer's label. The mark itself is drawn by CSS, so it never ends up in the code's text. */
+class HelpMark extends WidgetType {
+  private from: number;
+
+  constructor(from: number) {
+    super();
+    this.from = from;
+  }
+
+  eq(other: HelpMark) {
+    return other.from === this.from;
+  }
+
+  toDOM() {
+    const mark = el('span', 'cc-spot cc-help');
+    mark.dataset.cc = String(this.from);
+    mark.setAttribute('role', 'button');
+    mark.setAttribute('aria-label', 'Help with this layer');
+    return mark;
+  }
+}
+
 function scan(code: string) {
-  const spots = findSpots(code);
-  const marks: Range<Decoration>[] = spots.map((s) =>
+  const layers = layerSpots(code);
+  const functions = findSpots(code);
+  const marks: Range<Decoration>[] = functions.map((s) =>
     Decoration.mark({ class: s.symbol ? 'cc-spot cc-symbol' : 'cc-spot', attributes: { 'data-cc': String(s.from) } }).range(s.from, s.to),
   );
-  return { spots, marks: Decoration.set(marks) };
+  for (const s of layers) marks.push(Decoration.widget({ widget: new HelpMark(s.from), side: -1 }).range(s.layer!));
+  return { spots: [...layers, ...functions], marks: Decoration.set(marks, true) };
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) {
@@ -133,6 +164,13 @@ export class ConceptCards {
       this.cancelPending();
       if (e.pointerType !== 'touch') this.close();
     });
+    // The "?" is a button, so it doesn't make anyone wait, and it doesn't move the cursor.
+    const help = (e: Event) => ((e.target as Element).closest?.('.cc-help') ? this.spotOf(e.target) : null);
+    dom.addEventListener('mousedown', (e) => void (help(e) && e.preventDefault()));
+    dom.addEventListener('click', (e) => {
+      const spot = help(e);
+      if (spot) this.open(spot);
+    });
   }
 
   private bindTouch(dom: HTMLElement) {
@@ -200,12 +238,23 @@ export class ConceptCards {
     this.spot = null;
   }
 
+  /** The card of a function or symbol, by name, next to whatever on the page asked for it. */
+  show(name: string, near: Element) {
+    const card = cardFor(name);
+    if (!card) return;
+    const at = near.getBoundingClientRect();
+    this.reveal(null, matchMedia('(pointer: coarse)').matches);
+    this.fill(card, name);
+    this.place(at);
+    this.card.focus({ preventScroll: true });
+  }
+
   private open(spot: Spot, sheet = false) {
     const card = cardById.get(spot.card);
-    if (!card) return;
+    if (!card && spot.layer === undefined) return;
     this.reveal(spot, sheet);
-    const name = this.view.state.sliceDoc(spot.from, spot.to);
-    this.fill(card, spot.symbol ? undefined : name);
+    if (card) this.fill(card, spot.symbol ? undefined : this.view.state.sliceDoc(spot.from, spot.to));
+    else this.fillLayer(spot);
     this.place();
     // Keep the tapped word in the strip of editor above the sheet.
     if (sheet) this.view.dispatch({ effects: EditorView.scrollIntoView(spot.from, { y: 'start', yMargin: 4 }) });
@@ -229,12 +278,12 @@ export class ConceptCards {
   }
 
   /** Under the word if there is room, above it otherwise, and always on screen. */
-  private place() {
+  private place(anchor?: DOMRect) {
     if (this.card.classList.contains('sheet')) {
       this.card.removeAttribute('style');
       return;
     }
-    const at = this.view.coordsAtPos(this.spot?.from ?? this.view.state.selection.main.head) ?? this.view.dom.getBoundingClientRect();
+    const at = anchor ?? this.view.coordsAtPos(this.spot?.from ?? this.view.state.selection.main.head) ?? this.view.dom.getBoundingClientRect();
     const { offsetWidth: w, offsetHeight: h } = this.card;
     const gap = 6;
     const left = Math.max(8, Math.min(at.left - 12, innerWidth - w - 8));
@@ -284,6 +333,16 @@ export class ConceptCards {
     });
 
     const foot = el('footer', 'cc-foot');
+    const from = this.spot;
+    if (from?.layer !== undefined) {
+      const back = el('button', 'cc-chip cc-back', `‹ ${this.view.state.sliceDoc(from.from, from.to - 1).trim()}`);
+      back.addEventListener('click', () => {
+        this.fillLayer(from);
+        this.place();
+        this.card.focus({ preventScroll: true });
+      });
+      foot.append(back);
+    }
     for (const id of card.see ?? []) foot.append(this.chip(cardById.get(id)!));
     const index = el('button', 'cc-all', 'All cards');
     index.addEventListener('click', () => {
@@ -316,6 +375,49 @@ export class ConceptCards {
     }
   }
 
+  /** What a layer is for, what is particular about it, and edits to try. */
+  private fillLayer(spot: Spot) {
+    this.generation++;
+    this.stopPreview();
+    const help = layerHelp(this.view.state.doc.toString(), spot.layer!);
+    if (!help) return this.close();
+    const body: HTMLElement[] = [this.head(el('strong', 'cc-name', help.title), ''), el('p', 'cc-text', help.about)];
+    for (const note of help.notes) {
+      const row = el('div', 'cc-note');
+      row.append(el('code', '', note.at), el('p', '', note.say));
+      body.push(row);
+    }
+    if (help.tries.length) body.push(el('div', 'cc-label', 'Try'), ...help.tries.map((t, i) => this.tryRow(t, i, spot)));
+    if (help.used.length) {
+      const used = el('div', 'cc-group');
+      used.append(...help.used.map((u) => this.chip(u.card, u.name)));
+      body.push(el('div', 'cc-label', 'Used in this layer'), used);
+    }
+    this.card.replaceChildren(...body);
+    this.card.scrollTop = 0;
+  }
+
+  private tryRow(t: OfferedTry, index: number, spot: Spot) {
+    const row = el('div', 'cc-try');
+    const button = el('button', 'cc-do', t.done ? 'Change back' : 'Try it');
+    button.addEventListener('click', () => {
+      this.host.apply(t.plan);
+      // The label is above the change, so it is still where it was.
+      const now = this.view.state.field(spotsField).spots.find((s) => s.from === spot.from && s.layer !== undefined);
+      if (!now) return this.close();
+      this.card.hidden = false;
+      this.spot = now;
+      this.fillLayer(now);
+      this.card.querySelectorAll<HTMLElement>('.cc-do')[index]?.focus({ preventScroll: true });
+    });
+    const change = el('code');
+    if (t.from) change.append(el('del', '', t.from), ' → ');
+    change.append(el('ins', '', t.to));
+    row.append(el('span', '', t.say), button, change);
+    row.classList.toggle('done', t.done);
+    return row;
+  }
+
   private fillIndex() {
     this.generation++;
     this.stopPreview();
@@ -329,11 +431,11 @@ export class ConceptCards {
     this.card.scrollTop = 0;
   }
 
-  private chip(card: Card) {
-    const b = el('button', 'cc-chip', card.names[0]);
+  private chip(card: Card, name = card.names[0]) {
+    const b = el('button', 'cc-chip', name);
     b.title = card.title;
     b.addEventListener('click', () => {
-      this.fill(card);
+      this.fill(card, name);
       this.place();
       // The chip that had the focus is gone; keep it in the card for keyboard users.
       this.card.focus({ preventScroll: true });

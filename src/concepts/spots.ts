@@ -8,6 +8,8 @@ export interface Spot {
   card: string;
   /** Mini-notation symbol inside a string, rather than a function name. */
   symbol: boolean;
+  /** For the label of a layer: where its expression starts. It opens help with the layer instead of a card. */
+  layer?: number;
 }
 
 // Comments and strings, in one pass so that quotes in comments and slashes in strings don't confuse it.

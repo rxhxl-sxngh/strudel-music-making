@@ -29,7 +29,8 @@ for (const [what, replace] of [
     await page.locator('.starter-card').first().click();
   }],
   ['an example', async (page) => {
-    await page.locator('#example').selectOption({ index: 1 });
+    await page.locator('#new-song').click();
+    await page.locator('.starter-small button').nth(1).click();
   }],
 ] as [string, (page: import('@playwright/test').Page) => Promise<void>][]) {
   test(`the song ${what} replaced is still there`, async ({ app, page }) => {

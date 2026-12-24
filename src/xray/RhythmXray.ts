@@ -96,13 +96,13 @@ export class RhythmXray {
       localStorage.setItem(STORAGE, collapsed ? 'collapsed' : 'open');
     });
     const title = el('span', 'xray-title', 'Rhythm x-ray');
-    title.title = 'How the "quoted pattern" at your cursor splits one loop';
+    title.title = 'How the "quoted pattern" at your cursor splits one bar';
     this.head.append(toggle, title, this.srcEl, this.metaEl, this.loopsEl);
 
     this.clock.append(this.hand);
     this.lanes.append(this.playhead);
     this.body.append(this.lanes, this.clock);
-    this.empty.innerHTML = 'Click inside a <code>"quoted pattern"</code> in the code to see how it splits the loop.';
+    this.empty.innerHTML = 'Click inside a <code>"quoted pattern"</code> in the code to see how it splits the bar.';
     root.append(this.head, this.empty, this.body, this.detail, this.notesEl);
     this.showEmpty(true);
 
@@ -254,8 +254,8 @@ export class RhythmXray {
 
     const loopSec = 1 / Math.max(0.01, this.host.cps());
     const playing = this.host.isPlaying();
-    const repeat = x.period === 1 ? 'same every loop' : x.period ? `repeats every ${x.period} loops` : 'changes every loop';
-    this.metaEl.textContent = x.error ? '' : `${playing ? 'now ' : ''}loop ${x.cycle + 1} · ${repeat}${stale ? ' · last pattern you picked' : ''}`;
+    const repeat = x.period === 1 ? 'same every bar' : x.period ? `repeats every ${x.period} bars` : 'changes every bar';
+    this.metaEl.textContent = x.error ? '' : `${playing ? 'now ' : ''}bar ${x.cycle + 1} · ${repeat}${stale ? ' · last pattern you picked' : ''}`;
 
     // Loop chips: step through the loops of a pattern that changes, while stopped.
     this.loopsEl.replaceChildren();
@@ -263,7 +263,7 @@ export class RhythmXray {
     if (!playing && !x.error && loops > 1) {
       for (let k = 0; k < loops; k++) {
         const b = el('button', k === x.cycle % loops ? 'on' : '', String(k + 1));
-        b.title = `Show loop ${k + 1}`;
+        b.title = `Show bar ${k + 1}`;
         b.addEventListener('click', () => (this.pinnedLoop = k));
         this.loopsEl.append(b);
       }
@@ -283,12 +283,12 @@ export class RhythmXray {
     this.lanes.replaceChildren();
     const ruler = el('div', 'xray-ruler');
     for (const g of x.grid) {
-      const tick = el('span', '', g === 0 ? '0' : g === 1 ? '1 loop' : fraction(g));
+      const tick = el('span', '', g === 0 ? '0' : g === 1 ? '1 bar' : fraction(g));
       tick.style.left = `${g * 100}%`;
       tick.classList.toggle('end', g === 1);
       ruler.append(tick);
     }
-    ruler.title = `One loop is ${loopSec.toFixed(2)} s at this tempo`;
+    ruler.title = `One bar is ${loopSec.toFixed(2)} s at this tempo`;
     this.lanes.append(ruler);
 
     const tree = el('div', 'xray-tree');
@@ -313,7 +313,7 @@ export class RhythmXray {
     const laneCount = Math.max(1, Math.min(laneEnds.length, 6));
     const laneH = Math.max(10, 28 / laneCount);
     evRow.style.height = `${laneCount * laneH + 4}px`;
-    evRow.title = 'What actually plays in this loop';
+    evRow.title = 'What actually plays in this bar';
     for (const { e, lane } of placed) {
       if (lane >= laneCount) continue;
       const c = this.color(e.atom);
@@ -323,7 +323,7 @@ export class RhythmXray {
       block.style.top = `${2 + lane * laneH}px`;
       block.style.height = `${laneH - 2}px`;
       block.style.setProperty('--c', c);
-      block.title = `${e.label}: starts at ${fraction(e.from) === 'the whole loop' ? '1' : e.from === 0 ? '0' : fraction(e.from)}, lasts ${fraction(e.to - e.from)}${e.onset ? '' : ' (started in an earlier loop)'}`;
+      block.title = `${e.label}: starts at ${fraction(e.from) === 'the whole bar' ? '1' : e.from === 0 ? '0' : fraction(e.from)}, lasts ${fraction(e.to - e.from)}${e.onset ? '' : ' (started in an earlier bar)'}`;
       if (laneH >= 14 && e.to - e.from > 0.03) block.textContent = e.label;
       if (e.atom !== null) {
         const atom = e.atom;
@@ -335,7 +335,7 @@ export class RhythmXray {
       evRow.append(block);
       this.lit.push({ node: block, windows: [[e.from, e.to]], on: false });
     }
-    if (!x.events.length) evRow.append(el('span', 'xray-silent', 'silent this loop'));
+    if (!x.events.length) evRow.append(el('span', 'xray-silent', 'silent this bar'));
     this.lanes.append(evRow, this.playhead);
 
     // ---- cycle clock
@@ -371,7 +371,7 @@ export class RhythmXray {
     const calls = timingCallsAfter(this.code, s);
     this.detail.dataset.idle = calls.length
       ? `Heads up: ${calls.map((c) => `.${c}()`).join(', ')} later in the code changes this timing. The x-ray shows the string by itself.`
-      : `Hover a box for details. Click one to find it in your code. One loop is ${loopSec.toFixed(2)} s.`;
+      : `Hover a box for details. Click one to find it in your code. One bar is ${loopSec.toFixed(2)} s.`;
     this.detail.classList.toggle('warn', calls.length > 0);
     this.detail.textContent = this.detail.dataset.idle;
 

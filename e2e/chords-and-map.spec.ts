@@ -49,7 +49,7 @@ test('trying chords over the song quiets the parts they replace, also a soloed o
   expect(await app.code()).toBe(SONG);
 });
 
-test('the song map has the colours of the layers, before and after Play', async ({ app }) => {
+test('the timeline has the colours of the layers, before and after Play', async ({ app }) => {
   await app.open({ song: SONG });
   await app.page.locator('.sm-toggle').click();
   const before = await mapColors(app);
@@ -60,7 +60,7 @@ test('the song map has the colours of the layers, before and after Play', async 
   expect(await mapColors(app)).toEqual(before);
 });
 
-test('the song map plays from a bar', async ({ app }) => {
+test('the timeline plays from a bar', async ({ app }) => {
   await app.open({ song: SONG });
   const ruler = app.page.locator('.sm-ruler');
   const box = (await ruler.boundingBox())!;
@@ -69,11 +69,12 @@ test('the song map plays from a bar', async ({ app }) => {
   expect(await app.page.evaluate(() => (window as any).strudelEditor.repl.scheduler.now())).toBeGreaterThan(5.5);
 });
 
-test('neither the song map nor inserted chords start a shared song', async ({ app, page }) => {
+test('neither the timeline nor inserted chords start a shared song', async ({ app, page }) => {
   await app.open({ path: `#${await encodeSong({ code: SONG, name: '', view: '' })}` });
   expect(await app.code()).toBe(SONG);
   await page.locator('.sm-ruler').click();
   await page.locator('.sm-block').first().click();
+  await page.locator('.sm-lane .sm-block').first().click();
   await app.openTab('chords');
   await page.locator('.chd-tray button:visible').last().click();
   expect(await app.code()).toContain('chords2:');

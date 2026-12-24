@@ -1,20 +1,16 @@
 # Layer panel
 
 Lists the parts of the running Strudel pattern (each `$:` / `name:` block, or
-each argument of a top-level `stack(...)`), with mute and solo toggles and an
-activity display, so you can watch a song build up.
+each argument of a top-level `stack(...)`) as chips, with mute and solo toggles.
+When each part plays over the song is on the timeline (`src/songmap/`).
 
-Each row shows:
+Each chip shows:
 
 - **Name**: the block label, a `// comment` next to the part, or a name guessed
   from the code (shown in *italics*). Click it to run `onSelectLayer`.
 - **M / S**: mute and solo. They apply live, without re-evaluating, and survive
   edits as long as the part keeps its label or name.
 - **Meter**: flashes on each note onset, scaled by `gain` / `velocity`.
-- **Strip**: on the left, how many events each of the last 16 cycles had (so
-  you see parts enter and drop out); on the right, the current cycle's events
-  with a playhead.
-- **n/cyc**: events in the current cycle.
 
 ## Wiring it into a StrudelMirror
 

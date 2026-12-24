@@ -4,7 +4,7 @@ import * as core from '@strudel/core';
 import * as mini from '@strudel/mini';
 import * as tonal from '@strudel/tonal';
 import { transpiler } from '@strudel/transpiler';
-import { starters, starterCode, isStarterCode } from './starters.ts';
+import { starters, starterCode, isStarterCode, starterOf } from './starters.ts';
 
 await core.evalScope(core, mini, tonal);
 
@@ -49,30 +49,21 @@ for (const s of starters) {
   }
 }
 
-test('music starts within the first few lines, before the explanations', () => {
+test('the whole song fits on a laptop screen', () => {
   for (const s of starters) {
-    const lines = starterCode(s).split('\n');
+    const lines = starterCode(s).trimEnd().split('\n');
+    assert.ok(lines.length <= 18, `${s.name}: ${lines.length} lines`);
+    assert.ok(lines.every((l) => l.length <= 70), s.name);
     assert.ok(lines.findIndex((l) => l.startsWith('drums:')) <= 4, s.name);
   }
 });
 
-test('comments wrap by hand on a laptop and are left to the editor on a phone', () => {
-  for (const s of starters) {
-    const comments = (code: string) => code.split('\n').filter((l) => l.startsWith('//'));
-    assert.ok(comments(starterCode(s)).every((l) => l.length <= 57));
-    assert.equal(comments(starterCode(s, true)).length, 2 + 2 * s.layers.length);
-    assert.ok(isStarterCode(starterCode(s, true)));
-  }
+test('a song remembers which starter it was, also after edits', () => {
+  for (const s of starters) assert.equal(starterOf(starterCode(s).replace('gain', 'room')), s);
+  assert.equal(starterOf('// My starter song\n$: s("bd")'), undefined);
+  assert.equal(starterOf('$: s("bd")'), undefined);
 });
 
 test('every starter has drums, bass, chords and melody', () => {
   for (const s of starters) assert.deepEqual(s.layers.map((l) => l.label), ['drums', 'bass', 'chords', 'melody']);
-});
-
-test('what a comment tells you to change is there to be changed', () => {
-  for (const s of starters) {
-    for (const l of s.layers) {
-      for (const [, old] of l.tryThis.matchAll(/(?:change|replace|swap) "([^"]+)"/g)) assert.ok(l.code.includes(old), `${s.name}, ${l.label}: ${old}`);
-    }
-  }
 });

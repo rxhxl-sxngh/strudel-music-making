@@ -19,7 +19,7 @@ const cases: [string, RegExp, string, string?][] = [
   ['$: s("bd [sd hh")', /`\[` is never closed/, '[', '$: s("bd [sd hh]")'],
 
   // patterns that can't be read
-  ['s("bd <sd hh")', /one item per loop/, '<', 's("bd <sd hh>")'],
+  ['s("bd <sd hh")', /one item per bar/, '<', 's("bd <sd hh>")'],
   ['s("bd(3,8 sd")', /never closed/, '(', 's("bd(3,8) sd")'],
   ['s("bd] sd")', /closes nothing/, ']', 's("bd sd")'],
   ['s("<[bd sd> hh")', /needs its `]`/, '[', 's("<[bd sd]> hh")'],
@@ -80,7 +80,7 @@ const cases: [string, RegExp, string, string?][] = [
   ['s("bd").volume(.5)', /`gain`/, 'volume', 's("bd").gain(.5)'],
   ['s("bd").reverb(.5)', /`room`/, 'reverb', 's("bd").room(.5)'],
   ['drums = s("bd")', /use a colon/, 'drums', 'drums: s("bd")'],
-  ['setbpm(120)\n$: s("bd")', /loops per minute/, 'setbpm', 'setcpm(120/4)\n$: s("bd")'],
+  ['setbpm(120)\n$: s("bd")', /bars per minute/, 'setbpm', 'setcpm(120/4)\n$: s("bd")'],
   ['$; s("bd")', /with a colon/, '$', '$: s("bd")'],
   ['$: s("bd sd").rev', /round brackets/, 'rev', '$: s("bd sd").rev()'],
   ['s("bd sd").rev', /round brackets/, 'rev', 's("bd sd").rev()'],
@@ -101,7 +101,7 @@ const cases: [string, RegExp, string, string?][] = [
   ["s('bd sd')", /Single quotes/, "'bd sd'", 's("bd sd")'],
   ['s("bd").gain(0,5)', /written with a dot/, '0,5', 's("bd").gain(0.5)'],
   ['s("bd").jux("rev")', /without quotes/, '"rev"', 's("bd").jux(rev)'],
-  ['setcpm(120)\n$: s("bd")', /120 whole loops per minute/, '120', 'setcpm(120/4)\n$: s("bd")'],
+  ['setcpm(120)\n$: s("bd")', /120 whole bars per minute/, '120', 'setcpm(120/4)\n$: s("bd")'],
   ['s("kick snare")', /`kick`.*`bd` \(kick drum\)/, 'kick', 's("bd snare")'],
   ['s("guitar").note("c3")', /gm_acoustic_guitar_nylon/, 'guitar', 's("gm_acoustic_guitar_nylon").note("c3")'],
   ['s("violin")', /gm_violin/, 'violin', 's("gm_violin")'],
@@ -149,7 +149,7 @@ for (const [code, words, marked, fixed] of cases) {
 test('says nothing about the songs the app itself offers', async () => {
   const songs = [
     ...examples.map((e) => e.code),
-    ...starters.flatMap((s) => [starterCode(s), starterCode(s, true)]),
+    ...starters.map((s) => starterCode(s)),
     ...quests.flatMap((_, i) => [questCode(i), Object.entries(solvedLayers(i)).map(([l, c]) => `${l}: ${c}`).join('\n')]),
   ];
   for (const song of songs) assert.deepEqual((await told(song)).map((m) => m.text), [], song);

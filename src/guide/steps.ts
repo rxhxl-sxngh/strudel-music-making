@@ -1,7 +1,7 @@
-import type { Role } from '../arrange/model.ts';
 import { bassBody, bassNote, songChords } from '../chords/insert.ts';
 import { parseChord } from '../chords/theory.ts';
 import type { Key } from '../key/songKey.ts';
+import type { Role } from '../songmap/roles.ts';
 import { freeLabel, newLayer, type Change, type Plan } from '../sounds/insert.ts';
 import { developsLater, LAST_MASK, moves, time, varies, type Origin, type Part, type Reading } from './read.ts';
 
@@ -29,13 +29,13 @@ export const STAGES: { id: Stage; name: string; about: string }[] = [
   { id: 'done', name: 'Finished', about: 'Named, shared or recorded' },
 ];
 
-export type Tab = 'arrange' | 'chords' | 'shape' | 'jam' | 'takes' | 'sounds';
+export type Tab = 'chords' | 'shape' | 'jam' | 'takes' | 'sounds';
 
 export type Action =
   | { kind: 'open'; label: string; tab: Tab }
   | { kind: 'show'; label: string; from: number; to: number }
-  | { kind: 'edit'; label: string; /** The code it writes. */ preview: string; plan: Plan; /** A tool to continue in. */ then?: Tab }
-  | { kind: 'share' | 'record' | 'new'; label: string };
+  | { kind: 'edit'; label: string; /** The code it writes. */ preview: string; plan: Plan }
+  | { kind: 'timeline' | 'share' | 'record' | 'new'; label: string };
 
 export interface Step {
   id: string;
@@ -43,8 +43,10 @@ export interface Step {
   title: string;
   /** What in your code this is about. */
   see: string;
-  /** Why it helps, in terms a programmer knows. */
+  /** Why it helps, in terms a programmer knows. What a function does is left to its card. */
   why: string;
+  /** Functions the step uses, which have a concept card. */
+  cards?: string[];
   actions: Action[];
   /** Said once it is done. */
   won: string;
@@ -52,8 +54,6 @@ export interface Step {
 
 export interface Context {
   key: Key;
-  /** Arrange is playing sections that aren't in the code yet. */
-  songMode: boolean;
 }
 
 const ORIGINS: Record<Origin, string> = { quests: 'the quests', starter: 'the starter', example: 'the example' };
@@ -67,7 +67,7 @@ function change(c: Change, label: string): Plan {
   return { kind: 'replace', changes: [c], select: { from: c.from + lead, to: c.from + c.insert.length }, label };
 }
 
-/** Chains a call onto a part. It goes before a closing mask, so Arrange still finds that one at the end. */
+/** Chains a call onto a part. It goes before a closing mask, so the timeline still finds that one at the end. */
 function chain(part: Part, call: string, label: string): Action {
   const mask = LAST_MASK.exec(part.text);
   const at = part.start + (mask ? mask.index : part.end - part.start);
@@ -157,7 +157,7 @@ export function stepsFor(r: Reading, ctx: Context): Step[] {
       stage: 'loop',
       title: 'Play a melody over it',
       see: `${have} There is nothing to hum yet.`,
-      why: 'Jam only gives you the notes of your key, so every key you press is a valid index. Play along until something sticks, then capture it as code.',
+      why: 'Jam only offers notes that fit your song, so nothing you press sounds out of place. Play along until something sticks, then capture it as code.',
       actions: [{ kind: 'open', label: 'Open Jam', tab: 'jam' }],
       won: 'The loop has a melody.',
     });
@@ -212,64 +212,29 @@ export function stepsFor(r: Reading, ctx: Context): Step[] {
 
   const { sections } = song;
   const total = parts.length;
-  if (ctx.songMode) {
-    out.push({
-      id: 'write',
-      stage: 'song',
-      title: 'Commit your sections to the code',
-      see: 'Song mode is on in Arrange, but the sections only live in that panel.',
-      why: 'It is uncommitted state: a link you share, or an earlier take, would not have it. "Write into code" saves it as a .mask() on each part.',
-      actions: [{ kind: 'open', label: 'Open Arrange', tab: 'arrange' }],
-      won: 'The sections are in your code.',
-    });
-  } else if (song.form === 'loop') {
-    const canArrange = r.kind === 'labels' && total > 1;
-    const actions: Action[] = canArrange ? [{ kind: 'open', label: 'Lay it out in Arrange', tab: 'arrange' }] : [];
-    let see = `${total === 1 ? 'Your one part starts' : `All ${total} parts start together`} and the same ${count(Math.ceil(song.bars), 'bar')} (${time(r.seconds)}) ${song.bars > 1 ? 'repeat' : 'repeats'} forever.`;
-    if (r.kind === 'stack') {
-      see += ' They share one stack(), and Arrange needs each on its own line with a name, like drums: s("bd*4").';
-      actions.push({ kind: 'show', label: 'Show me the first one', from: parts[0].start, to: parts[0].end });
-    }
+  if (song.form === 'loop') {
     // One part alone has nothing to take away yet; the loop comes first.
     if (total > 1) {
       out.push({
         id: 'arrange',
         stage: 'song',
         title: 'Turn the loop into sections',
-        see,
+        see: `All ${total} parts start together and the same ${count(Math.ceil(song.bars), 'bar')} (${time(r.seconds)}) ${song.bars > 1 ? 'repeat' : 'repeats'} forever.`,
         why: 'This is while(true) with everything switched on. Producers write a song by taking parts away: each one gets a flag per section, so there is a quiet start and a moment where it all comes in. Do this before polishing, because it shows you what is missing.',
-        actions,
+        actions: [{ kind: 'timeline', label: 'Lay it out on the timeline' }],
         won: 'It has sections, so it is a song and no longer a loop.',
       });
     }
   } else {
-    const masks = parts.flatMap((p) => {
-      const m = LAST_MASK.exec(p.text);
-      return m ? [{ from: p.start + m.index, to: p.start + m.index + m[0].trimEnd().length, insert: '' }] : [];
-    });
-    const again: Action = { kind: 'open', label: 'Open Arrange', tab: 'arrange' };
+    const again: Action = { kind: 'timeline', label: 'Open the timeline' };
     if (r.seconds < 60 && !song.drifts) {
-      const line = r.kind === 'labels' ? /^[ \t]*\/\/[ \t]*song:.*\n(?:[ \t]*\n)?/m.exec(r.code) : null;
-      // The song line names sections that go away with the masks.
-      const changes: Change[] = [...masks, ...(line ? [{ from: line.index, to: line.index + line[0].length, insert: '' }] : [])].sort((a, b) => a.from - b.from);
       out.push({
         id: 'longer',
         stage: 'song',
         title: 'Give it room to grow',
         see: `It has ${count(sections.length, 'section')} and is over after ${time(r.seconds)}.`,
         why: 'Each section is a function call that returns too early. Eight bars is about what an ear needs to settle into something before the next change lands. Most songs run two to four minutes.',
-        actions:
-          r.kind === 'labels' && masks.length
-            ? [
-                {
-                  kind: 'edit',
-                  label: 'Clear the masks and lay it out again',
-                  preview: masks.map((m) => `- ${r.code.slice(m.from, m.to).trim()}`).join('\n'),
-                  plan: { kind: 'replace', changes, select: { from: changes[0].from, to: changes[0].from }, label: 'Clear the masks' },
-                  then: 'arrange',
-                },
-              ]
-            : [{ kind: 'show', label: 'Show me the lengths', from: sections[0].src[0]?.[0] ?? 0, to: sections[0].src[0]?.[1] ?? 0 }],
+        actions: song.flexible ? [again] : [{ kind: 'show', label: 'Show me the lengths', from: sections[0].src[0]?.[0] ?? 0, to: sections[0].src[0]?.[1] ?? 0 }],
         won: 'The song has room to breathe.',
       });
     } else if (!song.drifts && sections.length > 1) {
@@ -310,7 +275,8 @@ export function stepsFor(r: Reading, ctx: Context): Step[] {
       stage: 'detail',
       title: 'Break the pattern every fourth bar',
       see: `Your ${beat.name} part plays the same bar every time.`,
-      why: 'An ear caches what repeats and stops listening. One different bar in four is a cache miss, and it tells people a new round is about to start. lastOf(4, fn) is if (bar % 4 === 3).',
+      why: 'An ear caches what repeats and stops listening. One different bar in four is a cache miss, and it tells people a new round is about to start. You can do that with one more call.',
+      cards: ['lastOf'],
       actions: [
         chain(beat, '.lastOf(4, x => x.ply(2))', 'Play every hit twice'),
         chain(beat, '.lastOf(4, x => x.mask("1 1 1 0"))', 'Go silent on the last beat'),
@@ -344,7 +310,8 @@ export function stepsFor(r: Reading, ctx: Context): Step[] {
         stage: 'detail',
         title: 'Let a knob move',
         see: `Your ${p.name} part has ${m[0]}, the same brightness from the first bar to the last.`,
-        why: 'A constant can be a function of time. sine is a slow wave, range() maps it to two values, slow(16) makes one round take 16 bars. The notes repeat and the sound does not.',
+        why: 'A constant can be a function of time: here a slow wave that takes 16 bars to go up and down once. The notes repeat and the sound does not.',
+        cards: ['sine', 'range', 'slow'],
         actions: [
           {
             kind: 'edit',

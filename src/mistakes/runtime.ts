@@ -122,7 +122,7 @@ function explainMissing(code: string, ast: Node, name: string, known: Known): Mi
   if (TEMPO_WORDS.has(name.toLowerCase())) {
     const call = up?.type === 'CallExpression' && up.callee === where ? up : undefined;
     const bpm = call && code.slice(call.start, call.end).match(/\d+(\.\d+)?/)?.[0];
-    return stops('name', spot, 'Tempo is set in loops per minute. With four beats in a loop, that is the BPM divided by 4.', call ? [{ label: `Change to setcpm(${bpm ?? 120}/4)`, changes: [{ from: call.start, to: call.end, insert: `setcpm(${bpm ?? 120}/4)` }] }] : []);
+    return stops('name', spot, 'Tempo is set in bars per minute. With four beats in a bar, that is the BPM divided by 4.', call ? [{ label: `Change to setcpm(${bpm ?? 120}/4)`, changes: [{ from: call.start, to: call.end, insert: `setcpm(${bpm ?? 120}/4)` }] }] : []);
   }
 
   const inCall = up?.type === 'CallExpression' && up.arguments.includes(where);

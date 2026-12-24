@@ -26,7 +26,7 @@ for (const width of [360, 390, 412]) {
     test('every control and panel can be reached with a finger', async ({ app, page }) => {
       await app.open();
       for (const id of ['#new-song', '#stage-mode', '#record', '#share']) await (await app.topBarControl(id)).tap({ trial: true });
-      for (const tab of ['quests', 'arrange', 'chords', 'shape', 'jam', 'takes', 'sounds']) {
+      for (const tab of ['quests', 'chords', 'shape', 'jam', 'takes', 'sounds']) {
         const button = page.locator(`#dock [data-tab="${tab}"]`);
         await button.tap();
         await expect(button).toHaveAttribute('aria-selected', 'true');
@@ -36,11 +36,46 @@ for (const width of [360, 390, 412]) {
   });
 }
 
+test('the tools are next to the code, and leave room for it when open', async ({ app, page }) => {
+  await app.open({ song: Array(30).fill('// a long song').join('\n') });
+  const height = page.viewportSize()!.height;
+  for (const tab of ['quests', 'sounds', 'shape']) {
+    const button = page.locator(`#dock [data-tab="${tab}"]`);
+    await expect(button).toBeInViewport({ ratio: 1 });
+    await button.tap();
+    const [code, tool] = [(await page.locator('#editor').boundingBox())!, (await page.locator('#dock').boundingBox())!];
+    expect(Math.min(tool.y, code.y + code.height) - code.y, tab).toBeGreaterThan(height * 0.25);
+    expect(tool.height, tab).toBeGreaterThan(height * 0.35);
+  }
+  await page.locator('#dock-collapse').tap();
+  await expect(page.locator('#dock-body')).toBeHidden();
+  await page.locator('#test-canvas').scrollIntoViewIfNeeded();
+  await expect(page.locator('#guide-tab')).toBeInViewport({ ratio: 1 });
+});
+
+test('a quest stays in view next to its code', async ({ app, page }) => {
+  await app.open();
+  await page.locator('[data-test="hint-quests"]').tap();
+  await expect(page.locator('.quest-goal')).toBeInViewport({ ratio: 1 });
+  await expect(app.editor.locator('.cm-line').first()).toBeInViewport();
+  await page.reload();
+  await expect(page.locator('.quest-goal')).toBeInViewport({ ratio: 1 });
+});
+
 test('a tap plays the song, without bringing up the keyboard', async ({ app, page }) => {
   await app.open();
   await page.locator('#play').tap();
   await app.isPlaying();
   await app.makesSound();
+  await expect(app.editor).not.toBeFocused();
+});
+
+test('help with a layer opens under the code, without the keyboard', async ({ app, page }) => {
+  await app.open();
+  await page.locator('.cc-help').first().tap();
+  const box = (await page.locator('.cc-card').boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await expect(page.locator('.cc-help').first()).toBeInViewport();
   await expect(app.editor).not.toBeFocused();
 });
 
@@ -83,7 +118,7 @@ test('tapping a text field does not make an iPhone zoom in', async ({ app, page 
   await expect(page.locator('.share-url')).toHaveValue(/#song=/);
   await expect(page.locator('.share-name')).not.toBeFocused(); // the keyboard would cover the panel
   await page.keyboard.press('Escape');
-  for (const tab of ['chords', 'shape', 'jam', 'sounds', 'arrange']) {
+  for (const tab of ['chords', 'shape', 'jam', 'sounds']) {
     await app.openTab(tab);
     // Safari zooms in on a focused field whose text is smaller than 16px.
     const small = () =>
@@ -114,4 +149,28 @@ test('a finger can drag a number', async ({ app, page }) => {
   });
   expect(held).toEqual(Array(6).fill(true)); // the page must not scroll along
   await expect.poll(() => app.code()).toMatch(/hpf\((?!800\))\d+\)/);
+});
+
+test('the timeline can be laid out and changed with a finger', async ({ app, page }) => {
+  await app.open({ song: 'drums: s("bd*4")\nbass: note("c2*4").s("sawtooth")\n' });
+  await page.locator('.sm-form').selectOption('beat');
+  const cell = page.locator('.sm-lane').first().locator('.sm-block').first();
+  const box = (await cell.boundingBox())!;
+  expect(box.height).toBeGreaterThan(30);
+  expect(box.width).toBeGreaterThan(18);
+  await cell.tap();
+  await expect(cell).toHaveAttribute('aria-pressed', 'true');
+  expect(await app.code()).toContain('drums: s("bd*4")\n  .mask("<1!36 0!4>")');
+});
+
+test('the guide brings the timeline on screen, above the open guide', async ({ app, page }) => {
+  await app.open({
+    song: 'setcpm(30)\ndrums: s("bd*4")\nbass: note("<c2 g1>*4").s("sawtooth")\nchords: chord("<Cm Ab>").voicing().s("triangle")\nmelody: n("<0 2 4>*4").scale("C4:minor").s("square")\n',
+  });
+  await app.openTab('quests');
+  await page.locator('#dock [data-action="timeline"]').tap();
+  const form = (await page.locator('.sm-form').boundingBox())!;
+  const dock = (await page.locator('#dock').boundingBox())!;
+  expect(form.y).toBeGreaterThan(0);
+  expect(form.y + form.height).toBeLessThan(dock.y);
 });

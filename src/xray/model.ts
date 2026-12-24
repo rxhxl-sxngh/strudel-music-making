@@ -121,7 +121,7 @@ const num = (x: unknown): number => Number((x as { valueOf(): unknown })?.valueO
 const isRest = (s: string) => s === '~' || s === '-';
 
 export function fraction(x: number): string {
-  if (Math.abs(x - 1) < 1e-9) return 'the whole loop';
+  if (Math.abs(x - 1) < 1e-9) return 'the whole bar';
   for (let d = 2; d <= 64; d++) {
     const n = Math.round(x * d);
     if (n > 0 && Math.abs(n / d - x) < 1e-5) return `${n}/${d}`;
@@ -216,7 +216,7 @@ export function analyze(content: string, cycle = 0): Xray {
   };
   const playsIn = (atoms: number[], from: number, to: number) =>
     events.some((e) => e.atom !== null && atoms.includes(e.atom) && e.from < to - 1e-9 && e.to > from + 1e-9);
-  const span = (a: number, b: number) => `${fraction(b - a)} of the loop`;
+  const span = (a: number, b: number) => `${fraction(b - a)} of the bar`;
 
   /** Lays a pattern node out in [from, to); returns the last row it used. */
   const layoutPattern = (p: Ast, from: number, to: number, row: number): number => {
@@ -272,7 +272,7 @@ export function analyze(content: string, cycle = 0): Xray {
       const played = rest || playsIn([inner.location_.start.offset - 1], from, to);
       if (!played) {
         boxes[boxes.length - 1].skipped = true;
-        boxes[boxes.length - 1].title += ', but it is skipped this loop';
+        boxes[boxes.length - 1].title += ', but it is skipped this bar';
       }
       return row;
     }
@@ -281,9 +281,9 @@ export function analyze(content: string, cycle = 0): Xray {
     const count = inner.source_.length;
     const title =
       kind === 'alt'
-        ? `${label} plays one item per loop, taking turns`
+        ? `${label} plays one item per bar, taking turns`
         : kind === 'random'
-          ? `${label} picks one option at random each loop`
+          ? `${label} picks one option at random each bar`
           : kind === 'poly'
             ? `${label} steps through its items at its own speed, wrapping around`
             : align === 'stack'
@@ -360,7 +360,7 @@ export function analyze(content: string, cycle = 0): Xray {
     if (op.type_ === 'stretch') {
       boxes.push({
         from, to, row, kind: 'slow', label, src, atoms,
-        title: Number.isFinite(amount) ? `${label} stretches ${innerLabel} over ${amount} loops, so each loop plays part of it` : `${label} slows ${innerLabel} down`,
+        title: Number.isFinite(amount) ? `${label} stretches ${innerLabel} over ${amount} bars, so each bar plays part of it` : `${label} slows ${innerLabel} down`,
       });
       return row;
     }
@@ -422,7 +422,7 @@ function explain(ast: Ast, content: string, text: (loc: Ast) => string, stripOps
 
   const rootAlign = ast.arguments_?.alignment;
   if (rootAlign === 'stack') {
-    add('layers', ',', `The commas make ${ast.source_.length} layers that play at the same time, like Promise.all. Each layer gets the whole loop.`);
+    add('layers', ',', `The commas make ${ast.source_.length} layers that play at the same time, like Promise.all. Each layer gets the whole bar.`);
   }
   const describeSeq = (p: Ast, where: string) => {
     if (p.arguments_?.alignment !== 'fastcat' && p.arguments_?.alignment !== undefined) return;
@@ -434,11 +434,11 @@ function explain(ast: Ast, content: string, text: (loc: Ast) => string, stripOps
       `"${content.trim()}"`,
       weighted
         ? `${where}is split into ${total} equal slices of time. Each item gets one slice unless it says otherwise.`
-        : `${where}is split into ${total} equal steps, one per item, so each step is ${fraction(1 / total)} of the loop. Add an item and every step gets shorter.`,
+        : `${where}is split into ${total} equal steps, one per item, so each step is ${fraction(1 / total)} of the bar. Add an item and every step gets shorter.`,
     );
   };
   if (rootAlign === 'stack') ast.source_.forEach((lane: Ast) => describeSeq(lane, 'Each layer '));
-  else describeSeq(ast, 'The loop ');
+  else describeSeq(ast, 'The bar ');
 
   const visit = (node: Ast, depth: number) => {
     if (!node || typeof node !== 'object') return;
@@ -453,9 +453,9 @@ function explain(ast: Ast, content: string, text: (loc: Ast) => string, stripOps
       const a = op.arguments_?.amount?.source_;
       const what = stripOps(node);
       if (op.type_ === 'stretch' && op.arguments_.type === 'fast') add('fast', label, `${label} repeats ${what} ${a ?? 'n'} times inside its step, like a for loop inside one slot.`);
-      if (op.type_ === 'stretch' && op.arguments_.type === 'slow') add('slow', label, `${label} stretches ${what} over ${a ?? 'n'} loops, so each loop only plays part of it.`);
+      if (op.type_ === 'stretch' && op.arguments_.type === 'slow') add('slow', label, `${label} stretches ${what} over ${a ?? 'n'} bars, so each bar only plays part of it.`);
       if (op.type_ === 'replicate') add('replicate', label, `${label} copies ${what} into ${op.arguments_.amount} steps, like repeating an array item.`);
-      if (op.type_ === 'bjorklund') add('euclid', label, `${label} is a Euclidean rhythm: it spreads the hits as evenly as possible over the slots. Many world rhythms are built this way.`);
+      if (op.type_ === 'bjorklund') add('euclid', label, `${label} spreads the hits over the slots as evenly as whole numbers allow. The gaps come out uneven, and that is what makes it groove.`);
       if (op.type_ === 'degradeBy') add('degrade', label, `${label} is a coin flip each time: it plays about ${Math.round((Number(op.arguments_.amount ?? 0.5) || 0.5) * 100)}% of the time.`);
     }
     const w = num(node.options_?.weight ?? 1);
@@ -469,11 +469,11 @@ function explain(ast: Ast, content: string, text: (loc: Ast) => string, stripOps
     const innerText = node.options_?.ops?.length ? stripOps(node) : label;
     if (align === 'polymeter_slowcat') {
       const n = inner.source_[0]?.source_?.length ?? 0;
-      add('alt', innerText, `${innerText} plays one item per loop, taking turns, like items[loop % ${n}]. Use it for chord changes and variations.`);
+      add('alt', innerText, `${innerText} plays one item per bar, taking turns, like items[bar % ${n}]. Use it for chord changes and variations.`);
     } else if (align === 'rand') {
-      add('rand', innerText, `${innerText} picks one option at random each loop.`);
+      add('rand', innerText, `${innerText} picks one option at random each bar.`);
     } else if (align === 'polymeter') {
-      add('poly', innerText, `${innerText} steps through its items at a fixed number of steps per loop, wrapping around like i % length, so it drifts against the rest.`);
+      add('poly', innerText, `${innerText} steps through its items at a fixed number of steps per bar, wrapping around like i % length, so it drifts against the rest.`);
     } else if (align === 'stack') {
       add('chord', innerText, `${innerText} plays its comma-separated items at the same time, in one step. That is how you make chords or layered hits.`);
     } else if (depth >= 0) {
@@ -483,7 +483,7 @@ function explain(ast: Ast, content: string, text: (loc: Ast) => string, stripOps
     visit(inner, depth + 1);
   };
   visit(ast, 0);
-  if (notes.length === 0) add('single', `"${content.trim()}"`, 'One value for the whole loop. Add more items separated by spaces to split the loop into steps.');
+  if (notes.length === 0) add('single', `"${content.trim()}"`, 'One value for the whole bar. Add more items separated by spaces to split the bar into steps.');
   return notes;
 }
 

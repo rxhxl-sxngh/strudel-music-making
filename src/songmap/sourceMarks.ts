@@ -44,8 +44,10 @@ export class SourceMarks {
   }
 
   /** Outline these ranges (none clears the outline). */
-  show(ranges: [number, number][]) {
-    this.view.dispatch({ effects: setMarks.of(this.now(ranges)) });
+  show(ranges: [number, number][], reveal = false) {
+    const now = this.now(ranges);
+    const scroll = reveal && now.length ? [EditorView.scrollIntoView(now[0][0], { y: 'nearest', yMargin: 40 })] : [];
+    this.view.dispatch({ effects: [setMarks.of(now), ...scroll] });
   }
 
   /** Select the first range and bring it into view. */

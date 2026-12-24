@@ -124,3 +124,14 @@
   background: var(--ui-warm);
   vertical-align: middle;
 }
+
+.guide .guide-fn {
+  padding: 0 6px;
+  color: var(--ui-accent);
+  font: 600 11.5px/1.5 ui-monospace, monospace;
+}
+@media (pointer: coarse) {
+  .guide .guide-fn {
+    padding: 5px 11px;
+  }
+}

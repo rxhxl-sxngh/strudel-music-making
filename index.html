@@ -25,10 +25,6 @@
         <!-- Part of the bar on wide screens, a menu behind "More" on phones. -->
         <div id="more-menu" class="more-menu">
           <label class="field">
-            <span>Example</span>
-            <select id="example"></select>
-          </label>
-          <label class="field">
             <span>Visual</span>
             <select id="visual" title="How the music is drawn"></select>
           </label>
@@ -40,8 +36,6 @@
       </div>
     </header>
     <main class="workspace">
-      <!-- On phones the open quest sits here, right above the code it asks you to change. -->
-      <section id="quest-slot" aria-label="Current quest" hidden></section>
       <section class="pane editor-pane" aria-label="Code editor">
         <div id="editor"></div>
         <section id="xray" aria-label="Rhythm x-ray"></section>
@@ -57,13 +51,14 @@
         <div id="layers" class="layers-dock" aria-label="Song layers"></div>
         <div id="dock" class="dock">
           <div class="dock-tabs" role="tablist">
+            <!-- The ones with data-extra stay out of the way until something opens them, or "All tools" is pressed. -->
             <button role="tab" data-tab="quests" id="guide-tab" title="The next step for your song, and twelve small challenges that build one from a single kick">Guide</button>
-            <button role="tab" data-tab="arrange" title="Lay your loop out as a song">Arrange</button>
-            <button role="tab" data-tab="chords" title="Pick the song's key, hear the chords that fit it, and loop them">Chords</button>
-            <button role="tab" data-tab="shape" title="See why a layer sounds the way it does, and drag its volume, filter, echo and reverb">Shape</button>
-            <button role="tab" data-tab="jam" title="Play notes on your keyboard and capture them as code">Jam</button>
-            <button role="tab" data-tab="takes" title="Every version you played, with A/B compare">Takes</button>
             <button role="tab" data-tab="sounds" title="Hear every drum machine, sample and synth, and add one to your song">Sounds</button>
+            <button role="tab" data-tab="shape" title="See why a layer sounds the way it does, and drag its volume, filter, echo and reverb">Shape</button>
+            <button role="tab" data-tab="chords" data-extra title="Pick the song's key, hear the chords that fit it, and loop them">Chords</button>
+            <button role="tab" data-tab="jam" data-extra title="Play notes on your keyboard and capture them as code">Jam</button>
+            <button role="tab" data-tab="takes" data-extra title="Every version you played, with A/B compare">Takes</button>
+            <button id="all-tools" class="all-tools"></button>
             <button class="dock-collapse" id="dock-collapse" title="Hide the panel" aria-label="Hide the panel">✕</button>
           </div>
           <div class="dock-body" id="dock-body"></div>

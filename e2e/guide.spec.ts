@@ -68,22 +68,15 @@ test('it follows the code, however the change is made', async ({ app, page }) =>
   await expect(page.locator('.guide-won')).not.toBeEmpty();
 });
 
-test('laying the song out in Arrange moves the guide on', async ({ app, page }) => {
+test('laying the song out on the timeline moves the guide on', async ({ app, page }) => {
   await app.open({ song: LOOP });
   await app.openTab('quests');
   await app.play();
-  await card(app, 'arrange').locator('[data-action="arrange"]').click();
-  await expect(page.locator('.arr-cell').first()).toBeVisible();
-  await page.locator('.arr .switch').click();
-  await app.openTab('quests');
-  await expect(card(app, 'write')).toBeVisible();
-  await card(app, 'write').locator('[data-action="arrange"]').click();
-  await page.locator('.arr-bar button').click();
-  await expect(page.locator('#guide-tab')).toHaveClass(/has-news/);
-  await app.openTab('quests');
-  await expect(card(app, 'variation')).toBeVisible();
-  await expect(page.locator('#guide-tab')).not.toHaveClass(/has-news/);
+  await card(app, 'arrange').locator('[data-action="timeline"]').click();
+  await expect(page.locator('.sm-form')).toBeFocused();
+  await page.locator('.sm-form').selectOption('beat');
   expect(await app.code()).toContain('.mask(');
+  await expect(card(app, 'variation')).toBeVisible();
 });
 
 test('a one-line change is written into the code, heard, and one undo away', async ({ app }) => {

@@ -25,7 +25,6 @@ import { GapFiller } from './drawGaps';
 import { focusUnlessTouch, isTouch, phoneLayout, playKey } from './touch';
 import { fitAboveKeyboard, MoreMenu, SymbolKeys } from './phone';
 import { examples } from './examples';
-import { ArrangePanel } from './arrange/ArrangePanel';
 import { Shelf } from './shelf/shelf';
 import { JamPanel } from './jam/JamPanel';
 import { TakesPanel } from './takes/TakesPanel';
@@ -55,6 +54,7 @@ import type { StageMode } from './stagemode';
 import { previewHaps } from './stagemode/preview';
 import { loadLater } from './loadLater';
 import { SongMap, seekTo } from './songmap';
+import { rescueArrangement, switchedOff } from './songmap/oldArrange';
 import { Splitter } from './layout/Splitter';
 import { NumberScrub } from './scrub';
 import { loadSoundPacks, machineMap } from './sounds/packs';
@@ -65,7 +65,6 @@ import { KeyStore } from './key';
 import { Guide } from './guide';
 import { StarterPicker } from './starters/StarterPicker';
 import { isStarterCode } from './starters/starters';
-import { templates as arrangeForms } from './arrange/model';
 import { EditDiff } from './diff/EditDiff';
 import { Share, setAside, takeSharedSong } from './share';
 import { Recorder } from './record/Recorder';
@@ -78,7 +77,6 @@ const DRAW_TIME: [number, number] = [-2, 2];
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const playBtn = $<HTMLButtonElement>('play');
 const stopBtn = $<HTMLButtonElement>('stop');
-const exampleSelect = $<HTMLSelectElement>('example');
 const visualSelect = $<HTMLSelectElement>('visual');
 const statusEl = $<HTMLSpanElement>('status');
 const hintEl = $<HTMLDivElement>('stage-hint');
@@ -86,6 +84,8 @@ const canvas = $<HTMLCanvasElement>('test-canvas');
 
 // ---- code persistence: a shared link wins, then the last session, then the first example
 
+/** Somebody who was here before, and may know their way around. */
+const returning = localStorage.getItem(STORAGE_CODE) !== null;
 const opened = await takeSharedSong();
 
 function initialCode(): string {
@@ -135,7 +135,7 @@ let soundsReady = false;
 let packsLoaded = false;
 let scrub: NumberScrub | undefined;
 /** Set once the dock exists; the quests can change before that, when a shared link opens. */
-let placeQuests = () => {};
+let updateQuestState = () => {};
 
 function onUpdateState(state: ReplState) {
   playBtn.classList.toggle('playing', state.started);
@@ -241,8 +241,6 @@ const prebake = async () => {
 // ---- layer panel: one row per $: block or stack() part, with mute/solo and activity
 
 const layerPanel = new LayerPanel($('layers'), {
-  // The stage already draws every layer. A phone's page scrolls, so there the rows cost nothing.
-  startOpen: !!phoneLayout?.matches,
   getTime: () => (editor.repl.scheduler.started ? editor.repl.scheduler.now() : null),
   onSelectLayer: (layer) => {
     editor.editor.dispatch({ selection: { anchor: layer.start, head: layer.end }, scrollIntoView: true });
@@ -286,6 +284,37 @@ const host = {
 const isKnownCode = (code: string) => isStarterCode(code) || examples.some((ex) => ex.code === code);
 const shelf = new Shelf(localStorage, isKnownCode);
 
+/** Arrangements used to be kept outside the code. Moves one that is still there into its song. */
+function rescueOldArrangement(): string {
+  const read = (key: string) => {
+    try {
+      return JSON.parse(localStorage.getItem(key) ?? 'null') ?? {};
+    } catch {
+      return {};
+    }
+  };
+  const code = localStorage.getItem(STORAGE_CODE) ?? examples[0].code;
+  const [quest, shared] = [read('smm:quests'), read('smm:shared')];
+  // The song in the editor may be a quest's or somebody else's, with the visitor's own waiting behind it.
+  const own = !quest.active && shared.shared !== code;
+  const waiting = [quest.stash, shared.own, ...shelf.songs().map((s) => s.code)].filter((c) => typeof c === 'string');
+  const stored = localStorage.getItem('smm:arrange');
+  const found = rescueArrangement(stored, own ? code : null, waiting);
+  if (!found) {
+    const later = switchedOff(stored);
+    if (later) localStorage.setItem('smm:arrange', later);
+    return '';
+  }
+  shelf.keep(found.keep);
+  if (found.code !== null) localStorage.setItem(STORAGE_CODE, found.code);
+  localStorage.removeItem('smm:arrange');
+  if (found.keep === null) return '';
+  return found.code === null
+    ? 'The arrangement you made earlier is saved with its song, under ✦ New song, Earlier songs.'
+    : 'Your arrangement is part of the code now: each part has a .mask() that says when it plays. Change it here or there.';
+}
+const rescued = rescueOldArrangement();
+
 /** Put a different song in the editor. The one that was there goes on the shelf, so it can't be lost. */
 function openSong(code: string, shared = false) {
   const old = host.getCode();
@@ -316,15 +345,14 @@ const rerun = () => {
 };
 const editHost = { ...host, evaluate: rerun };
 
-const arrange = new ArrangePanel({ ...editHost, blockColor: (hap) => layerPanel.blockColor(hap) });
 const jam = new JamPanel(editHost, songKey);
 const takes = new TakesPanel({ ...songHost, look: (hap) => ({ row: placeOf(hap).row, color: layerColor(hap) }) });
 const guide = new Guide(
   {
     getCode: host.getCode,
     apply: (plan) => insertHost.apply(plan),
-    isSongMode: () => arrange.isOn,
     openTab: (tab) => showTab(tab),
+    openTimeline: () => songMap.begin(),
     show: (from, to) => {
       const view = editorRef?.editor;
       view?.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true });
@@ -345,8 +373,6 @@ const quests = new QuestPanel({
     rerun();
     showTab('quests');
     dockBody.scrollTo(0, 0);
-    // On a phone the dock is a long way below the code the quest was next to.
-    if (phoneLayout?.matches) dockEl.scrollIntoView({ behavior: 'smooth' });
   },
   openSong: (code) => openSong(code),
   keep: (code) => shelf.keep(code),
@@ -361,15 +387,18 @@ const quests = new QuestPanel({
   },
   onOpenChange: () => {
     guide.setActive(!quests.isOpen);
-    placeQuests();
+    updateQuestState();
   },
   focusAt: (offset) => {
     const view = editorRef?.editor;
     if (!view) return;
     view.dispatch({ selection: { anchor: offset }, scrollIntoView: !phoneLayout?.matches });
     focusUnlessTouch(view);
-    // CodeMirror would scroll the whole page there and push the quest off a phone's screen.
-    if (phoneLayout?.matches) requestAnimationFrame(() => $('editor').scrollTo(0, view.lineBlockAt(offset).bottom - $('editor').clientHeight + 24));
+    // CodeMirror doesn't know that a phone's open tool covers the lower half of the page.
+    if (phoneLayout?.matches) {
+      workspace.scrollTo(0, 0);
+      requestAnimationFrame(() => $('editor').scrollTo(0, view.lineBlockAt(offset).bottom - $('editor').clientHeight + 24));
+    }
   },
 });
 let share: Share | undefined;
@@ -512,14 +541,12 @@ const editor = new StrudelMirror({
     ensureMaster();
     layerPanel.prepare(bag.code);
     songMap.prepare(bag.code);
-    arrange.beforeEval();
     layerPanel.tagLabels(core.Pattern.prototype);
     quests.beforeEval();
   },
   afterEval: (bag) => {
     codeLink.setLocations(bag.meta?.miniLocations);
     soundColors.setPattern(bag.code, bag.pattern);
-    arrange.afterEval();
     // Mid-drag values aren't takes; the value you let go on is.
     if (!scrub?.active) takes.afterEval(bag);
     void quests.afterEval(bag);
@@ -529,7 +556,6 @@ const editor = new StrudelMirror({
   },
   onToggle: (started) => {
     if (!started) codeLink.clearPlaying();
-    arrange.onToggle(started);
     recorder.onToggle(started);
     quests.onToggle(started);
   },
@@ -589,8 +615,9 @@ const stageHover: StageHover = new StageHover({
   colorOf: (hap) => hapColor(hap as unknown as Hap),
 });
 
-// ---- song map: the sections written in the code, over time
+// ---- timeline: the sections written in the code, to see and to change
 
+let timelineRun: number | undefined;
 const songMap: SongMap = new SongMap(editor.editor, {
   now: host.now,
   cps: host.cps,
@@ -602,8 +629,13 @@ const songMap: SongMap = new SongMap(editor.editor, {
     const track = layerPanel.trackAt(code, offset);
     return track && trackColor(track);
   },
-  isSongMode: () => arrange.isOn,
-  openArrange: () => showTab('arrange'),
+  apply: (changes) => {
+    editor.editor.dispatch({ changes, userEvent: 'input.timeline' });
+    localStorage.setItem(STORAGE_CODE, host.getCode());
+    // Several cells are often switched in a row; play them together, as one take.
+    clearTimeout(timelineRun);
+    timelineRun = window.setTimeout(rerun, 400);
+  },
   playFrom: (bar) => {
     const { scheduler } = editor.repl as any;
     const started = scheduler.started;
@@ -617,6 +649,7 @@ const songMap: SongMap = new SongMap(editor.editor, {
   },
 });
 $('layers').before(songMap.root);
+if (rescued) songMap.say(rescued);
 
 // ---- stage mode: a fullscreen view where every layer plays its own visual
 
@@ -671,7 +704,6 @@ function later(load: () => Promise<{ root: HTMLElement }>): HTMLElement {
 }
 const panels: Record<string, HTMLElement> = {
   quests: quests.root,
-  arrange: arrange.root,
   chords: later(chords),
   shape: later(shape),
   jam: jam.root,
@@ -679,15 +711,36 @@ const panels: Record<string, HTMLElement> = {
   sounds: later(sounds),
 };
 const tabs = [...dockEl.querySelectorAll<HTMLButtonElement>('[data-tab]')];
-const questSlot = $('quest-slot');
 const workspace = document.querySelector<HTMLElement>('.workspace')!;
 let openTab = '';
+
+/** The extra tools that have a tab. Newcomers start without any; opening one from the guide or a link adds it. */
+const STORAGE_TOOLS = 'smm:tools';
+const allTools = $<HTMLButtonElement>('all-tools');
+const extraTabs = tabs.filter((t) => 'extra' in t.dataset);
+const extraTools = extraTabs.map((t) => t.dataset.tab!);
+const savedTools = localStorage.getItem(STORAGE_TOOLS)?.split(' ') ?? (returning ? extraTools : []);
+function showTools(names: string[]) {
+  for (const t of extraTabs) t.hidden = !names.includes(t.dataset.tab!);
+  const all = extraTabs.every((t) => !t.hidden);
+  allTools.textContent = all ? 'Fewer' : 'All tools';
+  allTools.title = all ? 'Keep only the tools you need to begin with' : 'Show every tool this app has';
+  localStorage.setItem(STORAGE_TOOLS, names.join(' '));
+}
+const shownTools = () => extraTabs.filter((t) => !t.hidden).map((t) => t.dataset.tab!);
+allTools.addEventListener('click', () => {
+  const all = shownTools().length === extraTools.length;
+  // The open tool keeps its tab.
+  showTools(extraTools.filter((name) => !all || name === openTab));
+});
+showTools(savedTools);
+
 const questHint = $('stage-hint-quests');
 /** An open quest gets more room. Beginners find the quests on the empty stage, until they have done one or have them open. */
-function updateQuestState() {
+updateQuestState = () => {
   dockEl.classList.toggle('in-quest', openTab === 'quests' && quests.isOpen);
   questHint.hidden = openTab === 'quests' || quests.isOpen || quests.progress.done > 0;
-}
+};
 questHint.querySelector('button')!.addEventListener('click', () => {
   showTab('quests');
   quests.start();
@@ -705,9 +758,9 @@ function closeTool() {
 }
 function showTab(name: string) {
   if (!panels[name]) name = 'quests';
-  if (name === 'quests' && !questSlot.hidden) return workspace.scrollTo({ top: 0, behavior: 'smooth' });
   openTab = name;
   localStorage.setItem(STORAGE_TAB, name);
+  if (extraTools.includes(name) && !shownTools().includes(name)) showTools([...shownTools(), name]);
   dockEl.classList.remove('collapsed');
   dockBody.replaceChildren(panels[name]);
   fillPanel.get(panels[name])?.();
@@ -716,8 +769,8 @@ function showTab(name: string) {
 }
 for (const t of tabs) {
   t.addEventListener('click', () => {
-    // Next to the visuals a second click gives them the space back. On a phone there is nothing to win.
-    if (t.dataset.tab === openTab && !phoneLayout?.matches) closeTool();
+    // A second click gives the visuals their space back.
+    if (t.dataset.tab === openTab) closeTool();
     else showTab(t.dataset.tab!);
   });
 }
@@ -726,8 +779,8 @@ $('dock-collapse').addEventListener('click', () => {
   closeTool();
   tab?.focus();
 });
-const lastTool = localStorage.getItem(STORAGE_TAB) ?? (phoneLayout?.matches ? 'quests' : '');
-if (lastTool) showTab(lastTool);
+const lastTool = localStorage.getItem(STORAGE_TAB) ?? (quests.isOpen ? 'quests' : '');
+if (panels[lastTool]) showTab(lastTool);
 else collapseDock();
 
 // ---- dividers: how much room the code and the open tool get
@@ -753,23 +806,7 @@ dockEl.prepend(
   }).root,
 );
 
-// On a phone the dock is a long scroll below the code, so an open quest moves up next to it.
-placeQuests = () => {
-  updateQuestState();
-  const up = !!phoneLayout?.matches && quests.isOpen;
-  if (up !== questSlot.hidden) return;
-  questSlot.hidden = !up;
-  quests.compact = up;
-  if (up) {
-    questSlot.append(quests.root);
-    if (openTab === 'quests') collapseDock();
-    workspace.scrollTo(0, 0);
-  } else if (openTab === 'quests') showTab('quests');
-  else quests.root.remove();
-};
-placeQuests();
 guide.setActive(!quests.isOpen);
-phoneLayout?.addEventListener('change', () => placeQuests());
 
 // ---- rhythm x-ray: how the "quoted pattern" at the cursor splits the loop
 
@@ -799,6 +836,7 @@ new RhythmXray($('xray'), {
 
 const conceptCards = loadLater(async () => new (await import('./concepts')).ConceptCards(editor.editor, {
   ...snippetHost,
+  apply: insertHost.apply,
   ready: scopeReady,
   isPlaying: () => editor.repl.scheduler.started,
   // Its examples aren't part of the song, so they have no layer.
@@ -806,6 +844,12 @@ const conceptCards = loadLater(async () => new (await import('./concepts')).Conc
   nameOf: trackName,
   midiOf: (hap) => valueToMidi(hap.value),
 }));
+
+// Any part of the app can link to a function's card with data-card="lpf" on a button.
+document.addEventListener('click', (e) => {
+  const link = (e.target as Element).closest?.<HTMLElement>('[data-card]');
+  if (link) void conceptCards().then((c) => c.show(link.dataset.card!, link), loadFailed);
+});
 
 // ---- phones: the More menu, and a row of pattern symbols while the keyboard is up
 
@@ -830,20 +874,9 @@ $('symbols').addEventListener('click', saveSoon);
 
 playBtn.addEventListener('click', () => {
   if (isTouch) editor.editor.contentDOM.blur(); // puts the keyboard away, so the result can be seen
-  if (!questSlot.hidden) workspace.scrollTo({ top: 0, behavior: 'smooth' });
   void editor.evaluate();
 });
 stopBtn.addEventListener('click', () => editor.stop());
-
-exampleSelect.add(new Option('Examples…', '', true, true));
-examples.forEach((ex, i) => exampleSelect.add(new Option(ex.name, String(i))));
-exampleSelect.addEventListener('change', () => {
-  const ex = examples[Number(exampleSelect.value)];
-  if (!ex) return;
-  openSong(ex.code);
-  exampleSelect.value = '';
-  if (editor.repl.scheduler.started) editor.evaluate();
-});
 
 // ---- share links and recording
 
@@ -858,8 +891,6 @@ share = new Share(
       visualSelect.value = view;
       visualSelect.dispatchEvent(new Event('change'));
     },
-    isSongMode: () => arrange.isOn,
-    leaveSongMode: () => arrange.turnOff(),
   },
   $<HTMLButtonElement>('share'),
   document.querySelector<HTMLElement>('.editor-pane')!,
@@ -879,8 +910,6 @@ const recorder = new Recorder(
 
 const starterPicker = new StarterPicker({
   ...songHost,
-  useForm: (id) => arrange.useForm(id),
-  formName: (id) => arrangeForms.find((f) => f.id === id)?.name,
   ready: scopeReady,
   startQuests: () => {
     showTab('quests');
