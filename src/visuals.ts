@@ -30,8 +30,17 @@ function hashHue(name: string): number {
   return (h * 137.508) % 360;
 }
 
-/** Colour for a hap: an explicit .color() wins, otherwise a stable hue per track. */
+let harmonyColor: ((hap: Hap, lightness: number) => string | null) | null = null;
+
+/** Lets harmony colours override the colour of pitched notes while they are switched on. */
+export function connectHarmony(colorOf: (hap: Hap, lightness: number) => string | null) {
+  harmonyColor = colorOf;
+}
+
+/** Colour for a hap: harmony colours, then an explicit .color(), then a stable hue per track. */
 export function hapColor(hap: Hap, lightness = 62): string {
+  const harmony = harmonyColor?.(hap, lightness);
+  if (harmony) return harmony;
   const c = hap.value?.color;
   if (typeof c === 'string') return c;
   return `hsl(${hashHue(trackName(hap)).toFixed(0)} 85% ${lightness}%)`;

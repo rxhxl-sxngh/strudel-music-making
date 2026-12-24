@@ -1,0 +1,62 @@
+/* Harmony colours: the switch and the legend. */
+button.harmony-toggle[aria-pressed='true'] {
+  border-color: var(--ui-warm);
+  color: var(--ui-warm);
+}
+
+.harmony-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: rgba(10, 11, 18, 0.72);
+  color: var(--ui-text);
+  font-size: 12px;
+}
+
+.harmony-legend[hidden] {
+  display: none;
+}
+
+.stage-pane > .harmony-legend {
+  flex: 0 0 auto;
+  padding: 7px 12px;
+  border-top: 1px solid var(--ui-border);
+  border-radius: 0;
+}
+
+.harmony-key {
+  color: var(--ui-muted);
+}
+
+.harmony-tone {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: help;
+}
+
+.harmony-tone::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--tone);
+  box-shadow: 0 0 8px var(--tone);
+}
+
+/* Same shapes as in Stage mode, so the colours are not the only cue. */
+.harmony-home::before {
+  outline: 1.5px solid var(--tone);
+  outline-offset: 2px;
+  margin: 0 3px;
+}
+
+.harmony-tense::before {
+  border-radius: 0;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  width: 13px;
+  height: 13px;
+}
