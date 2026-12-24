@@ -6,7 +6,8 @@ import type { BrowserContext } from '@playwright/test';
  * loud tone: enough to tell sound from silence.
  */
 
-const DIRT = ['bd', 'sd', 'sn', 'hh', 'oh', 'cp', 'rim', 'cr', '808oh', '808bd'];
+// Only names the real Dirt-Samples list has, or a test would pass on a sound that is silent for people. It has no oh or rim.
+const DIRT = ['bd', 'sd', 'sn', 'hh', 'cp', 'rm', 'rs', 'cr', '808oh', '808bd'];
 const MACHINES = ['RolandTR909_bd', 'RolandTR909_sd', 'RolandTR909_hh', 'RolandTR808_bd', 'RolandTR808_hh'];
 
 const map = (names: string[], base: string) => ({
@@ -15,7 +16,7 @@ const map = (names: string[], base: string) => ({
 });
 
 /** A 440 Hz tone, 0.2 s, 16-bit mono. */
-function tone(): Buffer {
+export function tone(): Buffer {
   const rate = 22050;
   const frames = rate / 5;
   const wav = Buffer.alloc(44 + frames * 2);

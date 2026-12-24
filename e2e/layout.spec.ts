@@ -5,7 +5,7 @@ const SONG = `drums: s("bd*4, hh*8")
 bass: note("<c2 c2 ab1 bb1>").struct("x*8").s("sawtooth")
 chords: chord("<Cm Cm Ab Bb>").voicing().s("triangle").mask("<0!4 1!4>")
 lead: note("c4 eb4 g4").s("triangle")
-perc: s("~ rim")
+perc: s("~ rm")
 `;
 const TOOLS = ['quests', 'chords', 'jam', 'takes', 'sounds'];
 const box = async (page: Page, css: string) => (await page.locator(css).boundingBox())!;
@@ -108,3 +108,17 @@ test('the picture in Shape is in view on a laptop', async ({ app, page }) => {
   await app.openTab('shape');
   await expect(page.locator('.shp-plot').first()).toBeInViewport({ ratio: 1 });
 });
+
+for (const [width, height] of [[1280, 680], [1366, 768]]) {
+  test(`${width}x${height}: every part of the timeline is in view next to the open guide`, async ({ app, page }) => {
+    await page.setViewportSize({ width, height });
+    await app.open({ song: SONG.replace(/\.mask\(.*\)/, '').replace(/perc: .*\n/, '') });
+    await app.openTab('quests');
+    await page.locator('.sm-form').selectOption('beat');
+    await expect(page.locator('.sm-lane')).toHaveCount(4);
+    const map = await box(page, '.songmap');
+    const last = (await page.locator('.sm-lane').last().boundingBox())!;
+    expect(last.y + last.height).toBeLessThanOrEqual(map.y + map.height);
+    expect((await box(page, '#dock-body')).height).toBeGreaterThan(130);
+  });
+}

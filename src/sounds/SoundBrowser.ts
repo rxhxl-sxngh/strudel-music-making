@@ -240,7 +240,7 @@ export class SoundBrowser {
     } catch (e) {
       console.warn('sound preview', e);
       b.classList.add('failed');
-      if (b === this.pickedEl) this.note.textContent = "Couldn't load this sound. Check your connection.";
+      if (b === this.pickedEl) this.note.textContent = navigator.onLine ? "Couldn't load this sound. Check your connection." : "You're offline, and this sound isn't on this device yet.";
     } finally {
       clearTimeout(slow);
       b.classList.remove('loading');

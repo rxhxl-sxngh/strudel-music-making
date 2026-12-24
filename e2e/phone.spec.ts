@@ -80,7 +80,7 @@ test('help with a layer opens under the code, without the keyboard', async ({ ap
 });
 
 test('a note about a mistake fits the screen, and its fix can be tapped', async ({ app, page }) => {
-  await app.open({ song: '$: s("bdd*4, ~ cp ~ cp, hh*8, ~ ~ ~ rim").gain(.6).lpf(4000).room(.2)' });
+  await app.open({ song: '$: s("bdd*4, ~ cp ~ cp, hh*8, ~ ~ ~ rm").gain(.6).lpf(4000).room(.2)' });
   await page.locator('#play').tap();
   const note = page.locator('[data-test="mistake"]');
   const box = (await note.boundingBox())!;
@@ -173,4 +173,11 @@ test('the guide brings the timeline on screen, above the open guide', async ({ a
   const dock = (await page.locator('#dock').boundingBox())!;
   expect(form.y).toBeGreaterThan(0);
   expect(form.y + form.height).toBeLessThan(dock.y);
+});
+
+test('the rhythm x-ray takes no room until there is a pattern to show', async ({ app, page }) => {
+  await app.open();
+  await expect(page.locator('#xray')).toBeHidden();
+  await app.editor.getByText('c3 e3 g3 b3').tap();
+  await expect(page.locator('#xray .xray-tree')).toBeVisible();
 });

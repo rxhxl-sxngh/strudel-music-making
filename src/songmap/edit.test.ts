@@ -182,3 +182,11 @@ test('one that fits no song yet can no longer change the editor later on', () =>
   assert.ok(rescueArrangement(later, LOOP, [])!.keep);
   assert.equal(switchedOff('{'), null);
 });
+
+test('parts that share a line keep it, with their masks next to them', async () => {
+  const code = 'const drums = s("bd*4")\nconst bass = note("c2*2")\nstack(drums, bass)\n';
+  const laid = applyChanges(code, applyForm(code, form('beat'))!);
+  assert.match(laid, /\nstack\(drums\.mask\("[^"]+"\), bass(?:\.mask\("[^"]+"\))?\)\n/);
+  const rows = await heard(laid);
+  assert.ok(rows.every((r) => r.includes('1')) && rows.some((r) => r.includes('0')));
+});

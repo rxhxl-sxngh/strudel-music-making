@@ -22,7 +22,7 @@ everywhere, and hits light up as you hear them.
 - **Share** makes a link with the whole song inside it (nothing is uploaded). Opening a link only
   loads the code; it runs when you press Play, and your own song is set aside so you can go back.
 - **Record** saves what you hear as a WAV file. If nothing is playing it starts the song, and if
-  you stop the music it lets the echoes ring out first.
+  you stop the music it lets the echoes ring out first. On the stage it makes a video instead.
 - Your code is also saved in the browser as you type.
 - On a first visit, a window offers the two ways in: the quests, or a song that already plays.
 - On a phone, **⋯ More** holds what doesn't fit in the bar (Stage, Record, Share and the rest), the tools
@@ -41,6 +41,21 @@ The code and the visuals come first; everything else opens when you want it.
   there. Click ▸ Timeline to see every part and switch it on or off by section.
 - Drag the line between code and visuals, or the top edge of an open tool. The arrow keys work too, and a
   double-click resets. All of this is remembered.
+
+### Installing it, and working offline
+
+- **iPhone and iPad**: open the browser's Share menu and choose **Add to Home Screen**. **Android**: **⋯ More**, then
+  **Install app**. **Computers**: the install button in the address bar of Chrome or Edge.
+- After one visit the app opens without a connection, installed or not. Sounds work offline once they have been
+  loaded on that device; the ones played longest ago go when they take more than 200 MB.
+- If a sound can't be loaded, a line at the bottom names it. The app keeps trying, and it comes in by itself.
+- A new version is fetched in the background and used the next time the app opens. If you are in the middle of
+  something, a note offers to switch; nothing reloads by itself after you have touched the page.
+- On an iPhone the installed app has its own storage, so songs made in Safari have to be copied over.
+
+For developers: `src/offline/worker/sw.ts` is the service worker, and `scripts/offlinePlugin.ts` adds it to the build
+(there is none under `npm run dev`). To turn it all off, set `OFFLINE` to `false` in `src/offline/switch.ts` and release.
+**Never remove or rename `sw.js`**: browsers that have the worker would be stuck with it.
 
 ### When something is wrong
 
@@ -75,8 +90,18 @@ its own visual, so muting a layer (in the code, or with its chip) takes its visu
 - **Melody** is stars. Higher notes sit higher, and each one ignites when it plays.
 - Long unpitched samples drift by as dust.
 
+When a layer enters, its name appears at its instrument (`+ bass`) and a wave in its colour runs
+across the floor; when it drops out (`− bass`), it falls apart into embers. That happens for
+sections, mutes and edits alike. A named section shows its name as it begins. The night takes on
+the colours of the layers that are playing, and `.delay()` echoes light up where you hear them.
+
 Click a chip or press 1 to 9 to mute, Shift+click to hear one part alone, and point at anything
 to see the code behind it. Esc leaves.
+
+**● Record video** films the stage with its sound and the live code, without the buttons: 16:9, or 9:16
+from an upright phone, up to 5 minutes. Chrome, Edge and Safari make an MP4 that phones and apps open.
+Firefox makes a WebM, which plays in browsers and on YouTube but not in every app. A browser that can't
+make videos records the sound. Hide the code first if you want only the picture.
 
 ### Harmony colors
 
@@ -144,11 +169,14 @@ noodle over the loop until a melody sticks; keep versions and compare them.
   yours, lay it out in sections, add small changes, share it. It reads the code, so each suggestion names what it is about
   ("drums, bass and chords are still exactly as the starter wrote them") and says why in programming terms. It never writes
   music for you: it opens the panel to do it in, or offers one-line changes to your own parts. "Not for this song" waves a
-  step off. The quests are in the same tab, and the last one leads here.
+  step off. The quests are in the same tab, and the last one of each set leads here.
 - **Quests** go from one kick drum to a full song in twelve short challenges. Each one draws its
   target as a ghost pattern and runs a test per part every time you run your code, so a mistake
   reads like a failed test: `clap: 1 of 2, missing at beat 2`. Any code that makes the right
   events passes. Your own song is put aside and comes back when you leave.
+  Twelve more take a stiff beat and make it feel alive: accents, swing, chance, interlocking rhythms, rules that change
+  every fourth bar, patterns that drift, delayed copies, call and response, and a build with a drop. Where there is no
+  single right answer the test checks a property. Dice are judged over 64 bars, and a fill only has to be different.
 - **Chords** sets the song's key and helps you find chords that fit it. A scale is an array, a chord takes every other
   item starting at one index, and a progression is a loop over chords. Click a chord to hear it, see which items it uses
   and whether it feels like home, away, or a pull back home. Start from a common progression or build your own, try it over the
@@ -213,7 +241,8 @@ Code layout:
 - `src/guide/` is the next-step guide. `read.ts` reads the parts, their roles and what is still stock from the code,
   `steps.ts` holds the suggestions (add one by adding a check), and the tests apply every offered change to every song the
   app ships and run it.
-- `src/quests/` is the quests half of the Guide tab. `quests.ts` is the content (add a quest by adding an entry;
+- `src/quests/` is the quests half of the Guide tab. `quests.ts` and `aliveQuests.ts` are the two sets, each with a song
+  of its own (add a quest by adding an entry, and keep the ids, which progress is saved under;
   its target comes from the `solution` code), `check.ts` compares a pattern's events with the
   target's, and `quests.test.ts` checks that every quest starts out failing and can be solved.
 - `src/jam/` is the Jam panel, `src/takes/` the Takes panel.
@@ -234,12 +263,14 @@ Code layout:
   is the pure rule). It recolours pitched notes through `hapColor` in `src/visuals.ts`.
 - `src/stagemode/` is Stage mode: `roles.ts` picks an instrument for each layer, `Scene.ts` draws
   one frame from the events around now, `StageMode.ts` handles the chips, controls and fullscreen.
+  `cues.ts` notices layers entering and leaving. `Film.ts` composes the picture of a video.
 
 - `src/diff/` is the edit diff. `model.ts` compares the events of two versions; `EditDiff.ts`
   feeds removed notes to the current view as ghosts and draws marks over the `HitList` shapes,
   so it works with any view that reports its shapes.
 - `src/share/` makes and opens links (`link.ts` documents the format). `src/record/` copies the
-  final mix in an AudioWorklet and writes the WAV.
+  final mix in an AudioWorklet and writes the WAV. `VideoTake.ts` records the stage with MediaRecorder,
+  and `tidy.ts` turns its stream into an ordinary file with a length ([Mediabunny](https://mediabunny.dev), MPL-2.0).
 - `src/shelf/` keeps the earlier songs. Code that swaps the whole song goes through `openSong` in `main.ts`,
   and re-runs made on the user's behalf go through `rerun`, which never runs an unplayed shared song.
 - `src/scrub/` is number dragging. `numbers.ts` finds the numbers and decides range and step from the call around

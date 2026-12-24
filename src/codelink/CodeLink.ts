@@ -160,6 +160,19 @@ export class CodeLink {
     this.update({ lit });
   }
 
+  /** The code that is sounding right now: where it is in the document, its colour and the start of its newest event. */
+  sounding(): { id: string; from: number; to: number; color: string; onset: number }[] {
+    const out: { id: string; from: number; to: number; color: string; onset: number }[] = [];
+    if (!this.state.lit.size) return out;
+    const it = this.view.state.field(locationsField).iter();
+    for (; it.value; it.next()) {
+      const id = it.value.spec.id as string;
+      const hit = this.state.lit.get(id);
+      if (hit) out.push({ id, from: it.from, to: it.to, ...hit });
+    }
+    return out;
+  }
+
   /** Stopped: nothing is sounding. */
   clearPlaying() {
     this.litKey = '';

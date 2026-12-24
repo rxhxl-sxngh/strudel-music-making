@@ -1,13 +1,13 @@
 /* Record button and its result panel. */
 
-#record {
+.rec-button {
   font-variant-numeric: tabular-nums;
 }
-#record::first-letter {
+.rec-button::first-letter {
   color: var(--ui-error);
 }
 
-#record.recording {
+.rec-button.recording {
   border-color: var(--ui-error);
   /* a level meter along the bottom edge */
   background:
@@ -15,12 +15,25 @@
     #3a2026;
 }
 
-#record.waiting {
+.rec-button.waiting {
   border-color: var(--ui-warm);
 }
 
 .rec-text {
   margin: 0 0 8px;
+}
+
+.rec-video {
+  display: block;
+  width: 100%;
+  max-height: 46vh;
+  border-radius: 6px;
+  background: #05060d;
+}
+
+.rec-also {
+  align-self: center;
+  color: var(--ui-text);
 }
 
 .rec-audio {

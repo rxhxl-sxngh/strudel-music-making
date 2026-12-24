@@ -1,23 +1,39 @@
 /**
- * Quests: twelve short challenges, in the spirit of coding katas, that build
- * one song from a single kick drum to a full arrangement.
+ * Quests: short challenges, in the spirit of coding katas, in two sets of
+ * twelve. The first builds a song from a single kick drum to a full
+ * arrangement. The second (aliveQuests.ts) takes a new, stiff beat and makes it
+ * feel alive. Each set has a song of its own.
  *
  * Every quest is data. Its target is the `solution` code itself: the panel
  * draws the events that code makes as a ghost pattern, and the checker
  * compares them with the events the player's code makes. Any code that makes
  * the same events passes, however it is written.
  */
+import { aliveBase, aliveQuests } from './aliveQuests.ts';
 
 /** One test in a quest. `layer` is the label the quest expects the part to have. */
 export type Lane =
   /** Drum hits, found by sound name in any layer. Only the timing has to match. */
-  | { kind: 'hits'; name: string; layer: string; sound: RegExp }
+  | { kind: 'hits'; name: string; layer: string; sound: RegExp; /** A bar (from 0) in which anything goes. */ free?: number }
   /** Notes in one layer: timing and pitch. With `anyOctave`, C3 and C5 count as the same note. */
   | { kind: 'notes'; name: string; layer: string; anyOctave?: boolean; index?: Record<number, string> }
   /** A control such as the filter: every event in the layer must have it inside a range. */
   | { kind: 'param'; name: string; layer: string; key: string; fn: string; unit: string; min: number; max: number }
   /** Which bars the layer plays in at all. */
-  | { kind: 'bars'; name: string; layer: string };
+  | { kind: 'bars'; name: string; layer: string }
+  /** Hits on `slots` even steps, where the first of every two is louder than the second by `ratio` or more. */
+  | { kind: 'accent'; name: string; layer: string; sound: RegExp; slots: number; ratio: number }
+  /** Hits on `slots` steps, where every second one is late by a share of a step within `late`. */
+  | { kind: 'swing'; name: string; layer: string; sound: RegExp; slots: number; late: [number, number] }
+  /**
+   * Hits that drop out at random. One bar says nothing about dice, so it looks at `over` bars: the
+   * share of the hits that play has to be within `keep`, and at least `different` bars must be unlike each other.
+   */
+  | { kind: 'chance'; name: string; layer: string; sound: RegExp; slots: number; over: number; keep: [number, number]; different: number }
+  /** One bar (from 0) has to be unlike another, in any way that can be heard. */
+  | { kind: 'differs'; name: string; layer: string; bar: number; from: number }
+  /** A control that never falls during the quest's bars, from below `from` to above `to`, and is back down in the bar after. */
+  | { kind: 'ramp'; name: string; layer: string; key: string; fn: string; unit: string; from: number; to: number };
 
 export interface Quest {
   id: string;
@@ -43,10 +59,7 @@ export interface Quest {
   won: string;
 }
 
-export const BPM = 112;
-export const CPS = BPM / 4 / 60;
 const MARK = '// Quest song';
-const HEADER = `${MARK} · C minor · ${BPM} BPM\nsetcpm(${BPM}/4) // beats per minute / beats per bar\n`;
 
 const kick: Lane = { kind: 'hits', name: 'kick', layer: 'drums', sound: /bd$/ };
 const clap: Lane = { kind: 'hits', name: 'clap', layer: 'drums', sound: /(cp|sd|sn)$/ };
@@ -71,7 +84,7 @@ const BASS = `note("<c2 ab1 eb2 bb1>")\n  .struct("[~ x]*4")${BASS_SOUND}\n  .lp
 const CHORDS = `chord("<Cm Ab Eb Bb>").voicing()\n  .struct("x(3,8)")${CHORD_SOUND}`;
 const MELODY = `n("<[0 1 3 4] [3 ~ 1 0]>")\n  .scale("C4:minor:pentatonic")${MELODY_SOUND}`;
 
-export const quests: Quest[] = [
+const songQuests: Quest[] = [
   {
     id: 'kick',
     chapter: 'Beat',
@@ -305,10 +318,65 @@ export const quests: Quest[] = [
   },
 ];
 
-/** The layers as they look once quests 0 to `index` are solved. */
-export function solvedLayers(index: number): Record<string, string> {
-  return Object.assign({}, ...quests.slice(0, index + 1).map((q) => q.solution));
+/** Quests that work on one song. */
+export interface QuestSet {
+  quests: Quest[];
+  /** Where its first and last quest are in the whole list. */
+  first: number;
+  last: number;
+  /** The comment its song starts with, which is how the song is recognised. */
+  mark: string;
+  key: string;
+  bpm: number;
+  /** Layers that are there before its first quest. */
+  base: Record<string, string>;
+  /** Names of the twelve notes from C, spelled the way the key does. */
+  noteNames: string[];
+  /** What to say around the last quest's own words, once the set is done. */
+  wonBefore: string;
+  wonAfter: string;
 }
+
+export const sets: QuestSet[] = [
+  {
+    quests: songQuests,
+    first: 0,
+    last: songQuests.length - 1,
+    mark: MARK,
+    key: 'C minor',
+    bpm: 112,
+    base: {},
+    noteNames: ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'],
+    wonBefore: 'You made a song.',
+    wonAfter: 'So far everyone who gets here has the same song. Next, make it one that only you have. When you want more tricks to do that with, there are twelve more quests.',
+  },
+  {
+    quests: aliveQuests,
+    first: songQuests.length,
+    last: songQuests.length + aliveQuests.length - 1,
+    mark: `${MARK} 2`,
+    key: 'D minor',
+    bpm: 100,
+    base: aliveBase,
+    noteNames: ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'G#', 'A', 'Bb', 'B'],
+    wonBefore: 'That is all of them.',
+    wonAfter: 'These tricks work on any song. Try them on one of your own, or carry on with this one.',
+  },
+];
+
+export const quests: Quest[] = sets.flatMap((s) => s.quests);
+export const setOf = (index: number): QuestSet => sets.find((s) => index <= s.last) ?? sets[sets.length - 1];
+/** The set's tempo in cycles (bars) per second. */
+export const cpsOf = (set: QuestSet) => set.bpm / 4 / 60;
+
+/** The layers of the set's song before quest `index` is solved. */
+function layersBefore(index: number): Record<string, string> {
+  const { first, base } = setOf(index);
+  return Object.assign({}, base, ...quests.slice(first, index).map((q) => q.solution));
+}
+
+/** The same, once it is solved. */
+export const solvedLayers = (index: number): Record<string, string> => ({ ...layersBefore(index), ...quests[index].solution });
 
 const TODO = /^[ \t]*\/\/ TODO \(quest \d+\):.*\n?/gm;
 
@@ -329,8 +397,9 @@ export function questCode(index: number, carryOn?: string): string {
   const q = quests[index];
   let code = carryOn;
   if (code === undefined) {
-    const blocks = Object.entries(solvedLayers(index - 1)).map(([label, body]) => `\n${label}: ${body}\n`);
-    code = HEADER + blocks.join('');
+    const { mark, key, bpm } = setOf(index);
+    const blocks = Object.entries(layersBefore(index)).map(([label, body]) => `\n${label}: ${body}\n`);
+    code = `${mark} · ${key} · ${bpm} BPM\nsetcpm(${bpm}/4) // beats per minute / beats per bar\n${blocks.join('')}`;
   }
   if (q.start && !findLayer(code, q.layer)) code = `${code.trimEnd()}\n\n${q.layer}: ${q.start}\n`;
   return withTodo(code, index);
@@ -350,7 +419,7 @@ export function applySolution(code: string, index: number): string {
 
 /** Only the parts of the solution that differ from what earlier quests left behind. */
 export function answerText(index: number): string {
-  const before = solvedLayers(index - 1);
+  const before = layersBefore(index);
   return Object.entries(quests[index].solution)
     .filter(([label, body]) => before[label] !== body)
     .map(([label, body]) => `${label}: ${body}`)
@@ -358,9 +427,10 @@ export function answerText(index: number): string {
 }
 
 /** The quest song as a song of the player's own: the same code without the quest marks. */
-export const ownCode = (code: string) => code.replace(TODO, '').replace(MARK, '// My song');
+export const ownCode = (code: string) => code.replace(TODO, '').replace(/\/\/ Quest song(?: \d+)?/, '// My song');
 
-export const isQuestCode = (code: string) => code.includes(MARK);
+/** Whether this is the song that quest `index` works on. */
+export const isQuestCode = (code: string, index: number) => code.includes(`${setOf(index).mark} ·`);
 
 const LABEL_LINE = /^[ \t]*[A-Za-z_$][\w$]*[ \t]*:(?!:)/m;
 

@@ -126,7 +126,7 @@ export class TrackList {
         order: i,
         slot,
         fixed: fixed[i],
-        mixed: soundsIn(layer.text).size > 1,
+        mixed: soundsIn(layer.source ?? layer.text).size > 1,
         key: layer.key,
         text: layer.text,
       };

@@ -17,7 +17,7 @@ export interface StarterHost {
   ready: Promise<void>;
   /** Open the quests at the one the player is on, for people who would rather build a song up step by step. */
   startQuests(): void;
-  questProgress(): { done: number; total: number; next: number };
+  questProgress(): { done: number; total: number; next: number; newSet: boolean };
   /** Songs that were in the editor before, newest first. */
   earlierSongs(): ShelvedSong[];
 }
@@ -239,10 +239,12 @@ export class StarterPicker {
   }
 
   private fillGuided() {
-    const { done, total, next } = this.host.questProgress();
+    const { done, total, next, newSet } = this.host.questProgress();
     const finished = done >= total;
     const [name, text, go] = finished
-      ? ['You finished the quests', 'Open them again to replay any of the twelve challenges.', 'Open quests']
+      ? ['You finished the quests', 'Open them again to replay any of the challenges.', 'Open quests']
+      : newSet
+        ? ['Twelve more quests', 'You built a song. Now learn what makes one feel alive: swing, chance, delayed copies, tension.', `▶ Quest ${next}`]
       : done
         ? ['Carry on with the quests', `${done} of ${total} done. Your quest song is where you left it.`, `▶ Quest ${next}`]
         : [

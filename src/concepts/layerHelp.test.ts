@@ -102,7 +102,7 @@ test('quests only name things that have a card, and use them in their answer', (
     const answer = Object.values(q.solution).join('\n');
     for (const name of q.cards) {
       assert.ok(cardFor(name), `${q.id}: ${name}`);
-      if (/\w/.test(name)) assert.ok(answer.includes(`${name}(`), `${q.id}: ${name}`);
+      if (/\w/.test(name)) assert.match(answer, new RegExp(`\\b${name}[(.]`), q.id);
     }
     assert.ok(labels(questCode(i)).length);
   });

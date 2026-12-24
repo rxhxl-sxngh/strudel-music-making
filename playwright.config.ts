@@ -6,7 +6,7 @@ import { defineConfig, devices } from '@playwright/test';
  */
 const PORT = 4173;
 
-const ENGINE_TESTS = /engines|sound|shared-link|later-parts|layout|shaper/;
+const ENGINE_TESTS = /engines|sound|shared-link|later-parts|layout|shaper|offline/;
 
 export default defineConfig({
   testDir: 'e2e',
@@ -17,6 +17,8 @@ export default defineConfig({
   reporter: process.env.CI ? [['github'], ['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: `http://localhost:${PORT}/`,
+    // Only offline.spec.ts is about the service worker. Elsewhere it would get between the app and the stand-ins.
+    serviceWorkers: 'block',
     screenshot: 'only-on-failure',
     trace: 'on-first-retry',
   },
@@ -25,7 +27,7 @@ export default defineConfig({
     { name: 'phone', use: devices['Pixel 7'], testMatch: /phone/ },
     // The other engines run the tests that depend on the browser, not the ones about the app's own logic.
     // Every browser on an iPhone is WebKit inside. Firefox needs a sound device to play, a virtual one will do.
-    { name: 'iphone', use: devices['iPhone 15'], testMatch: /phone|engines|sound/ },
+    { name: 'iphone', use: devices['iPhone 15'], testMatch: /phone|engines|sound|offline/ },
     { name: 'safari', use: devices['Desktop Safari'], testMatch: ENGINE_TESTS },
     { name: 'firefox', use: devices['Desktop Firefox'], testMatch: ENGINE_TESTS },
   ],

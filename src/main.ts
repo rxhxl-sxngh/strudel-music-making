@@ -20,7 +20,7 @@ import {
 } from '@strudel/webaudio';
 import './touch.css';
 import { ensureMaster, setOrbitLevel, unlockAudioOnGesture } from './audio/output';
-import { preloadCode, preloadHaps } from './audio/preload';
+import { preloadCode, preloadHaps, soundsIn } from './audio/preload';
 import { GapFiller } from './drawGaps';
 import { focusUnlessTouch, isTouch, phoneLayout, playKey } from './touch';
 import { fitAboveKeyboard, MoreMenu, SymbolKeys } from './phone';
@@ -69,6 +69,11 @@ import { EditDiff } from './diff/EditDiff';
 import { Share, setAside, takeSharedSong } from './share';
 import { Recorder } from './record/Recorder';
 import type { Mistakes, Run } from './mistakes';
+import { AppNotes } from './offline/AppNotes';
+import { offerInstall } from './offline/install';
+import { installSoundFetch, missingFiles, onMissingChange } from './offline/soundFetch';
+import { startVersions } from './offline/versions';
+import { isUsedIn, missingText } from './offline/words';
 
 const STORAGE_CODE = 'smm:code';
 const STORAGE_VISUAL = 'smm:visual';
@@ -81,6 +86,8 @@ const visualSelect = $<HTMLSelectElement>('visual');
 const statusEl = $<HTMLSpanElement>('status');
 const hintEl = $<HTMLDivElement>('stage-hint');
 const canvas = $<HTMLCanvasElement>('test-canvas');
+
+installSoundFetch();
 
 // ---- code persistence: a shared link wins, then the last session, then the first example
 
@@ -211,18 +218,29 @@ unlockAudioOnGesture();
 /** How long playing may wait for the lists of sample sounds. Synths work without them. */
 const PACKS_WAIT = 8000;
 
+/** The lists of recorded sounds. If they can't be had now, they are fetched once there is a connection. */
+async function loadPacks(): Promise<boolean> {
+  try {
+    await Promise.all([samples('github:tidalcycles/dirt-samples'), loadSoundPacks()]);
+    return (packsLoaded = true);
+  } catch (e) {
+    console.warn('sample sounds failed to load', e);
+    const again = async () => {
+      if (!(await loadPacks())) return;
+      preloadCode(host.getCode());
+      showState((editor.repl as unknown as { state: ReplState }).state);
+    };
+    addEventListener('online', again, { once: true });
+    return false;
+  }
+}
+
 const prebake = async () => {
   // Everything these modules export becomes available to code in the editor.
   const modules = core.evalScope(core, draw, mini, tonal, webaudio).then(() => markScopeReady());
   // GUESS: these sample packs are a sensible default set; swap or add more as the project grows.
   // index.html starts these downloads early; keep the addresses there in step.
-  const packs = Promise.all([samples('github:tidalcycles/dirt-samples'), loadSoundPacks()]).then(
-    () => (packsLoaded = true),
-    (e) => {
-      console.warn('sample sounds failed to load', e);
-      return false;
-    },
-  );
+  const packs = loadPacks();
   const [havePacks] = await Promise.all([
     // A sample site that never answers must not keep the whole app from playing.
     Promise.race([packs, new Promise<boolean>((resolve) => setTimeout(resolve, PACKS_WAIT, false))]),
@@ -322,6 +340,7 @@ function openSong(code: string, shared = false) {
   host.setCode(code);
   $('editor').scrollTo(0, 0);
   if (soundsReady) preloadCode(code);
+  showMissing();
   share?.songReplaced();
   quests.songReplaced(shared);
   guide.songReplaced();
@@ -552,6 +571,7 @@ const editor = new StrudelMirror({
     void quests.afterEval(bag);
     editDiff.afterEval(bag);
     share?.afterEval();
+    showMissing();
     if (!scrub?.active) checkRun({ code: bag.code, pattern: lastPattern });
   },
   onToggle: (started) => {
@@ -668,6 +688,10 @@ const loadStageMode = loadLater(async () => {
     colorOf: (hap) => hapColor(hap),
     soundOf: trackName,
     labelOf: hapLabel,
+    view: editor.editor,
+    recordButton: recorder.buttonForStage(() => stageMode!),
+    onExit: () => recorder.stageLeft(),
+    section: (time) => songMap.sectionAt(time),
     statusEl,
   });
   // The song that is already running was read before stage mode existed.
@@ -861,10 +885,17 @@ if (isTouch) {
 
 // Save as you type, but not on every keystroke.
 let saveTimer: number | undefined;
+const save = () => {
+  clearTimeout(saveTimer);
+  saveTimer = undefined;
+  localStorage.setItem(STORAGE_CODE, editor.code);
+};
 const saveSoon = () => {
   clearTimeout(saveTimer);
-  saveTimer = window.setTimeout(() => localStorage.setItem(STORAGE_CODE, editor.code), 400);
+  saveTimer = window.setTimeout(save, 400);
 };
+// A phone may close an app it has put in the background without another word.
+document.addEventListener('visibilitychange', () => document.hidden && saveTimer !== undefined && save());
 $('editor').addEventListener('keyup', saveSoon);
 // Phone keyboards don't reliably send keyup, and the symbol row never does.
 if (isTouch) $('editor').addEventListener('input', saveSoon);
@@ -906,6 +937,26 @@ const recorder = new Recorder(
   $<HTMLButtonElement>('record'),
 );
 
+// ---- offline: sounds that can't be loaded, new versions, installing
+
+const appNotes = new AppNotes({
+  blocked: () => (recorder.holdsWork ? 'Finish or download your recording first, then switch.' : undefined),
+  save,
+});
+
+function showMissing() {
+  const machines = Object.keys(machineMap);
+  const names = soundsIn(missingFiles())
+    .filter((name) => isUsedIn(host.getCode(), name))
+    .map((name) => (machines.find((m) => m.toLowerCase() === name) ?? name).replace(/^([A-Z]\w*)_/, '$1 '));
+  appNotes.showMissing(names.length ? missingText(names, navigator.onLine) : null);
+}
+onMissingChange(showMissing);
+addEventListener('online', showMissing);
+addEventListener('offline', showMissing);
+
+offerInstall($<HTMLButtonElement>('install'));
+
 // ---- starter songs: a genre skeleton instead of a blank page
 
 const starterPicker = new StarterPicker({
@@ -930,6 +981,15 @@ function loadExtras() {
   for (const load of [loadMistakes, conceptCards, loadStageMode, chords, shape, sounds]) {
     idle(() => void load().catch((e) => console.warn('a part of the app failed to load', e)));
   }
+  // Last, because storing the app for offline use downloads all of it.
+  idle(
+    () =>
+      void startVersions({
+        // A shared song nobody has played yet comes with a banner that a reload would lose.
+        mayReload: () => !host.isPlaying() && !share?.isUnplayed && !recorder.holdsWork,
+        onReady: () => appNotes.showNewVersion(),
+      }).catch((e) => console.warn('offline support failed to start', e)),
+  );
 }
 
 /** Something was opened that couldn't be fetched, e.g. offline or right after a new release. */

@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
+import { offline } from './scripts/offlinePlugin.ts';
 
 const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
@@ -36,7 +37,7 @@ function slimStrudel(): Plugin {
 // as well as on a custom domain or any other static host.
 export default defineConfig({
   base: './',
-  plugins: [slimStrudel()],
+  plugins: [slimStrudel(), offline()],
   // The dev server bundles packages ahead of time without the plugin above, so keep these out of that.
   optimizeDeps: { exclude: ['@strudel/codemirror', '@strudel/soundfonts'] },
   build: {

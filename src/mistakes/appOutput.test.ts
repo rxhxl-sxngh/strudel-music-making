@@ -7,7 +7,7 @@ import { examples } from '../examples.ts';
 import { readCode } from '../guide/read.ts';
 import { stepsFor } from '../guide/steps.ts';
 import { keyOfCode } from '../key/songKey.ts';
-import { applySolution, ownCode, questCode, quests } from '../quests/quests.ts';
+import { applySolution, ownCode, questCode, sets } from '../quests/quests.ts';
 import { paramSpec, partsOf, readSound, removeParams } from '../shaper/chain.ts';
 import { FEELS, STAGE_PARAMS, change, sourceOf, type StageId } from '../shaper/sound.ts';
 import { buildSounds } from '../sounds/catalog.ts';
@@ -18,8 +18,8 @@ import { applyPlan, planSound } from '../sounds/insert.ts';
 import { starterCode, starters } from '../starters/starters.ts';
 import { registry, told } from './told.ts';
 
-const questSong = ownCode(applySolution(questCode(quests.length - 1), quests.length - 1));
-const songs = [...examples.map((e) => e.code), ...starters.map((s) => starterCode(s)), questSong];
+const questSongs = sets.map(({ last }) => ownCode(applySolution(questCode(last), last)));
+const songs = [...examples.map((e) => e.code), ...starters.map((s) => starterCode(s)), ...questSongs];
 const starts = ['', 's("bd*4")', '$: s("bd*4").bank("RolandTR909")', ...songs];
 const keyOf = (code: string) => keyOfCode(code)?.key ?? ({ root: 9, mode: 'minor' } as const);
 
