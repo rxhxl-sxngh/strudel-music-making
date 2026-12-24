@@ -77,6 +77,10 @@ const FLOOR_DEPTH = 2;
 const ROWS_PER_CYCLE = 20;
 /** Points along a ridge: one per so many pixels, within these limits. */
 const FLOOR_POINTS = { px: 6, min: 60, max: 150 };
+/** The curtains of light are so soft that this many canvas pixels per CSS pixel are enough, which saves most of their cost. */
+const SOFT_SCALE = 0.5;
+/** How far from its middle a bass hill rises or colours the floor, in the floor's own width. */
+const HILL_REACH = 0.26;
 /** Seconds that a layer's name, or a section's, stays on the stage. */
 export const NAME_SECONDS = 2.8;
 /** Kicks and chords closer together than this many seconds light the stage less, so a roll can't make it flicker. */
@@ -86,6 +90,8 @@ const MOOD_WEIGHT: Record<Role, number> = { chords: 1, texture: 0.6, melody: 0.3
 const LABEL_FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 
 type Rgb = [number, number, number];
+/** Colour of the floor, #070812. */
+const GROUND: Rgb = [7, 8, 18];
 /** A ridge of light running from the front of the floor to the horizon. */
 interface Wave {
   rgb: Rgb;
@@ -124,13 +130,26 @@ class Range {
   }
 }
 
+/**
+ * A canvas for light that is added up from many faint layers. Colours are kept
+ * more finely where the browser can (it ignores the option otherwise): rounding
+ * each layer to 1/256 makes the sum visibly too bright.
+ */
+function smallCanvas(): CanvasRenderingContext2D {
+  const options = { alpha: false, colorType: 'float16' };
+  return document.createElement('canvas').getContext('2d', options) as CanvasRenderingContext2D;
+}
+
 export class Scene {
   private colors = new ColorBank();
   private melodyRange = new Range(14);
   private bassRange = new Range(12);
   private chordRange = new Range(16);
-  private bloomA = document.createElement('canvas');
-  private bloomB = document.createElement('canvas');
+  private bloomA = smallCanvas();
+  private bloomB = smallCanvas();
+  /** The sky's softest lights are painted small and enlarged once: drawing them full size was half the cost of a frame. */
+  private soft = smallCanvas();
+  private strip = { top: 0, cw: 0, ch: 0 };
   // set per frame
   private w = 0;
   private h = 0;
@@ -237,10 +256,9 @@ export class Scene {
     g.addColorStop(HORIZON * 0.5, this.tint([9, 11, 25], 0.05));
     g.addColorStop(HORIZON * 0.85, this.tint([16, 17, 40], 0.13));
     g.addColorStop(HORIZON, this.tint([26, 25, 60], 0.27));
-    g.addColorStop(HORIZON + 0.001, '#070812');
-    g.addColorStop(1, '#04050a');
     ctx.fillStyle = g;
-    ctx.fillRect(0, 0, w, h);
+    // The floor covers the rest.
+    ctx.fillRect(0, 0, w, horizon + 2);
     ctx.fillStyle = '#cfd6ff';
     for (let i = 0; i < 130; i++) {
       const y = rand(i + 0.5) ** 1.4 * horizon;
@@ -257,9 +275,10 @@ export class Scene {
   // ---- chords: curtains of light
 
   private chords(notes: StageNote[], f: Frame) {
-    const { ctx, h, sw, cx } = this;
+    const { h, sw, cx } = this;
     this.chordRange.fit(notes.map((n) => n.midi ?? 60));
-    ctx.globalCompositeOperation = 'lighter';
+    const ctx = this.soft;
+    let drawn = false;
     const begins = [...new Set(notes.map((n) => n.begin))].sort((a, b) => a - b);
     const gapBefore = (n: StageNote) => (n.begin - (begins[begins.indexOf(n.begin) - 1] ?? -Infinity)) / f.cps;
     for (const n of notes) {
@@ -284,6 +303,8 @@ export class Scene {
       // tense notes shiver; the rest sway
       const speed = n.tense ? 3.4 : 0.6;
       const strips = stab > 0.5 ? 14 : 22;
+      if (!drawn) this.beginSoft(0, h * HORIZON);
+      drawn = true;
       this.mirrored.push({ sprite: ray, x: x0, width: width * 1.5, alpha: a * 0.3 });
       for (let i = 0; i < strips; i++) {
         const u = i / (strips - 1) - 0.5;
@@ -297,8 +318,37 @@ export class Scene {
       }
       if (since < 0) this.hitBox(n, x0 - width * 0.4, h * 0.12, width * 0.8, h * 0.4);
     }
-    ctx.globalCompositeOperation = 'source-over';
+    if (drawn) this.endSoft();
+  }
+
+  /** Start painting soft lights on the small canvas, for the strip of the stage from `top` down. */
+  private beginSoft(top: number, height: number) {
+    const { soft, w } = this;
+    const [cw, ch] = [Math.ceil(w * SOFT_SCALE), Math.ceil(height * SOFT_SCALE)];
+    // Setting the size empties it, but making it anew every frame is slow.
+    if (soft.canvas.width < cw || soft.canvas.height < ch || soft.canvas.width > cw * 2) {
+      soft.canvas.width = cw;
+      soft.canvas.height = Math.max(ch, Math.ceil(this.h * HORIZON * SOFT_SCALE));
+    }
+    soft.setTransform(1, 0, 0, 1, 0, 0);
+    soft.globalAlpha = 1;
+    soft.globalCompositeOperation = 'source-over';
+    soft.fillStyle = '#000';
+    // All of it: enlarging mixes in the pixels just outside the strip.
+    soft.fillRect(0, 0, soft.canvas.width, soft.canvas.height);
+    soft.setTransform(SOFT_SCALE, 0, 0, SOFT_SCALE, 0, -top * SOFT_SCALE);
+    soft.globalCompositeOperation = 'lighter';
+    this.strip = { top, cw, ch };
+  }
+
+  /** Add what was painted to the stage, as light. */
+  private endSoft() {
+    const { ctx, soft } = this;
+    const { top, cw, ch } = this.strip;
     ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.drawImage(soft.canvas, 0, 0, cw, ch, 0, top, cw / SOFT_SCALE, ch / SOFT_SCALE);
+    ctx.globalCompositeOperation = 'source-over';
   }
 
   // ---- texture: dust on the wind
@@ -552,31 +602,40 @@ export class Scene {
       const passing = waves.map((k) => ({ rgb: k.rgb, a: Math.exp(-(((ahead - k.age * 1.05) / 0.2) ** 2)) * clamp((2.4 - k.age) / 1.2) }));
       const swell = Math.max(0, ...passing.map((k) => k.a));
 
-      // the open edge is stroked; the closed shape under it hides the ridges behind
+      // Far away the ground's own roughness is less than a pixel, so an empty ridge needs few points.
+      const empty = !hills.length && swell <= 0.02;
+      const n = empty && (0.02 * p * h * 0.21) / z < 0.5 ? Math.round(points / 4) : points;
       const edge = new Path2D();
-      for (let i = 0; i <= points; i++) {
-        const sx = -10 + (i / points) * (w + 20);
+      const body = new Path2D();
+      let inBody = false;
+      const x = (i: number) => -10 + (i / n) * (w + 20);
+      for (let i = 0; i <= n; i++) {
+        const sx = x(i);
         const world = ((sx - cx) * z) / (sw * 1.05);
         let up = 0.012 * p * (rand(row * 13 + i) + Math.sin(world * 9 + row * 0.35));
         if (swell > 0.02) up += lift * swell * (0.75 + 0.25 * Math.sin(world * 5 + row * 0.8));
+        let raised = swell > 0.02;
         for (const k of hills) {
+          if (Math.abs(world - k.at) > HILL_REACH) continue;
+          raised = true;
           const d = (world - k.at) / 0.085;
           up += k.up * Math.exp(-d * d) * (0.95 + 0.05 * rand(row * 7 + i * 3));
         }
         const y = y0 - (up * h * 0.21) / z;
         if (i) edge.lineTo(sx, y);
         else edge.moveTo(sx, y);
+        // Only what rises can hide the ridges behind, so only that is filled.
+        if (raised) {
+          if (!inBody) body.moveTo(sx, foot);
+          body.lineTo(sx, y);
+        } else if (inBody) body.lineTo(x(i - 1), foot);
+        inBody = raised;
       }
-      const body = new Path2D(edge);
-      body.lineTo(w + 10, foot);
-      body.lineTo(-10, foot);
-      body.closePath();
+      if (inBody) body.lineTo(w + 10, foot);
       ctx.globalAlpha = 1;
-      ctx.fillStyle = '#070812';
-      ctx.fill(body);
-      if (hills.length) {
+      if (!empty) {
         // the hill itself is lit from inside, so a bass reads as land and not as a wire
-        ctx.fillStyle = this.ridgePaint(hills, z, 'rgba(7, 8, 18, 0)', far, 0.26);
+        ctx.fillStyle = this.ridgePaint(hills, z, '#070812', far, 0.26, GROUND);
         ctx.fill(body);
       }
       const idle = (bar ? 0.5 : 0.24) * (0.3 + 0.7 * p) * (0.25 + 0.75 * far);
@@ -612,18 +671,19 @@ export class Scene {
     }
 
     // the sky's lights, reflected in the far end of the floor
-    ctx.globalCompositeOperation = 'lighter';
+    const shore = horizon - h * 0.03;
+    this.beginSoft(shore, h * 0.26);
     for (const m of this.mirrored) {
       if (m.alpha < 0.01) continue;
-      ctx.globalAlpha = clamp(m.alpha, 0, 0.5);
-      ctx.save();
-      ctx.translate(m.x, horizon - h * 0.03);
-      ctx.scale(1, -1);
-      ctx.drawImage(m.sprite, -m.width / 2, -h * 0.26, m.width, h * 0.26);
-      ctx.restore();
+      const { soft } = this;
+      soft.globalAlpha = clamp(m.alpha, 0, 0.5);
+      soft.save();
+      soft.translate(m.x, shore);
+      soft.scale(1, -1);
+      soft.drawImage(m.sprite, -m.width / 2, -h * 0.26, m.width, h * 0.26);
+      soft.restore();
     }
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = 1;
+    this.endSoft();
 
     // haze where the floor meets the sky
     const [mr, mg, mb] = [110, 104, 220].map((c, i) => Math.round(c + (this.mood[i] - c) * 0.45 * Math.min(1, this.fullness)));
@@ -635,8 +695,8 @@ export class Scene {
     ctx.fillRect(-20, horizon - h * 0.07, w + 40, h * 0.16);
   }
 
-  /** Paint that is `flat` along the plain and takes a note's colour on its hill. */
-  private ridgePaint(hills: { n: StageNote; at: number; lit: number; up: number }[], z: number, flat: string, far: number, strength = 1) {
+  /** Paint that is `flat` along the plain and takes a note's colour on its hill, mixed into the colour `over` if that is given. */
+  private ridgePaint(hills: { n: StageNote; at: number; lit: number; up: number }[], z: number, flat: string, far: number, strength = 1, over?: Rgb) {
     const { ctx, w, cx, sw } = this;
     if (!hills.length) return flat;
     const g = ctx.createLinearGradient(0, 0, w, 0);
@@ -649,7 +709,9 @@ export class Scene {
       const spread = (0.2 * sw) / z / w;
       const [r, gr, b] = this.colors.rgb(k.n.color);
       const a = strength * clamp((0.5 + 0.5 * k.lit) * (0.35 + 0.65 * far) * clamp(k.up * 2.5));
-      stops.push([x - spread, flat], [x, `rgba(${r}, ${gr}, ${b}, ${a.toFixed(3)})`], [x + spread, flat]);
+      // On solid ground the mix can be worked out here, which takes one fill instead of two.
+      const peak = over ? `rgb(${[r, gr, b].map((c, i) => Math.round(over[i] + (c - over[i]) * a)).join(', ')})` : `rgba(${r}, ${gr}, ${b}, ${a.toFixed(3)})`;
+      stops.push([x - spread, flat], [x, peak], [x + spread, flat]);
     }
     for (const [at, color] of stops.sort((a, b) => a[0] - b[0])) if (at >= 0 && at <= 1) g.addColorStop(at, color);
     return g;
@@ -894,29 +956,33 @@ export class Scene {
   // ---- bloom: bright things bleed light. Two shrunken copies are far cheaper than a blur.
 
   private bloom() {
-    const { ctx } = this;
+    const { ctx, bloomA, bloomB } = this;
     const src = ctx.canvas;
-    const shrink = (to: HTMLCanvasElement, from: HTMLCanvasElement, by: number) => {
+    const shrink = (to: CanvasRenderingContext2D, from: HTMLCanvasElement, by: number) => {
       const w = Math.max(1, Math.round(src.width / by));
       const h = Math.max(1, Math.round(src.height / by));
-      if (to.width !== w || to.height !== h) {
-        to.width = w;
-        to.height = h;
+      if (to.canvas.width !== w || to.canvas.height !== h) {
+        to.canvas.width = w;
+        to.canvas.height = h;
       }
-      const c = to.getContext('2d')!;
-      c.globalCompositeOperation = 'copy';
-      c.drawImage(from, 0, 0, w, h);
+      to.globalCompositeOperation = 'copy';
+      to.globalAlpha = 1;
+      to.drawImage(from, 0, 0, w, h);
     };
-    shrink(this.bloomA, src, 6);
-    shrink(this.bloomB, this.bloomA, 24);
+    shrink(bloomA, src, 6);
+    shrink(bloomB, bloomA.canvas, 24);
+    // Mix the two while they are small, so that the big canvas is painted over once.
+    bloomA.globalAlpha = 0.3;
+    bloomA.drawImage(bloomA.canvas, 0, 0);
+    bloomA.globalCompositeOperation = 'lighter';
+    bloomA.globalAlpha = 0.28;
+    bloomA.drawImage(bloomB.canvas, 0, 0, bloomA.canvas.width, bloomA.canvas.height);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalCompositeOperation = 'lighter';
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'medium';
-    ctx.globalAlpha = 0.3;
-    ctx.drawImage(this.bloomA, 0, 0, src.width, src.height);
-    ctx.globalAlpha = 0.28;
-    ctx.drawImage(this.bloomB, 0, 0, src.width, src.height);
+    ctx.globalAlpha = 1;
+    ctx.drawImage(bloomA.canvas, 0, 0, src.width, src.height);
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
   }

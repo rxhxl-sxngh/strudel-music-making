@@ -2,6 +2,8 @@
 
 Lists the parts of the running Strudel pattern (each `$:` / `name:` block, or
 each argument of a top-level `stack(...)`) as chips, with mute and solo toggles.
+Songs written the way programs are count too: sections in variables put together
+with `arrange()`, `cat()` or `.pick()`, lists, and labels or `push()` in a loop.
 When each part plays over the song is on the timeline (`src/songmap/`).
 
 Each chip shows:
@@ -14,21 +16,29 @@ Each chip shows:
 
 ## How the app uses it
 
-`src/main.ts` calls `prepare(code)` and `tagLabels(Pattern.prototype)` in `beforeEval`, and `editPattern(pattern, preview)` in
-`editPattern`, where `preview` is the pattern's first events. The views ask `trackOf(hap)` for an event's lane and colour.
+`src/main.ts` calls `prepare(code)` in `beforeEval` and `editPattern(pattern, preview)` in `editPattern`, where `preview` is
+the pattern's first events. It also registers `taggingPlugin` with Strudel's transpiler and puts `tag` on the page under the
+name in `TAG`, for the running code to call. The views ask `trackOf(hap)` for an event's lane and colour.
 
 ## How it works and its limits
 
-- Strudel tags every event with the source offsets of the mini-notation strings
-  that made it. The panel maps those offsets to the part they fall in.
-- Labelled blocks are also tagged directly by `tagLabels`, so `$: riff.fast(2)` is traced
-  even though its string is somewhere else. Without that, and for parts of a `stack(...)`, events with
-  no string in their part (e.g. `note(60)`) are grouped under an **other** row.
+- `parseLayers.ts` finds the parts in the code. Plain labels and stacks are found by
+  scanning the text, so they show while the code is half typed. The rest is read
+  from the syntax tree in `structure.ts`.
+- While the code runs, every expression that makes a layer is wrapped in a call that
+  tags its events (`tagging.ts`, a plugin for Strudel's transpiler). So events are
+  traced whatever is done to them later, also ones without a string, like `note(60)`.
+  The offsets of mini-notation strings are the fallback for untagged events.
+- What a loop makes is one layer in the code (`copies`). Running it shows how many
+  there are, and each gets a row and a key of its own (`copies.ts`), up to 12.
+  `codeKeyOf(hap)` gives the key that the code alone would give.
+- In an arranged song every variable is one layer, however many sections use it. The
+  timeline shows where it plays, but can't switch it: `arrange()` decides that.
 - `trackOf(hap)` gives an event's track: the lane and colour every view uses. A track
   outlives edits. It is matched by label or name, else by how alike the code is.
 - Mute/solo filters events in `editPattern`, so the editor's highlighting also
   stops for silenced parts.
 - Parts muted in code (`_name:`) are shown greyed out; Strudel already drops them.
-- Code that is neither `$:` blocks nor a top-level `stack(...)` shows no layers.
+- Code that plays as one expression shows no layers, and the panel says how to get them.
 
 Tests: `node --test src/layers/*.test.ts` (Node 22.18+).

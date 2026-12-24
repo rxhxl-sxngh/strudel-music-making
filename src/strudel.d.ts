@@ -78,6 +78,7 @@ declare module '@strudel/soundfonts' {
 
 declare module '@strudel/transpiler' {
   export const transpiler: unknown;
+  export function registerTranspilerPlugin(plugin: unknown): void;
 }
 
 declare module '@strudel/mini';

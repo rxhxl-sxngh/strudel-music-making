@@ -9,7 +9,7 @@ Strudel (`@strudel/*`) runs the code, schedules the sound and gives us the edito
    filter, a section switched off on the timeline are all text. That makes undo, sharing and takes work for free. Never
    keep something about the song outside the code.
 2. **Every event knows the code it came from.** Strudel puts source offsets on each event (`hap.context.locations`), and
-   `LayerPanel.tagLabels` adds the layer. Lanes, colours, mute, glowing code and "click a note to see its code" all use this.
+   `layers/tagging.ts` adds the layer. Lanes, colours, mute, glowing code and "click a note to see its code" all use this.
 3. **Reading code is pure.** The modules that parse or edit a song take a string and return data or `Change[]`. They don't
    touch the page, so `node --test` runs them directly.
 
@@ -17,8 +17,9 @@ Strudel (`@strudel/*`) runs the code, schedules the sound and gives us the edito
 
 `src/main.ts` creates the editor (`StrudelMirror`) and wires the parts together. For each run:
 
-1. `beforeEval`: the layer panel and the timeline parse the code; layers get tagged.
-2. Strudel transpiles and evaluates the code into one pattern.
+1. `beforeEval`: the layer panel and the timeline parse the code.
+2. Strudel transpiles and evaluates the code into one pattern. A transpiler plugin (`layers/tagging.ts`) wraps each expression
+   that makes a layer, so its events carry their layer.
 3. `editPattern(pattern)`: samples of the first 8 bars are fetched, the layer panel wraps the pattern for mute and solo
    (and gives new layers their colours), **then** the timeline gets the unmuted pattern, which needs those colours. A pattern
    that draws nothing itself gets the app's painter.
@@ -51,7 +52,8 @@ Sound goes through `src/audio/output.ts`: it starts audio on the first tap or ke
 | `dom.ts` | `el()`, for building elements |
 | `codeText.ts` | `Change`, `applyChanges`, and skipping comments and strings. `withoutComments` is in `key/songKey.ts` |
 | `audio/` | output and limiter, fetching samples early, playing a snippet outside the song (`playEvents.ts`) |
-| `layers/` | finds the layers in the code, gives each a lasting colour (`tracks.ts`), mute and solo. [README](../src/layers/README.md) |
+| `access/` | `announce()` for screen readers, arrow keys on tabs, reduced motion, high contrast |
+| `layers/` | finds the layers in the code (`parseLayers.ts`; `structure.ts` for `arrange()`, lists and loops), gives each a lasting colour (`tracks.ts`), mute and solo. [README](../src/layers/README.md) |
 | `visuals.ts`, `scope.ts`, `pianoroll/` | the views, each a painter `(ctx, time, haps, drawTime)`. `pianoroll/pitch.ts` turns values into notes |
 | `codelink/` | glowing code, and from a note on the canvas back to its code |
 | `harmony/`, `key/` | the song's one key, and colours by how a note sits in it |
@@ -80,6 +82,14 @@ Sound goes through `src/audio/output.ts`: it starts audio on the first tap or ke
 - **An explanation**: a card in `concepts/cards.ts`, and a button with `data-card="lpf"` wherever it should be linked.
 - **Anything that writes code**: add its output to `mistakes/appOutput.test.ts` (the app must not complain about its own
   code), and keep a section's `.mask("<1!8 0!8>")` as the layer's last call, where the timeline and the guide look for it.
+
+## Keyboard, screen readers and colour
+
+- What changes without a screen reader noticing goes through `announce(about, text)` in `access/`. Don't add live regions.
+- What redraws itself hands the focus on, and what opens gives it back to its opener.
+- Nothing may be told by colour alone. Layer colours differ in lightness too, and `layers/tracks.test.ts` measures them as
+  colour-blind eyes see them.
+- `e2e/access.spec.ts` checks each part of the page for known barriers.
 
 ## What is saved in the browser
 

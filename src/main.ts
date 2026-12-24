@@ -8,7 +8,7 @@ import * as tonal from '@strudel/tonal';
 import * as webaudio from '@strudel/webaudio';
 import { StrudelMirror, type ReplState } from '@strudel/codemirror';
 import { getDrawContext } from '@strudel/draw';
-import { transpiler } from '@strudel/transpiler';
+import { registerTranspilerPlugin, transpiler } from '@strudel/transpiler';
 import {
   getAudioContext,
   initAudio,
@@ -52,7 +52,7 @@ import {
 } from './visuals';
 import { CodeLink, StageHover, type LinkHap } from './codelink';
 import { valueToMidi, midiToName } from './pianoroll/pitch';
-import { LayerPanel, shortName, trackColor } from './layers';
+import { LayerPanel, shortName, TAG, taggingPlugin, trackColor } from './layers';
 import { QuestPanel } from './quests/QuestPanel';
 import { Harmony, bindHarmonyButton, drawToneMarks, harmonyLegend } from './harmony';
 import type { StageMode } from './stagemode';
@@ -274,6 +274,10 @@ const layerPanel = new LayerPanel($('layers'), {
     if (editor.repl.scheduler.started) editor.drawer.invalidate(editor.repl.scheduler);
   },
 });
+
+// Tags every event with its layer while the code runs.
+(globalThis as any)[TAG] = layerPanel.tag;
+registerTranspilerPlugin(taggingPlugin(() => layerPanel.running));
 
 // Every view takes its lanes and colours from the layers.
 connectTracks((hap) => layerPanel.trackOf(hap));
@@ -520,7 +524,7 @@ const shape = loadLater(async () => {
     },
     soundType: (name) => soundMap.get()[name.toLowerCase()]?.data?.type,
     events: () => lastPreview,
-    layerKeyOf: (hap) => layerPanel.trackOf(hap)?.key,
+    layerKeyOf: (hap) => layerPanel.codeKeyOf(hap),
     load: loadSoundsOf,
     setLevel: setOrbitLevel,
     quiet: (keys) => layerPanel.hush(keys),
@@ -570,7 +574,6 @@ const editor = new StrudelMirror({
     ensureMaster();
     layerPanel.prepare(bag.code);
     songMap.prepare(bag.code);
-    layerPanel.tagLabels(core.Pattern.prototype);
     quests.beforeEval();
   },
   afterEval: (bag) => {

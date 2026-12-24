@@ -22,6 +22,7 @@ CI also runs WebKit and Firefox. Merging to `main` publishes the site.
 - Never remove or rename `sw.js` in the build.
 - Songs, takes and quest progress in `localStorage` must keep loading. Keep quest ids.
 - Colours come from `hapColor` / `trackColor`, lanes from `placeOf`.
+- Nothing is told by colour alone. Announce silent changes with `announce()`; keep the keyboard focus when redrawing.
 - Heavy parts that aren't needed to start playing go through `loadLater`.
 - Don't read layout (`offsetWidth` and such) on every frame.
 
