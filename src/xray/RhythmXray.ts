@@ -195,6 +195,7 @@ export class RhythmXray {
   }
 
   private showEmpty(on: boolean) {
+    this.root.classList.toggle('empty', on);
     this.empty.hidden = !on;
     this.body.hidden = on;
     this.notesEl.hidden = on;

@@ -67,3 +67,24 @@ test('guessName', () => {
   assert.equal(guessName(`chord("<C Am>").voicing()`), 'chords');
   assert.equal(guessName(`sine.range(0,1)`), null);
 });
+
+test('a stack of variables goes by their names, and their code belongs to the layers', () => {
+  const code = 'const beat = "bd*4"\nconst drums = s(beat)\nconst bass = note("c2").s("sawtooth") // low\nstack(drums, bass.fast(2), s("hh"))';
+  const { kind, layers } = parseLayers(code);
+  assert.equal(kind, 'stack');
+  assert.deepEqual(layers.map((l) => l.name), ['drums', 'bass', 'hh']);
+  assert.equal(layerAt(layers, code.indexOf('bd*4')), 0);
+  assert.equal(layerAt(layers, code.indexOf('c2')), 1);
+  assert.equal(layerAt(layers, code.indexOf('hh')), 2);
+});
+
+test('a stack kept for one section is not the whole song', () => {
+  const verse = 'const verse = stack(s("bd"), s("cp"))\n';
+  assert.equal(parseLayers(`${verse}arrange([4, verse], [4, s("hh")])`).kind, 'none');
+  assert.equal(parseLayers(`${verse}verse.room(.2)`).layers.length, 2);
+});
+
+test('a stack of an unknown number of parts is one layer', () => {
+  const { kind, layers } = parseLayers('const parts = [s("bd"), s("hh")]\n$: stack(...parts)');
+  assert.deepEqual([kind, layers.length], ['labels', 1]);
+});

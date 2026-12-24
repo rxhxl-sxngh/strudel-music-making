@@ -174,3 +174,10 @@ test('the guide brings the timeline on screen, above the open guide', async ({ a
   expect(form.y).toBeGreaterThan(0);
   expect(form.y + form.height).toBeLessThan(dock.y);
 });
+
+test('the rhythm x-ray takes no room until there is a pattern to show', async ({ app, page }) => {
+  await app.open();
+  await expect(page.locator('#xray')).toBeHidden();
+  await app.editor.getByText('c3 e3 g3 b3').tap();
+  await expect(page.locator('#xray .xray-tree')).toBeVisible();
+});

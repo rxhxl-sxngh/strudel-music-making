@@ -1,6 +1,7 @@
 import { closest, COMMON_GLOBALS, COMMON_METHODS, isNoteName, METHOD_WORDS, orList, PART_TITLES, TEMPO_WORDS } from './names.ts';
 import { badNumber, explainMini, type MiniMistake } from './mini.ts';
 import { nameOf, parseCode, patternText, visit, type Node } from './scan.ts';
+import { plainText } from './text.ts';
 import { explainSyntax } from './syntax.ts';
 import type { Fix, Known, Mistake, Spot } from './types.ts';
 
@@ -10,7 +11,7 @@ export function explainError(code: string, error: unknown, known: Known): Mistak
   const syntax = explainSyntax(code, known);
   if (syntax) return syntax;
   const parsed = parseCode(code);
-  const found = 'ast' in parsed ? (explainPatterns(code, parsed.ast, known) ?? explainNames(code, parsed.ast, message, known)) : null;
+  const found = 'ast' in parsed ? (plainText(code, parsed.ast, true)[0] ?? explainPatterns(code, parsed.ast, known) ?? explainNames(code, parsed.ast, message, known)) : null;
   return found ?? { kind: 'error', stops: true, spots: [], text: `Strudel couldn't run this. It says: ${message.replace(/^\[\w+\]\s*/, '').slice(0, 160)}`, fixes: [] };
 }
 

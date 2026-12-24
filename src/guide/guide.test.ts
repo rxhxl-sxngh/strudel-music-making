@@ -159,3 +159,18 @@ test('the last card sums the song up', () => {
   assert.equal(finish(r).see, '4 parts, 2 sections, 1:36 before it repeats.');
   assert.equal(time(59.7), '1:00');
 });
+
+test('parts kept in variables are found, whatever plays them', () => {
+  const made = 'const prog = "<Am F>"\nconst beat = s("bd*4, ~ sd")\nconst low = chord(prog).rootNotes(2).note().s("sawtooth")\nconst verse = stack(beat, low)\nconst chorus = stack(verse, chord(prog).voicing().s("triangle"))\n';
+  const roles = (code: string) => readCode(code)!.parts.map((p) => p.role).sort();
+  assert.deepEqual(roles(`${made}arrange([16, verse], [16, chorus])`), ['bass', 'chords', 'drums']);
+  assert.deepEqual(roles('const beat = s("bd*4")\nconst low = note("c2*4").s("sawtooth")\nstack(beat, low)'), ['bass', 'drums']);
+  assert.match(step('$: s("bd*4")\n$: s("bd sd")', 'chords').see, /drums \(2\)/);
+});
+
+test('a change to a part in a variable is heard', async () => {
+  const code = 'const beat = s("bd*4")\nconst low = note("c2*4").s("sawtooth")\narrange([4, beat], [4, stack(beat, low)])';
+  const [fill] = edits(step(code, 'variation'));
+  const before = (await play(code, 3, 4)).length;
+  assert.equal((await play(applyPlan(code, fill.plan), 3, 4)).length, before * 2);
+});

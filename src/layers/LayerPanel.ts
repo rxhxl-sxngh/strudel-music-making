@@ -165,13 +165,7 @@ export class LayerPanel {
       return i === -1 ? this.tracks.indexOf(this.trackOfLayer.get(tagged)!) : i;
     }
     const locs = hap.context?.locations;
-    if (locs) {
-      for (const loc of locs) {
-        const i = layerAt(this.layers, loc.start);
-        if (i !== -1) return i;
-      }
-    }
-    return -1;
+    return locs ? layerAt(this.layers, ...locs.map((l) => l.start)) : -1;
   }
 
   /** The lane and colour of an event: its layer's, or null when the code has no layers. */

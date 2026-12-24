@@ -43,3 +43,19 @@ for (const [what, replace] of [
     await expect.poll(() => app.code()).toBe(EDITED);
   });
 }
+
+test('parts kept in variables can be muted and laid out like any other', async ({ app, page }) => {
+  await app.open({ song: null });
+  await page.keyboard.press('Escape');
+  await app.type('const beat = s("bd*4")\nconst low = note("c2*4").s("sawtooth")\nstack(beat, low)');
+  await app.play();
+  const names = page.locator('.layer-panel__row:visible .layer-panel__name');
+  await expect(names).toHaveText(['beat', 'low']);
+  const sounding = () => page.evaluate(() => (window as any).strudelEditor.repl.scheduler.pattern.queryArc(0, 1).length);
+  expect(await sounding()).toBe(8);
+  await page.locator('.layer-panel__mute').first().click();
+  expect(await sounding()).toBe(4);
+  await page.locator('.sm-form').selectOption('beat');
+  expect((await app.code()).match(/\.mask\("</g)).not.toBeNull();
+  await expect(page.locator('.sm-lane')).toHaveCount(2);
+});

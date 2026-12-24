@@ -13,6 +13,8 @@
  * inside a layer's range tells us which layer an event came from.
  */
 
+import { usedIn, variablesIn, type Range } from './variables.ts';
+
 export interface Layer {
   /** Stable-ish identity used to keep mute/solo state across re-evaluations. */
   key: string;
@@ -29,6 +31,12 @@ export interface Layer {
   mutedInCode: boolean;
   /** The label, for labelled blocks. */
   label?: string;
+  /** The variable that the layer plays: `drums` in `stack(drums, bass.fast(2))`. */
+  variable?: string;
+  /** Code elsewhere that belongs to the layer too: what is in the variables it uses. */
+  uses?: Range[];
+  /** The layer's code together with that of its variables. */
+  source?: string;
 }
 
 export interface ParseResult {
@@ -111,7 +119,21 @@ function findLabels(code: string): { label: string; lineStart: number; bodyStart
   return found;
 }
 
-/** Finds the first `stack(` call at bracket depth `atDepth` inside [from, to). */
+/**
+ * Whether the `stack` at this offset is what plays. `const verse = stack(...)`
+ * only is if the code ends by playing `verse` itself, not when `arrange` or
+ * a layer uses it.
+ */
+function isPlayed(code: string, at: number): boolean {
+  const before = stripComments(code.slice(0, at)).trimEnd();
+  if (/=>$/.test(before)) return false;
+  if (!before.endsWith('=')) return true;
+  const name = /([\w$]+)\s*=$/.exec(before)?.[1];
+  const last = stripComments(code).trimEnd().split('\n').filter((l) => /^\S/.test(l)).at(-1) ?? '';
+  return !!name && last.startsWith(name) && /^\s*(?:[.;]|$)/.test(last.slice(name.length));
+}
+
+/** Finds the first `stack(` call at bracket depth `atDepth` inside [from, to) whose parts can be told apart. */
 function findStack(code: string, from: number, to: number, atDepth = 0): { open: number; close: number; args: [number, number][] } | null {
   let open = -1;
   let close = -1;
@@ -122,7 +144,7 @@ function findStack(code: string, from: number, to: number, atDepth = 0): { open:
     if (open === -1) {
       if (ch === '(' && t.depth === atDepth && code.slice(Math.max(0, t.i - 5), t.i) === 'stack') {
         const before = code[t.i - 6];
-        if (before === undefined || !/[\w$.]/.test(before)) {
+        if ((before === undefined || !/[\w$.]/.test(before)) && isPlayed(code, t.i - 5)) {
           open = t.i;
           baseDepth = t.depth;
         }
@@ -142,6 +164,8 @@ function findStack(code: string, from: number, to: number, atDepth = 0): { open:
     if (lineEnd !== -1 && lineEnd < bounds[k + 1] && /^\s*\/\/[^\n]*$/.test(code.slice(start, lineEnd))) start = lineEnd + 1;
     args.push([start, bounds[k + 1]]);
   }
+  // stack(...parts): how many there are is only known by running it.
+  if (args.some(([a, b]) => /^\s*\.\.\./.test(stripComments(code.slice(a, b))))) return null;
   return { open, close, args };
 }
 
@@ -209,24 +233,28 @@ function commentName(code: string, start: number, end: number, anchor = start): 
   return null;
 }
 
-function makeLayer(code: string, start: number, end: number, index: number, label?: string, anchor?: number): Layer {
+function makeLayer(code: string, variables: Map<string, Range>, start: number, end: number, index: number, label?: string, anchor?: number): Layer {
   const [s, e] = trimRange(code, start, end);
   const text = code.slice(s, e);
   const mutedInCode = !!label && label.length > 1 && (label.startsWith('_') || label.endsWith('_'));
   const cleanLabel = label?.replace(/^_+|_+$/g, '');
+  const uses = usedIn(code, [s, e], variables);
+  const root = /^\s*([A-Za-z_$][\w$]*)\s*(?:[.;]|$)/.exec(stripComments(text))?.[1];
+  const variable = root && variables.has(root) ? root : undefined;
   let name: string | null = null;
   let nameGuessed = false;
   if (cleanLabel && cleanLabel !== '$' && !/^S?\$$/.test(cleanLabel)) {
     name = cleanLabel;
   } else {
-    name = commentName(code, s, e, anchor ?? s);
+    name = commentName(code, s, e, anchor ?? s) ?? variable ?? null;
     if (!name) {
       name = guessName(text);
       nameGuessed = true;
     }
   }
   if (!name) name = `layer ${index + 1}`;
-  return { key: '', name, nameGuessed, start: s, end: e, text, mutedInCode, label };
+  const source = [text, ...uses.map(([from, to]) => code.slice(from, to))].join('\n');
+  return { key: '', name, nameGuessed, start: s, end: e, text, mutedInCode, label, variable, uses, source };
 }
 
 function assignKeys(layers: Layer[]): Layer[] {
@@ -242,19 +270,20 @@ function assignKeys(layers: Layer[]): Layer[] {
 
 export function parseLayers(code: string): ParseResult {
   const labels = findLabels(code);
+  const variables = variablesIn(code);
   if (labels.length) {
     if (labels.length === 1) {
       const st = findStack(code, labels[0].bodyStart, code.length, 0);
       if (st) {
         return {
           kind: 'stack',
-          layers: assignKeys(st.args.map(([a, b], i) => makeLayer(code, a, b, i)).filter((l) => l.text)),
+          layers: assignKeys(st.args.map(([a, b], i) => makeLayer(code, variables, a, b, i)).filter((l) => l.text)),
         };
       }
     }
     const layers = labels.map((l, i) => {
       const end = i + 1 < labels.length ? labels[i + 1].lineStart : code.length;
-      return makeLayer(code, l.bodyStart, end, i, l.label, l.lineStart);
+      return makeLayer(code, variables, l.bodyStart, end, i, l.label, l.lineStart);
     });
     return { kind: 'labels', layers: assignKeys(layers) };
   }
@@ -262,16 +291,21 @@ export function parseLayers(code: string): ParseResult {
   if (st) {
     return {
       kind: 'stack',
-      layers: assignKeys(st.args.map(([a, b], i) => makeLayer(code, a, b, i)).filter((l) => l.text)),
+      layers: assignKeys(st.args.map(([a, b], i) => makeLayer(code, variables, a, b, i)).filter((l) => l.text)),
     };
   }
   return { kind: 'none', layers: [] };
 }
 
-/** Index of the layer whose range contains `offset`, or -1. */
-export function layerAt(layers: Layer[], offset: number): number {
-  for (let i = 0; i < layers.length; i++) {
-    if (offset >= layers[i].start && offset < layers[i].end) return i;
-  }
-  return -1;
+/** Index of the layer that one of these offsets belongs to, or -1. A layer's own code counts before the variables it uses. */
+export function layerAt(layers: Layer[], ...offsets: number[]): number {
+  const first = (inside: (l: Layer, at: number) => boolean) => {
+    for (const at of offsets) {
+      const i = layers.findIndex((l) => inside(l, at));
+      if (i !== -1) return i;
+    }
+    return -1;
+  };
+  const own = first((l, at) => at >= l.start && at < l.end);
+  return own !== -1 ? own : first((l, at) => !!l.uses?.some(([from, to]) => at >= from && at < to));
 }

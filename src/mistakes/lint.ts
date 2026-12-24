@@ -2,6 +2,7 @@ import { m } from '@strudel/mini';
 import { closest, orList } from './names.ts';
 import { nameOf, patternText, rootOf, visit, type Node } from './scan.ts';
 import { STARTERS } from './syntax.ts';
+import { plainText } from './text.ts';
 import { notCalled } from './runtime.ts';
 import type { Change, Fix, Known, Mistake, Spot } from './types.ts';
 
@@ -21,7 +22,7 @@ const SETUP = new Set([
 ]);
 
 export function lint(code: string, ast: Node, known: Known): Mistake[] {
-  return [...layers(code, ast, known), ...calls(code, ast, known)];
+  return [...layers(code, ast, known), ...plainText(code, ast, false), ...calls(code, ast, known)];
 }
 
 // ---- layers nobody hears

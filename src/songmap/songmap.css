@@ -351,6 +351,37 @@ button.sm-label::before {
   }
 }
 
+/* Open on a laptop: lines close enough together that every part of a usual song is in view. */
+@media (min-width: 801px) and (min-height: 501px) and (max-height: 820px) {
+  .songmap.open {
+    padding-block: 4px 5px;
+  }
+
+  .songmap.open .sm-grid {
+    row-gap: 2px;
+  }
+
+  .songmap.open .sm-row {
+    height: 18px;
+  }
+
+  .songmap.open .sm-lane .sm-name {
+    line-height: 16px;
+  }
+
+  .songmap.open .sm-sections {
+    height: 30px;
+  }
+
+  .songmap.open .sm-sections .sm-strip {
+    height: 13px;
+  }
+
+  .songmap.open .sm-sections .sm-name {
+    line-height: 14px;
+  }
+}
+
 @media (max-width: 800px), (max-height: 500px) {
   .songmap {
     --sm-label: 4rem;

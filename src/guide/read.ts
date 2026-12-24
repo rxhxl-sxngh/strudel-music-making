@@ -2,6 +2,7 @@ import { tempoOf } from '../chords/insert.ts';
 import { examples } from '../examples.ts';
 import { withoutComments } from '../key/songKey.ts';
 import { parseLayers } from '../layers/parseLayers.ts';
+import { usedIn, variablesIn, type Range } from '../layers/variables.ts';
 import { quests } from '../quests/quests.ts';
 import { miniSteps, readSong, type Song } from '../songmap/model.ts';
 import { roleLabels, roleOf, type Role } from '../songmap/roles.ts';
@@ -25,6 +26,8 @@ export interface Part {
   end: number;
   /** The expression with comments blanked out, so offsets still hold. */
   text: string;
+  /** The same, with the code of the variables it uses. */
+  source: string;
   /** Still plays exactly what the app put there. */
   origin: Origin | null;
 }
@@ -66,6 +69,22 @@ function originsOf(text: string): Set<Origin> {
   return shipped.get(fingerprint(text)) ?? new Set();
 }
 
+/** The parts of a song that ends in `arrange([8, verse], ...)` or the like: they are in the variables it plays. */
+function partsInVariables(code: string, clean: string, song: Range) {
+  const variables = variablesIn(code);
+  return usedIn(code, song, variables).flatMap((range) => {
+    const name = [...variables].find(([, r]) => r === range)![0];
+    const [from, to] = range;
+    const { kind, layers } = parseLayers(code.slice(from, to));
+    const whole = { name, variable: name as string | undefined, guessed: false, start: from, end: to };
+    const found = kind === 'stack' ? layers.map((l) => ({ name: l.name, variable: undefined, guessed: l.nameGuessed, start: from + l.start, end: from + l.end })) : [whole];
+    return found
+      // Only what makes sound itself: s("bd").gain(.5) or "c3 e3".note(), not a bare string, a number or another variable.
+      .filter((p) => /^(?:(?!stack\b)[a-z]\w*\s*\(|(["'`])[\s\S]*?\1\s*\.)/i.test(clean.slice(p.start, p.end).trim()))
+      .map((p) => ({ ...p, label: undefined, uses: usedIn(code, [p.start, p.end], variables) }));
+  });
+}
+
 /** Null while the code doesn't parse, e.g. halfway through typing. */
 export function readCode(code: string): Reading | null {
   const clean = withoutComments(code);
@@ -74,16 +93,20 @@ export function readCode(code: string): Reading | null {
   const { kind, layers } = parseLayers(code);
   if (!song) return null;
 
-  const spans = layers.length
-    ? layers.filter((l) => !l.mutedInCode).map((l) => ({ name: l.name, label: l.label, guessed: l.nameGuessed, start: l.start, end: l.end }))
-    : [{ name: '', label: undefined, guessed: true, start: song.lanes[0].src[0], end: song.lanes[0].src[1] }];
-  const parts = spans.flatMap(({ name, label, guessed, start, end }): Part[] => {
+  const inVariables = layers.length ? [] : partsInVariables(code, clean, song.lanes[0].src);
+  const spans = inVariables.length
+    ? inVariables
+    : layers.length
+    ? layers.filter((l) => !l.mutedInCode).map((l) => ({ name: l.name, label: l.label, variable: l.variable, uses: l.uses ?? [], guessed: l.nameGuessed, start: l.start, end: l.end }))
+    : [{ name: '', label: undefined, variable: undefined, uses: song.lanes[0].ranges.slice(1), guessed: true, start: song.lanes[0].src[0], end: song.lanes[0].src[1] }];
+  const parts = spans.flatMap(({ name, label, variable, uses, guessed, start, end }): Part[] => {
     const text = clean.slice(start, end).trimEnd().replace(/;$/, '');
     // setcpm(...) and friends set things up; on their own they aren't music.
     if (!text || (kind === 'none' && /^(?:await\s+)?(?:setcp[ms]|samples|hush|register)\b/.test(text))) return [];
     const own = label && !/^[_S]?\$_?$/.test(label) ? label : undefined;
-    const role = roleOf(own, text);
-    return [{ name: guessed ? roleLabels[role] : name, label: own, role, start, end: start + text.length, text, origin: null }];
+    const source = [text, ...uses.map(([from, to]) => clean.slice(from, to))].join('\n');
+    const role = roleOf(own ?? variable, source);
+    return [{ name: guessed ? roleLabels[role] : name, label: own, role, start, end: start + text.length, text, source, origin: null }];
   });
   const origins = parts.map((p) => originsOf(p.text));
   // The song most parts could come from is the one they do come from.
@@ -95,12 +118,12 @@ export function readCode(code: string): Reading | null {
 
 // ---- questions about a part
 
-const strings = (part: Part) => [...part.text.matchAll(/(\.mask\(\s*)?(["`])([^"`]*)\2/g)].filter((m) => !m[1]).map((m) => m[3]);
+const strings = (part: Part) => [...part.source.matchAll(/(\.mask\(\s*)?(["`])([^"`]*)\2/g)].filter((m) => !m[1]).map((m) => m[3]);
 
 /** Whether a rhythm part ever does something different from one bar to the next. */
 export function varies(part: Part): boolean {
   return (
-    /\.(?:lastOf|firstOf|every|when|whenmod|chunk\w*|iter\w*|sometimes\w*|often|rarely|almost\w+|someCycles\w*|degrade\w*|within|ribbon)\(/.test(part.text) ||
+    /\.(?:lastOf|firstOf|every|when|whenmod|chunk\w*|iter\w*|sometimes\w*|often|rarely|almost\w+|someCycles\w*|degrade\w*|within|ribbon)\(/.test(part.source) ||
     strings(part).some((s) => /[<?|{]/.test(s))
   );
 }
@@ -115,6 +138,6 @@ export function developsLater(part: Part): boolean {
 }
 
 /** Whether some control is a function of time instead of a constant. */
-export const moves = (part: Part) => /(?<![\w$.])(?:sine|cosine|saw|isaw|tri|itri|square|perlin|rand)2?\s*\.\s*(?:range|slow|fast|segment|mul|add)/.test(part.text);
+export const moves = (part: Part) => /(?<![\w$.])(?:sine|cosine|saw|isaw|tri|itri|square|perlin|rand)2?\s*\.\s*(?:range|slow|fast|segment|mul|add)/.test(part.source);
 
 export const time = (seconds: number) => `${Math.floor(Math.round(seconds) / 60)}:${String(Math.round(seconds) % 60).padStart(2, '0')}`;
