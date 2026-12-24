@@ -1,4 +1,5 @@
 import type { EditorView } from '@codemirror/view';
+import { el } from '../dom';
 import type { Change } from '../sounds/insert';
 import { focusUnlessTouch, isTouch, phoneLayout } from '../touch';
 import { applyForm, canLayOut, cellOf, hasCells, newLength, resizeSection, toggleCell } from './edit';
@@ -50,12 +51,6 @@ interface Block {
   to: number;
 }
 
-const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: string) => {
-  const e = document.createElement(tag);
-  e.className = cls;
-  if (text !== undefined) e.textContent = text;
-  return e;
-};
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const barsText = (from: number, to: number) => {
   const a = Math.floor(from + 1e-6) + 1;

@@ -1,4 +1,5 @@
 import type { CodeLink } from './CodeLink';
+import { el } from '../dom';
 import { isTouch } from '../touch';
 import type { LinkHap } from './hapIds';
 
@@ -91,9 +92,9 @@ export class StageHover {
       return;
     }
     this.banner.replaceChildren(
-      text('span', 'Showing notes from '),
-      text('code', label.length > 40 ? label.slice(0, 39) + '…' : label),
-      text('span', ` · ${isTouch ? 'tap' : 'click'} the stage${isTouch ? '' : ' or press Esc'} to clear`, 'cl-dim'),
+      el('span', undefined, 'Showing notes from '),
+      el('code', undefined, label.length > 40 ? label.slice(0, 39) + '…' : label),
+      el('span', 'cl-dim', ` · ${isTouch ? 'tap' : 'click'} the stage${isTouch ? '' : ' or press Esc'} to clear`),
     );
     this.banner.classList.add('show');
   }
@@ -141,32 +142,19 @@ export class StageHover {
     const head = el('div', 'cl-tip-head');
     const dot = el('span', 'cl-dot');
     dot.style.background = this.opts.colorOf(hap);
-    head.append(dot, text('span', this.opts.labelOf(hap)));
+    head.append(dot, el('span', undefined, this.opts.labelOf(hap)));
     const body = el('div', 'cl-tip-body');
     if (tokens.length) {
-      body.append(text('span', 'made by '));
+      body.append(el('span', undefined, 'made by '));
       tokens.forEach((t, i) => {
-        if (i) body.append(text('span', ' + '));
-        body.append(text('code', t.length > 24 ? t.slice(0, 23) + '…' : t));
+        if (i) body.append(el('span', undefined, ' + '));
+        body.append(el('code', undefined, t.length > 24 ? t.slice(0, 23) + '…' : t));
       });
-      if (line) body.append(text('span', ` on line ${line}`, 'cl-dim'));
+      if (line) body.append(el('span', 'cl-dim', ` on line ${line}`));
     } else {
-      body.append(text('span', 'made by code without a mini-notation string', 'cl-dim'));
+      body.append(el('span', 'cl-dim', 'made by code without a mini-notation string'));
     }
-    const foot = text('div', tokens.length ? 'Click to jump to the code' : '', 'cl-tip-foot');
+    const foot = el('div', 'cl-tip-foot', tokens.length ? 'Click to jump to the code' : '');
     this.tip.replaceChildren(head, body, foot);
   }
-}
-
-function el(tag: string, cls: string): HTMLDivElement {
-  const e = document.createElement(tag) as HTMLDivElement;
-  e.className = cls;
-  return e;
-}
-
-function text(tag: string, content: string, cls = ''): HTMLElement {
-  const e = document.createElement(tag);
-  e.textContent = content;
-  if (cls) e.className = cls;
-  return e;
 }

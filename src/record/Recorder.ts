@@ -1,4 +1,5 @@
-import { el, Popover } from '../share/popover';
+import { el } from '../dom';
+import { Popover } from '../share/popover';
 import { isTouch } from '../touch';
 import { Capture } from './capture';
 import { videoFormat, VideoTake, type FilmSource } from './VideoTake';

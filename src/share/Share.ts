@@ -1,5 +1,6 @@
 import { decodeSong, encodeSong, hasSong, MAX_NAME, type SharedSong } from './link';
-import { el, Popover } from './popover';
+import { el } from '../dom';
+import { Popover } from './popover';
 import { focusUnlessTouch, isTouch } from '../touch';
 
 /*

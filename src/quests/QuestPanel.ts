@@ -1,6 +1,7 @@
 import type { cardFor } from '../concepts/cards.ts';
 import { evaluate, Pattern } from '@strudel/core';
 import { transpiler } from '@strudel/transpiler';
+import { el } from '../dom';
 import { valueToMidi } from '../pianoroll/pitch';
 import { barsToHear, capturePatterns, checkQuest, eventsOf, type LaneResult, type Layers, type Mark } from './check';
 import { roleFromName } from '../songmap/roles';
@@ -55,13 +56,6 @@ interface Saved {
   /** The quest song, put aside while the player's own song is back. */
   questCode: string | null;
 }
-
-const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;
-  return e;
-};
 
 const button = (cls: string, text: string, onClick: () => void, title?: string) => {
   const b = el('button', cls, text);

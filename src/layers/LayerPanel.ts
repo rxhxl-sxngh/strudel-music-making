@@ -72,7 +72,6 @@ export class LayerPanel {
   private lastTime: number | null = null;
   private lastFrame = 0;
   private currentCycle: number | null = null;
-  private raf = 0;
   /** The current cycle's onsets, looked up once per cycle instead of querying the song every frame. */
   private onsets: Onset[] = [];
 
@@ -100,19 +99,7 @@ export class LayerPanel {
     });
     container.appendChild(this.root);
     this.loop = this.loop.bind(this);
-    this.raf = requestAnimationFrame(this.loop);
-  }
-
-  /**
-   * Repl hooks. Spread into the StrudelMirror / repl options, or call them from
-   * your own hooks: `beforeEval` reads the code about to run, `editPattern`
-   * wraps the evaluated pattern so mute/solo apply live without re-evaluating.
-   */
-  get hooks() {
-    return {
-      beforeEval: ({ code }: { code: string }) => this.prepare(code),
-      editPattern: (pattern: PatternLike) => this.editPattern(pattern),
-    };
+    requestAnimationFrame(this.loop);
   }
 
   /** Parse the code that is about to be evaluated. Layers only switch once evaluation succeeds. */
@@ -239,11 +226,6 @@ export class LayerPanel {
   setTweaked(key: string | null): void {
     this.tweakedKey = key;
     for (const r of this.rows) r.el.classList.toggle('is-tweaked', r.key === key);
-  }
-
-  destroy(): void {
-    cancelAnimationFrame(this.raf);
-    this.root.remove();
   }
 
   private keyOf(index: number): string {
@@ -378,7 +360,7 @@ export class LayerPanel {
   }
 
   private loop(now: number): void {
-    this.raf = requestAnimationFrame(this.loop);
+    requestAnimationFrame(this.loop);
     const dt = this.lastFrame ? Math.min(0.1, (now - this.lastFrame) / 1000) : 0;
     this.lastFrame = now;
     const t = this.raw ? this.opts.getTime() : null;

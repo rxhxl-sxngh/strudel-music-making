@@ -1,6 +1,6 @@
 import { isBlackKey, midiToName, valueToMidi } from './pitch';
 
-export interface SpanLike {
+interface SpanLike {
   begin: number | { valueOf(): number };
   end: number | { valueOf(): number };
 }
@@ -8,16 +8,6 @@ export interface SpanLike {
 export interface HapLike {
   whole?: SpanLike | null;
   value: unknown;
-}
-
-export interface PatternLike {
-  queryArc(begin: number, end: number): HapLike[];
-}
-
-export interface PianoRollSource {
-  now(): number;
-  pattern(): PatternLike | null | undefined;
-  isPlaying?(): boolean;
 }
 
 /** The part of the song a hap belongs to, for grouping by layer instead of by sound. */
@@ -51,7 +41,7 @@ export interface PianoRollOptions {
   onNoteDrawn?: (hap: HapLike, x: number, y: number, w: number, h: number) => void;
 }
 
-export const DEFAULT_PALETTE = [
+const DEFAULT_PALETTE = [
   '#ff6b6b', '#4dabf7', '#ffd43b', '#69db7c', '#da77f2',
   '#ff922b', '#3bc9db', '#f783ac', '#a9e34b', '#9775fa',
 ];
@@ -164,7 +154,7 @@ export class PianoRollRenderer {
    * Draws one frame in the context's current units (CSS pixels if the caller
    * scaled for devicePixelRatio). `haps` should cover [t - cyclesBefore, t + cyclesAfter].
    */
-  render(ctx: CanvasRenderingContext2D, W: number, H: number, t: number, haps: HapLike[], message?: string) {
+  render(ctx: CanvasRenderingContext2D, W: number, H: number, t: number, haps: HapLike[]) {
     const { opts } = this;
     const notes = this.collect(haps);
     this.fitRange(notes);
@@ -318,14 +308,6 @@ export class PianoRollRenderer {
     ctx.shadowBlur = 0;
 
     this.drawLegend(ctx, W, notes);
-
-    if (message) {
-      ctx.fillStyle = 'rgba(255,255,255,0.4)';
-      ctx.font = '14px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(message, kw + rollW / 2, H / 2);
-      ctx.textAlign = 'start';
-    }
   }
 
   private drawKeyboard(ctx: CanvasRenderingContext2D, pitchH: number, rowH: number, yOf: (m: number) => number, active: Map<number, string>) {
@@ -388,90 +370,6 @@ export class PianoRollRenderer {
   }
 }
 
-/** Standalone piano roll that owns a canvas and redraws every animation frame. */
-export class PianoRoll {
-  readonly renderer: PianoRollRenderer;
-  private ctx: CanvasRenderingContext2D;
-  private raf = 0;
-  private lastTime = 0;
-  private resizeObserver?: ResizeObserver;
-  private width = 0;
-  private height = 0;
-
-  constructor(
-    private canvas: HTMLCanvasElement,
-    private source: PianoRollSource,
-    options: Partial<PianoRollOptions> = {},
-  ) {
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('PianoRoll: 2D canvas context unavailable');
-    this.ctx = ctx;
-    this.renderer = new PianoRollRenderer(options);
-    this.resize();
-    if (typeof ResizeObserver !== 'undefined') {
-      this.resizeObserver = new ResizeObserver(() => this.resize());
-      this.resizeObserver.observe(canvas);
-    }
-  }
-
-  setOptions(options: Partial<PianoRollOptions>) {
-    this.renderer.setOptions(options);
-  }
-
-  start() {
-    if (this.raf) return;
-    const loop = () => {
-      this.draw();
-      this.raf = requestAnimationFrame(loop);
-    };
-    this.raf = requestAnimationFrame(loop);
-  }
-
-  stop() {
-    cancelAnimationFrame(this.raf);
-    this.raf = 0;
-  }
-
-  destroy() {
-    this.stop();
-    this.resizeObserver?.disconnect();
-  }
-
-  draw() {
-    const t = this.currentTime();
-    const pat = this.source.pattern();
-    const { cyclesBefore, cyclesAfter } = this.renderer.options;
-    let haps: HapLike[] = [];
-    if (pat) {
-      try {
-        haps = pat.queryArc(t - cyclesBefore, t + cyclesAfter);
-      } catch {
-        haps = [];
-      }
-    }
-    this.renderer.render(this.ctx, this.width, this.height, t, haps, pat ? undefined : 'Play a pattern to see its notes');
-  }
-
-  private resize() {
-    const dpr = window.devicePixelRatio || 1;
-    const rect = this.canvas.getBoundingClientRect();
-    this.width = Math.max(1, rect.width);
-    this.height = Math.max(1, rect.height);
-    this.canvas.width = Math.round(this.width * dpr);
-    this.canvas.height = Math.round(this.height * dpr);
-    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  }
-
-  private currentTime(): number {
-    const playing = this.source.isPlaying ? this.source.isPlaying() : true;
-    if (playing) {
-      const t = this.source.now();
-      if (Number.isFinite(t) && (t !== 0 || this.lastTime === 0)) this.lastTime = t;
-    }
-    return this.lastTime;
-  }
-}
-
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
@@ -480,16 +378,4 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.arcTo(x, y + h, x, y, r);
   ctx.arcTo(x, y, x + w, y, r);
   ctx.closePath();
-}
-
-export interface StrudelReplLike {
-  scheduler: { now(): number; pattern?: PatternLike; started?: boolean };
-}
-
-export function strudelSource(repl: StrudelReplLike): PianoRollSource {
-  return {
-    now: () => repl.scheduler.now(),
-    pattern: () => repl.scheduler.pattern,
-    isPlaying: () => repl.scheduler.started !== false,
-  };
 }

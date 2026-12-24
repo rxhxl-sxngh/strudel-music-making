@@ -1,3 +1,5 @@
+import { OPAQUE } from '../codeText.ts';
+
 /**
  * Works out which sound a piece of a "quoted pattern" belongs to by reading the
  * code around it, so the x-ray can use that sound's stage colour before the code
@@ -12,7 +14,6 @@ export interface SoundGuess {
   note?: string;
 }
 
-const OPAQUE = /\/\/.*|\/\*[\s\S]*?(?:\*\/|$)|'(?:\\.|[^'\\\n])*'?|"(?:\\.|[^"\\\n])*"?|`(?:\\[\s\S]|[^`\\])*`?/g;
 const OPEN = '([{';
 const CLOSE = ')]}';
 

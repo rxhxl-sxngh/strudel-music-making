@@ -1,4 +1,5 @@
 import { getAudioContext, superdough } from '@strudel/webaudio';
+import { el } from '../dom';
 import type { KeyStore, Mode } from '../key';
 import { modeOfSteps } from '../key/songKey';
 import { isTouch } from '../touch';
@@ -94,13 +95,6 @@ export function toMini(notes: Played[], startBar: number, bars: number, grid: nu
   const parts = steps.map(barStr);
   return parts.length === 1 ? parts[0].replace(/^\[(.*)\]$/, '$1') : `<${parts.join(' ')}>`;
 }
-
-const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;
-  return e;
-};
 
 export class JamPanel {
   readonly root = el('div', 'jam');

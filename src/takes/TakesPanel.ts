@@ -1,3 +1,5 @@
+import { el } from '../dom';
+
 /**
  * Takes: every version of the song you actually played is kept, like a
  * producer saving "v3_final_final" or keeping multiple demos, except
@@ -28,13 +30,6 @@ export interface TakesHost {
   /** The row and colour an event has on the stage. */
   look(hap: Hap): { row: string; color: string };
 }
-
-const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;
-  return e;
-};
 
 /** Lines added and removed between two versions, ignoring order. */
 export function lineDiff(before: string, after: string): { added: number; removed: number } {

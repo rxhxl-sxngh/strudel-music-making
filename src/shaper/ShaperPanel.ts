@@ -3,6 +3,7 @@ import { cardById } from '../concepts/cards.ts';
 import { playEvents, type EventPlayer, type Preview } from '../audio/playEvents';
 import { tempoOf } from '../chords/insert';
 import { type LiveEdit } from '../scrub';
+import { el } from '../dom';
 import { tidy } from '../scrub/numbers';
 import { isTouch } from '../touch';
 import { definitionsIn, dotOf, paramSpec, partAt, partsOf, playable, readSound, removeParams, setParam, write, type Param, type Part, type Sound } from './chain';
@@ -115,13 +116,6 @@ const STAGES: Stage[] = [
     },
   },
 ];
-
-const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;
-  return e;
-};
 
 interface Knob {
   root: HTMLElement;

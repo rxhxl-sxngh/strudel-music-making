@@ -1,7 +1,10 @@
 import { parse } from 'acorn';
+import { applyChanges, type Change } from '../codeText.ts';
 import { layerAt, parseLayers, type Layer } from '../layers/parseLayers.ts';
 import { keyOfCode, tonic, withoutComments, type Key } from '../key/songKey.ts';
 import { drumParts, type Machine, type Role, type Sound } from './catalog.ts';
+
+export type { Change } from '../codeText.ts';
 
 /**
  * Decides what "insert" means for a sound, given the code and the cursor:
@@ -14,12 +17,6 @@ import { drumParts, type Machine, type Role, type Sound } from './catalog.ts';
  *
  * Pure functions, so the browser can show the plan before you press the button.
  */
-
-export interface Change {
-  from: number;
-  to: number;
-  insert: string;
-}
 
 export interface Plan {
   kind: 'replace' | 'insert' | 'layer' | 'kit';
@@ -304,8 +301,4 @@ export function planKit(code: string, caret: number, machine: Machine): Plan {
 }
 
 /** Apply a plan to plain text (the editor applies the same changes itself). */
-export function applyPlan(code: string, plan: Plan): string {
-  let out = code;
-  for (const c of [...plan.changes].reverse()) out = out.slice(0, c.from) + c.insert + out.slice(c.to);
-  return out;
-}
+export const applyPlan = (code: string, plan: Plan): string => applyChanges(code, plan.changes);

@@ -1,4 +1,5 @@
 import './xray.css';
+import { el } from '../dom';
 import { inWords } from '../mistakes/words';
 import { analyze, findMiniStrings, fraction, stringAt, timingCallsAfter, type Box, type MiniString, type Xray } from './model';
 
@@ -33,12 +34,6 @@ const ROW = 24;
 const STORAGE = 'smm:xray';
 const HOVER_DELAY = 350;
 
-const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;
-  return e;
-};
 const svg = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>) => {
   const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
   for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));

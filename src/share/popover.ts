@@ -1,11 +1,5 @@
+import { el } from '../dom';
 import './share.css';
-
-export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text?: string) {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;
-  return e;
-}
 
 /** A small panel that hangs under a toolbar button. */
 export class Popover {

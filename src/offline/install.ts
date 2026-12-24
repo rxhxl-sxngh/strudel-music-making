@@ -1,4 +1,5 @@
-import { el, Popover } from '../share/popover';
+import { el } from '../dom';
+import { Popover } from '../share/popover';
 
 /** Chrome's offer to install the app, kept until the button is pressed. */
 interface InstallPrompt extends Event {

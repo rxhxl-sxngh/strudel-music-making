@@ -1,6 +1,7 @@
 import { StateEffect, StateField, type Range } from '@codemirror/state';
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view';
 import { playEvents, type Preview } from '../audio/playEvents';
+import { el } from '../dom';
 import type { Plan } from '../sounds/insert.ts';
 import { cardById, cardFor, cards, type Card } from './cards.ts';
 import { layerHelp, layerSpots, type OfferedTry } from './layerHelp.ts';
@@ -75,13 +76,6 @@ function scan(code: string) {
   );
   for (const s of layers) marks.push(Decoration.widget({ widget: new HelpMark(s.from), side: -1 }).range(s.layer!));
   return { spots: [...layers, ...functions], marks: Decoration.set(marks, true) };
-}
-
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;
-  return e;
 }
 
 export class ConceptCards {

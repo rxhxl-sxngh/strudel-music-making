@@ -1,7 +1,7 @@
 import './guide.css';
 import type { KeyStore } from '../key';
 import type { Plan } from '../sounds/insert';
-import { el } from '../share/popover';
+import { el } from '../dom';
 import { readCode, type Reading } from './read';
 import { finish, STAGES, stepsFor, type Action, type Step, type Tab } from './steps';
 

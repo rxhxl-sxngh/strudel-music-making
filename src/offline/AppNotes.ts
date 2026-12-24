@@ -1,4 +1,4 @@
-import { el } from '../share/popover';
+import { el } from '../dom';
 import './offline.css';
 
 /*

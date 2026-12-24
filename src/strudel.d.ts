@@ -56,7 +56,6 @@ declare module '@strudel/codemirror' {
 
 declare module '@strudel/draw' {
   export function getDrawContext(id?: string, options?: object): CanvasRenderingContext2D;
-  export function drawPianoroll(options: Record<string, unknown>): void;
 }
 
 declare module '@strudel/webaudio' {

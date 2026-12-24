@@ -260,10 +260,7 @@ const prebake = async () => {
 
 const layerPanel = new LayerPanel($('layers'), {
   getTime: () => (editor.repl.scheduler.started ? editor.repl.scheduler.now() : null),
-  onSelectLayer: (layer) => {
-    editor.editor.dispatch({ selection: { anchor: layer.start, head: layer.end }, scrollIntoView: true });
-    focusUnlessTouch(editor.editor);
-  },
+  onSelectLayer: (layer) => selectCode(layer.start, layer.end),
   // Without this, events of a part you just muted stay drawn for the next couple of cycles.
   onAudibilityChange: () => {
     if (editor.repl.scheduler.started) editor.drawer.invalidate(editor.repl.scheduler);
@@ -298,6 +295,14 @@ const host = {
   },
   evaluate: () => void editorRef?.evaluate(),
 };
+
+/** Selects a stretch of the code and brings it into view. */
+function selectCode(from: number, to: number) {
+  const view = editorRef?.editor;
+  if (!view) return;
+  view.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true });
+  focusUnlessTouch(view);
+}
 
 const isKnownCode = (code: string) => isStarterCode(code) || examples.some((ex) => ex.code === code);
 const shelf = new Shelf(localStorage, isKnownCode);
@@ -372,11 +377,7 @@ const guide = new Guide(
     apply: (plan) => insertHost.apply(plan),
     openTab: (tab) => showTab(tab),
     openTimeline: () => songMap.begin(),
-    show: (from, to) => {
-      const view = editorRef?.editor;
-      view?.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true });
-      if (view) focusUnlessTouch(view);
-    },
+    show: selectCode,
     newSong: () => starterPicker.open(),
     share: () => $('share').click(),
     record: () => $('record').click(),
@@ -499,10 +500,7 @@ const shape = loadLater(async () => {
     // The tab can only be opened once the editor and its number dragging exist.
     live: scrub!.live,
     mark: (pos) => scrub!.mark(pos),
-    select: (from, to) => {
-      editor.editor.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true });
-      focusUnlessTouch(editor.editor);
-    },
+    select: selectCode,
     mayPlay: () => !share?.isUnplayed,
     colorAt: (code, offset) => {
       const track = layerPanel.trackAt(code, offset);
@@ -850,10 +848,7 @@ new RhythmXray($('xray'), {
   now: () => editor.repl.scheduler.now(),
   cps: () => editor.repl.scheduler.cps,
   isPlaying: () => editor.repl.scheduler.started,
-  onSelectRange: (from, to) => {
-    editor.editor.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true });
-    focusUnlessTouch(editor.editor);
-  },
+  onSelectRange: selectCode,
 });
 
 // ---- concept cards: hover or tap a function to see it as code you know

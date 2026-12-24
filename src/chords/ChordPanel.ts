@@ -1,5 +1,6 @@
 import './chords.css';
 import { playEvents, type EventPlayer, type Preview } from '../audio/playEvents';
+import { el } from '../dom';
 import { toneColor } from '../harmony';
 import { MODES, keyName, keyNotes, sameKey, tonic, type Key, type KeyStore, type Mode } from '../key';
 import { mod12, pitchName, unmovedCall } from '../key/songKey';
@@ -52,13 +53,6 @@ interface Settings {
 const KINDS: Record<string, string> = {
   '': 'major', m: 'minor', o: 'diminished', '^7': 'major 7th', '7': '7th', m7: 'minor 7th', m7b5: 'half-diminished',
   '^9': 'major 9th', '9': '9th', m9: 'minor 9th', '7b9': '7th, flat 9',
-};
-
-const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;
-  return e;
 };
 
 export class ChordPanel {
