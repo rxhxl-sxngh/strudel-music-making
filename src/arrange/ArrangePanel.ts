@@ -1,4 +1,5 @@
 import { Pattern } from '@strudel/core';
+import { withSongLine } from '../songmap/songLine';
 import {
   barsToMini,
   guessRole,
@@ -477,13 +478,14 @@ export class ArrangePanel {
       this.flash("Couldn't match the rows to blocks in your code. Make sure each part starts with $: or name: at the start of a line.");
       return;
     }
-    this.host.setCode(result);
+    // Masks can't hold the section names, so a comment does; the song map reads it.
+    this.host.setCode(withSongLine(result, this.state.sections));
     this.state.enabled = false;
     this.loopSection = null;
     this.save();
     this.render();
     if (this.host.isPlaying()) this.host.evaluate();
-    this.flash('Written as .mask("<…>") on each block. Song mode is off now because the code carries the arrangement. 1 is play, 0 is silent, !8 repeats for 8 bars.');
+    this.flash('Written as .mask("<…>") on each block. Song mode is off now because the code carries the arrangement. 1 is play, 0 is silent, !8 repeats for 8 bars. The song map above shows it.');
   }
 
   private flash(text: string) {

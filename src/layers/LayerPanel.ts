@@ -208,7 +208,10 @@ export class LayerPanel {
   trackAt(code: string, offset: number): Track | null {
     if (this.planned?.code !== code) {
       const { layers } = parseLayers(code);
-      this.planned = { code, layers, tracks: this.trackList.plan(layers) };
+      const tracks = this.trackList.plan(layers);
+      // Colours written in the code are only known from running it; unchanged layers keep theirs.
+      for (const t of tracks) t.fixed = this.tracks.find((now) => now.id === t.id && now.text === t.text)?.fixed;
+      this.planned = { code, layers, tracks };
     }
     return this.planned.tracks[layerAt(this.planned.layers, offset)] ?? null;
   }

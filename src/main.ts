@@ -50,6 +50,7 @@ import { Harmony, bindHarmonyButton, harmonyLegend } from './harmony';
 import type { StageMode } from './stagemode';
 import { previewHaps } from './stagemode/preview';
 import { loadLater } from './loadLater';
+import { SongMap, seekTo } from './songmap';
 import { NumberScrub } from './scrub';
 import { loadSoundPacks } from './sounds/packs';
 import { StarterPicker } from './starters/StarterPicker';
@@ -313,7 +314,10 @@ const editor = new StrudelMirror({
     editDiff.beforeSwap();
     const preview = (lastPreview = previewHaps(pattern));
     // Mute/solo filters events but keeps painters, which travel in the query state.
+    const unmuted = pattern;
     pattern = layerPanel.editPattern(pattern, preview);
+    // After the layer panel, which gives new layers the colours the map asks for.
+    songMap.setPattern(unmuted);
     resetVisualState(preview);
     harmony.listen(preview);
     stageMode?.assignRoles(preview);
@@ -329,6 +333,7 @@ const editor = new StrudelMirror({
   beforeEval: (bag) => {
     ensureMaster();
     layerPanel.prepare(bag.code);
+    songMap.prepare(bag.code);
     arrange.beforeEval();
     layerPanel.tagLabels(core.Pattern.prototype);
     quests.beforeEval();
@@ -389,6 +394,35 @@ const stageHover: StageHover = new StageHover({
   labelOf: hapLabel,
   colorOf: (hap) => hapColor(hap as unknown as Hap),
 });
+
+// ---- song map: the sections written in the code, over time
+
+const songMap: SongMap = new SongMap(editor.editor, {
+  now: host.now,
+  cps: host.cps,
+  isPlaying: host.isPlaying,
+  getCode: () => editor.editor.state.doc.toString(),
+  colorOf: (hap) => hapColor(hap),
+  nameOf: trackName,
+  colorAt: (code, offset) => {
+    const track = layerPanel.trackAt(code, offset);
+    return track && trackColor(track);
+  },
+  isSongMode: () => arrange.isOn,
+  openArrange: () => showTab('arrange'),
+  playFrom: (bar) => {
+    const { scheduler } = editor.repl as any;
+    const started = scheduler.started;
+    if (!started && share?.isUnplayed) return;
+    seekTo(scheduler, editor.drawer as any, bar);
+    if (started) return;
+    void editor.evaluate().finally(() => {
+      // Code that doesn't run must not leave the next Play starting mid-song.
+      if (!scheduler.started) seekTo(scheduler, editor.drawer as any, 0);
+    });
+  },
+});
+$('layers').before(songMap.root);
 
 // ---- stage mode: a fullscreen view where every layer plays its own visual
 
