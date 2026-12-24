@@ -1,1 +1,1 @@
-export { SoundBrowser, loadSoundPacks, type SoundBrowserHost } from './SoundBrowser';
+export { SoundBrowser, type SoundBrowserHost } from './SoundBrowser';

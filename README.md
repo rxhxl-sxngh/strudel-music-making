@@ -112,7 +112,15 @@ npm install
 npm run dev       # local dev server
 npm run build     # type-check and build to dist/
 npm run preview   # serve the built site
+npm test          # unit tests
+npm run test:e2e  # browser tests of the built site (run the build first)
+npm run measure   # load time and work per frame of the built site
 ```
+
+The browser tests in `e2e/` open the built site in Chromium and check that songs make sound, that a shared
+link never runs before Play, that your own song survives quests, starters and links, and that phones can
+reach every control. They run on every pull request. Sample sites are replaced by stand-ins, so the tests
+work offline (after `npx playwright install chromium` once). They find things by id and `data-test`, not by wording.
 
 Built with Vite + TypeScript and the Strudel packages `@strudel/codemirror`, `@strudel/core`,
 `@strudel/draw`, `@strudel/webaudio`, `@strudel/mini`, `@strudel/tonal`, `@strudel/transpiler`
@@ -120,7 +128,10 @@ and `@strudel/soundfonts`.
 
 Code layout:
 
-- `src/main.ts` sets up the editor, sounds, controls and canvas.
+- `src/main.ts` sets up the editor, sounds, controls and canvas. Stage mode, the concept cards and the
+  sound browser are fetched after the app is ready to play, through `loadLater`.
+- `vite.config.ts` leaves out parts of Strudel's packages the app never uses (`src/slimEditor.ts` stands in
+  for them). To turn on autocomplete or Vim keys, start there.
 - `src/audio/output.ts` starts audio on the first tap or key press and puts a limiter between
   Strudel's mix and the speakers, so loud songs don't clip.
 - `src/touch.ts` says whether the device is touch-first. Phone layout rules are at the end of

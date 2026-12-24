@@ -30,10 +30,6 @@ export interface StageModeOptions {
   statusEl: HTMLElement;
 }
 
-interface QueryablePattern {
-  queryArc(begin: number, end: number): Hap[];
-}
-
 /** What doesn't change about an event, looked up once. */
 interface NoteInfo {
   id: string;
@@ -55,8 +51,6 @@ const STORAGE_CODE = 'smm:stage-code';
 const OTHER = '__other__';
 /** Backing store limit; past this, big screens get slightly softer instead of slower. */
 const MAX_PIXELS = 2_600_000;
-/** Cycles looked at to find the key and what each layer plays. */
-const LISTEN_CYCLES = 8;
 const IDLE_MS = 3500;
 
 const ROLE_TEXT: Record<Role, { icon: string; what: string }> = {
@@ -437,15 +431,6 @@ export class StageMode {
     if (typing || e.ctrlKey || e.metaKey || e.altKey || !/^[1-9]$/.test(e.key)) return;
     const chip = this.chips[Number(e.key) - 1];
     if (chip && !chip.el.disabled) this.switchLayer(chip.key, false);
-  }
-}
-
-/** The first cycles of a freshly evaluated pattern, for finding its key and roles. */
-export function previewHaps(pattern: QueryablePattern): Hap[] {
-  try {
-    return pattern.queryArc(0, LISTEN_CYCLES).filter((h) => h.whole && h.hasOnset());
-  } catch {
-    return [];
   }
 }
 

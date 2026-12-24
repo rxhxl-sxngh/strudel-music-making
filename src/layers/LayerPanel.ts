@@ -47,6 +47,14 @@ interface Row {
   cycleEvents: [number, number][];
   /** Event counts of past cycles, oldest first. */
   history: number[];
+  /** What the strip last showed, so an unchanged one isn't drawn again. */
+  drawn: string;
+}
+
+interface Onset {
+  key: string;
+  at: number;
+  level: number;
 }
 
 export class LayerPanel {
@@ -67,6 +75,13 @@ export class LayerPanel {
   private lastFrame = 0;
   private currentCycle: number | null = null;
   private raf = 0;
+  /** The current cycle's onsets, looked up once per cycle instead of querying the song every frame. */
+  private onsets: Onset[] = [];
+  /** Strip sizes, watched instead of read: reading them while drawing makes the browser redo its layout. */
+  private stripSize = new WeakMap<Element, { width: number; height: number }>();
+  private stripSizes = new ResizeObserver((entries) => {
+    for (const e of entries) this.stripSize.set(e.target, e.contentRect);
+  });
 
   constructor(container: HTMLElement, options: LayerPanelOptions) {
     this.opts = { historyCycles: 16, ...options };
@@ -165,6 +180,7 @@ export class LayerPanel {
 
   destroy(): void {
     cancelAnimationFrame(this.raf);
+    this.stripSizes.disconnect();
     this.root.remove();
   }
 
@@ -180,9 +196,13 @@ export class LayerPanel {
     for (const k of [...this.soloed]) if (!keys.has(k)) this.soloed.delete(k);
     const old = new Map(this.rows.map((r) => [r.key, r]));
     this.listEl.textContent = '';
+    this.stripSizes.disconnect();
     this.rows = this.layers.map((layer, i) => this.makeRow(layer.key, layer, PALETTE[i % PALETTE.length], old.get(layer.key)));
     if (this.layers.length) this.rows.push(this.makeRow(OTHER_KEY, null, '#9e9e9e', old.get(OTHER_KEY)));
-    for (const r of this.rows) this.listEl.appendChild(r.el);
+    for (const r of this.rows) {
+      this.listEl.appendChild(r.el);
+      this.stripSizes.observe(r.canvas);
+    }
     this.emptyEl.hidden = this.layers.length > 0;
     this.refreshButtons();
   }
@@ -234,6 +254,7 @@ export class LayerPanel {
       level: 0,
       cycleEvents: [],
       history: prev?.history ?? [],
+      drawn: '',
     };
   }
 
@@ -272,12 +293,17 @@ export class LayerPanel {
     this.currentCycle = cycle;
     const counts = new Map<string, number>();
     const events = new Map<string, [number, number][]>();
+    this.onsets = [];
     for (const hap of this.query(cycle, cycle + 1)) {
       const key = this.keyOf(this.layerIndexOf(hap));
       if (key === OTHER_KEY) this.markOther();
       const b = Number(hap.whole!.begin) - cycle;
       const e = Number(hap.whole!.end) - cycle;
       if (b < 0) continue;
+      const v = hap.value as { gain?: unknown; velocity?: unknown } | null;
+      const gain = typeof v === 'object' && v && typeof v.gain === 'number' ? v.gain : 1;
+      const vel = typeof v === 'object' && v && typeof v.velocity === 'number' ? v.velocity : 1;
+      this.onsets.push({ key, at: cycle + b, level: Math.min(1, Math.max(0.35, gain * vel)) });
       counts.set(key, (counts.get(key) ?? 0) + 1);
       let list = events.get(key);
       if (!list) events.set(key, (list = []));
@@ -295,6 +321,17 @@ export class LayerPanel {
     }
   }
 
+  /** Raise the meters of layers with an onset since the last frame. */
+  private pulse(t: number): void {
+    const from = this.lastTime;
+    if (from === null || t <= from || t - from >= 1) return;
+    for (const { key, at, level } of this.onsets) {
+      if (at < from || at >= t) continue;
+      const row = this.rows.find((r) => r.key === key);
+      if (row) row.level = Math.max(row.level, level);
+    }
+  }
+
   private loop(now: number): void {
     this.raf = requestAnimationFrame(this.loop);
     const dt = this.lastFrame ? Math.min(0.1, (now - this.lastFrame) / 1000) : 0;
@@ -307,20 +344,10 @@ export class LayerPanel {
       this.lastTime = null;
     } else {
       const cycle = Math.floor(t);
-      if (cycle !== this.currentCycle) this.enterCycle(cycle);
-      if (this.lastTime !== null && t > this.lastTime && t - this.lastTime < 1) {
-        for (const hap of this.query(this.lastTime, t)) {
-          const begin = Number(hap.whole!.begin);
-          if (begin < this.lastTime || begin >= t) continue;
-          const key = this.keyOf(this.layerIndexOf(hap));
-          const row = this.rows.find((r) => r.key === key);
-          if (!row) continue;
-          if (key === OTHER_KEY) this.markOther();
-          const v = hap.value as { gain?: unknown; velocity?: unknown } | null;
-          const gain = typeof v === 'object' && v && typeof v.gain === 'number' ? v.gain : 1;
-          const vel = typeof v === 'object' && v && typeof v.velocity === 'number' ? v.velocity : 1;
-          row.level = Math.max(row.level, Math.min(1, Math.max(0.35, gain * vel)));
-        }
+      this.pulse(t);
+      if (cycle !== this.currentCycle) {
+        this.enterCycle(cycle);
+        this.pulse(t);
       }
       this.lastTime = t;
     }
@@ -336,9 +363,15 @@ export class LayerPanel {
   private drawStrip(r: Row, phase: number | null): void {
     const c = r.canvas;
     const dpr = window.devicePixelRatio || 1;
-    const w = Math.round(c.clientWidth * dpr);
-    const h = Math.round(c.clientHeight * dpr);
+    const size = this.stripSize.get(c);
+    const w = Math.round((size?.width ?? 0) * dpr);
+    const h = Math.round((size?.height ?? 0) * dpr);
     if (!w || !h) return;
+    if (phase === null) {
+      const key = `${w} ${h} ${r.history} | ${r.cycleEvents}`;
+      if (key === r.drawn) return;
+      r.drawn = key;
+    } else r.drawn = '';
     if (c.width !== w || c.height !== h) {
       c.width = w;
       c.height = h;
