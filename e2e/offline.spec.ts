@@ -39,6 +39,13 @@ const look = (page: Page) => page.evaluate(async () => void (await (await naviga
 /** Nothing is being downloaded any more. */
 const downloaded = (page: Page) => expect.poll(() => page.evaluate(async () => !(await navigator.serviceWorker.getRegistration())!.installing)).toBe(true);
 
+/** All files of this version are stored; index.html goes in last. */
+const whole = (page: Page, version: number) =>
+  page.evaluate(async (v) => {
+    const name = (await caches.keys()).find((k) => k.startsWith('smm:app:') && k.endsWith(`v${v}`));
+    return !!name && !!(await caches.match(new URL('index.html', location.href).href, { cacheName: name }));
+  }, version);
+
 /** Close the app and open it again, which is when a worker that was still waiting takes over. */
 async function reopen(page: Page, site: Site) {
   await page.goto('about:blank');
@@ -148,7 +155,7 @@ test('a release that is only half there changes nothing', async ({ app, page, si
   await expect(async () => {
     // The browser's own check may still be busy failing, and asking then only joins it. So ask again if nothing came.
     await look(page);
-    expect((await page.evaluate(() => caches.keys())).some((k) => k.startsWith('smm:app:') && k.endsWith('v2'))).toBe(true);
+    expect(await whole(page, 2)).toBe(true);
   }).toPass({ timeout: 20_000 });
   await downloaded(page);
   await reopen(page, site);
@@ -174,6 +181,20 @@ test('a page that opens while a new version is being stored leaves its files alo
   await reopen(page, site);
   await expect(app.editor).toBeVisible();
   expect(await version(page)).toBe(2);
+});
+
+test('a version that is stored survives being installed again without success', async ({ app, page, site }) => {
+  await visit(app, site);
+  await stored(page, 1);
+  await page.mouse.click(5, 5);
+  site.gone = /index\.html/;
+  // The same version at another address is a new installation to the browser, as happens by itself now and then.
+  await page.evaluate(() => navigator.serviceWorker.register('./sw.js?again', { updateViaCache: 'none' }).catch(() => {}));
+  await downloaded(page);
+  site.connect(false);
+  await reopen(page, site);
+  await expect(app.editor).toBeVisible();
+  expect(await whole(page, 1)).toBe(true);
 });
 
 test('a release can switch it all off', async ({ app, page, site }) => {

@@ -77,27 +77,28 @@ if (on) {
 
 // ---- the app
 
-/** Stores every file of this build. All or nothing: if one fails, the version before stays in charge. */
+/**
+ * Stores every file of this build. If one fails, the version before stays in charge.
+ *
+ * index.html goes in last, so where it is, the rest is too. What a failed try leaves
+ * behind is no harm without it, and is a head start for the next try. It must not be
+ * deleted here: browsers sometimes install the same build again, and a failure then
+ * would take away the files that are in use.
+ */
 async function storeApp() {
-  try {
-    const cache = await caches.open(APP);
-    await Promise.all(
-      files.map(async (file) => {
-        const address = inScope(file);
-        // The names of built files change with what is in them, so one stored for another build is as good.
-        const lasting = file.startsWith('assets/');
-        const stored = lasting && (await findAppFile(address));
-        const res = stored || (await fetch(address, { cache: lasting ? 'default' : 'reload' }));
-        if (!res.ok) throw new Error(`${file}: ${res.status}`);
-        // Right after a release a server can still hand out the page from before it.
-        if (address === INDEX && !(await res.clone().text()).includes(build)) throw new Error('index.html is of another build');
-        await cache.put(address, res);
-      }),
-    );
-  } catch (e) {
-    await caches.delete(APP);
-    throw e;
-  }
+  if (await caches.match(INDEX, { cacheName: APP })) return;
+  const cache = await caches.open(APP);
+  const store = async (address: string, lasting: boolean) => {
+    // The names of built files change with what is in them, so one stored before, also for another build, is as good.
+    const stored = lasting && (await findAppFile(address));
+    const res = stored || (await fetch(address, { cache: lasting ? 'default' : 'reload' }));
+    if (!res.ok) throw new Error(`${address}: ${res.status}`);
+    // Right after a release a server can still hand out the page from before it.
+    if (address === INDEX && !(await res.clone().text()).includes(build)) throw new Error('index.html is of another build');
+    await cache.put(address, res);
+  };
+  await Promise.all(files.map(async (file) => inScope(file) !== INDEX && store(inScope(file), file.startsWith('assets/'))));
+  await store(INDEX, false);
 }
 
 /** A file of the app from this build, or else from one an open page still uses. */
