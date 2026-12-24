@@ -24,7 +24,6 @@ test('steps, groups, rests and repeats', () => {
   assert.equal(x.period, 1);
   const sd = x.tokens.filter((t) => t.text === 'sd');
   assert.equal(sd.length, 2);
-  assert.equal(sd[0].color, sd[1].color);
   assert.ok(x.notes.some((n) => n.text.includes('4 equal steps')));
 });
 

@@ -1,5 +1,7 @@
 import './style.css';
 import { RhythmXray } from './xray/RhythmXray';
+import { SoundColors } from './xray/soundColors';
+import { ConceptCards } from './concepts';
 import * as core from '@strudel/core';
 import * as draw from '@strudel/draw';
 import * as mini from '@strudel/mini';
@@ -12,6 +14,7 @@ import {
   getAudioContext,
   registerSynthSounds,
   samples,
+  superdough,
   webaudioOutput,
 } from '@strudel/webaudio';
 import { registerSoundfonts } from '@strudel/soundfonts';
@@ -243,6 +246,7 @@ const editor = new StrudelMirror({
   },
   afterEval: (bag) => {
     codeLink.setLocations(bag.meta?.miniLocations);
+    soundColors.setPattern(bag.code, bag.pattern);
     arrange.afterEval();
     takes.afterEval(bag);
     void quests.afterEval(bag);
@@ -334,7 +338,13 @@ showTab(localStorage.getItem(STORAGE_TAB) ?? 'arrange');
 
 // ---- rhythm x-ray: how the "quoted pattern" at the cursor splits the loop
 
+const soundColors = new SoundColors({
+  colorOf: (hap) => hapColor(hap as Hap),
+  idAt: (from, to) => codeLink.idAt(from, to),
+});
+
 new RhythmXray($('xray'), {
+  colorAt: (...at) => soundColors.colorAt(...at),
   getView: () => editor.editor as any,
   now: () => editor.repl.scheduler.now(),
   cps: () => editor.repl.scheduler.cps,
@@ -342,6 +352,28 @@ new RhythmXray($('xray'), {
   onSelectRange: (from, to) => {
     editor.editor.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true });
     focusUnlessTouch(editor.editor);
+  },
+});
+
+// ---- concept cards: hover or tap a function to see it as code you know
+
+new ConceptCards(editor.editor, {
+  run: async (code) => (await core.evaluate(code, transpiler)).pattern,
+  ready: scopeReady,
+  isPlaying: () => editor.repl.scheduler.started,
+  colorOf: (hap) => hapColor(hap),
+  nameOf: trackName,
+  midiOf: (hap) => valueToMidi(hap.value),
+  audioTime: () => getAudioContext().currentTime,
+  startAudio: async () => {
+    await initAudioOnFirstClick();
+    await getAudioContext().resume();
+  },
+  playHap: (hap, at, cps) => {
+    // superdough writes to the value it is given, and previews replay their events.
+    superdough({ ...hap.value }, at, hap.duration / cps, cps, hap.whole.begin.valueOf()).catch((e) =>
+      console.warn('concept card preview', e),
+    );
   },
 });
 

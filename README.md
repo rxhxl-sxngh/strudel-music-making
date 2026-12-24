@@ -64,6 +64,14 @@ The key comes from the `.scale()` in your code, or is guessed from the notes if 
 - Click a word inside a string in the code, like `sd` in `s("bd sd")`, to spotlight only the
   notes it makes. Press Esc, type, or click the stage to clear.
 
+### What does that function do?
+
+- Rest the mouse on an underlined function, like `struct` or `off`, or on a symbol inside a
+  pattern string, like `<` or `*`, for its concept card: the same idea as code you already know,
+  and a before/after picture of the loop. On a phone, tap the function; tap it again to edit.
+- **▶** on a card plays the before and after versions when your song is stopped.
+- **F1** opens the card at the cursor. **All cards** on any card lists every one.
+
 ### The workbench (under the visuals)
 
 These follow how producers actually work: build one full loop, then arrange it into a song;
@@ -112,6 +120,9 @@ Code layout:
   its target comes from the `solution` code), `check.ts` compares a pattern's events with the
   target's, and `quests.test.ts` checks that every quest starts out failing and can be solved.
 - `src/jam/` is the Jam panel, `src/takes/` the Takes panel.
+- `src/concepts/` holds the concept cards. `cards.ts` is the text and the before/after snippets,
+  `spots.ts` finds names and symbols in the code, and `picture.ts` draws what the snippets
+  actually produce. The tests run every snippet, so a card can't show code that doesn't work.
 - `src/codelink/` links sounds to code. It reads the source offsets Strudel puts on every
   event (`hap.context.locations`), keeps them mapped through edits in a CodeMirror field, and
   takes over the editor's highlight hook. Painters report where they drew each event to its

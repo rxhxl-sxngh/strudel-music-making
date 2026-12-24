@@ -3,7 +3,8 @@
 A strip under the code editor that shows how the `"quoted pattern"` at your
 cursor (or under the mouse, after a short pause) splits one loop.
 
-- **Header**: the string with each sound in its own color (same text, same color).
+- **Header**: the string with each token in the color its sound has on the stage. Before the first run
+  the sound is read from the code around the string (`soundColors.ts`); after it, from the real events.
 - **Boxes**: one row per nesting level. `[a b]` opens a row below, `x*3`
   draws three copies, `~`/`-` are hatched rests, `<a b>` shows the branch
   playing this loop, `x(3,8)` shows its 8 slots with hits filled, and sounds a

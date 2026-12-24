@@ -20,12 +20,14 @@ export interface XrayHost {
   now(): number;
   cps(): number;
   isPlaying(): boolean;
+  /** Stage colour of the token at [from, to), in the string whose opening quote is at `quote`. Null if unknown. */
+  colorAt(code: string, quote: number, from: number, to: number, cycle: number): string | null;
   /** Select a range of the code in the editor. */
   onSelectRange(from: number, to: number): void;
 }
 
-const PALETTE = ['#ff8a5b', '#5fb3ff', '#ffd166', '#5fe0b0', '#b388ff', '#ff6fae', '#7ee0ff', '#c4e86b'];
-const color = (i: number) => (i < 0 ? 'var(--ui-muted)' : PALETTE[i % PALETTE.length]);
+const NEUTRAL = 'var(--ui-muted)';
+const COLOR_CHECK_MS = 250;
 const ROW = 24;
 const STORAGE = 'smm:xray';
 const HOVER_DELAY = 350;
@@ -69,6 +71,10 @@ export class RhythmXray {
   private current: MiniString | null = null;
   private x: Xray | null = null;
   private key = '';
+  /** Stage colour of each token, by its offset in the string. */
+  private colors = new Map<number, string>();
+  private colorsKey = '';
+  private colorsCheckedAt = 0;
   private lit: Lit[] = [];
   private pinnedLoop = 0;
   private hoverPos: number | null = null;
@@ -154,7 +160,16 @@ export class RhythmXray {
     const cycle = playing ? Math.floor(t) : this.pinnedLoop;
 
     const s = this.current;
-    const key = s ? `${s.content}\u0000${cycle}\u0000${found ? 1 : 0}\u0000${this.host.cps().toFixed(3)}` : '';
+    const stringKey = s ? `${s.start}\u0000${s.content}\u0000${cycle}` : '';
+    const now = performance.now();
+    // Colours also change without an edit (a new run, another colour scheme), so look again now and then.
+    if (s && (stringKey !== this.colorsKey || now - this.colorsCheckedAt > COLOR_CHECK_MS)) {
+      this.colorsCheckedAt = now;
+      const fresh = stringKey !== this.colorsKey ? analyze(s.content, cycle) : this.x;
+      this.colorsKey = stringKey;
+      this.colors = this.tokenColors(s, fresh, cycle);
+    }
+    const key = s ? `${s.content}\u0000${cycle}\u0000${found ? 1 : 0}\u0000${this.host.cps().toFixed(3)}\u0000${[...this.colors.values()].join()}` : '';
     if (key !== this.key) {
       this.key = key;
       if (!s) {
@@ -190,6 +205,22 @@ export class RhythmXray {
     }
   }
 
+  private tokenColors(s: MiniString, x: Xray | null, cycle: number) {
+    const colors = new Map<number, string>();
+    for (const t of x?.tokens ?? []) {
+      if (t.rest) continue;
+      const at = s.start + 1;
+      const c = this.host.colorAt(this.code, s.start, at + t.start, at + t.end, cycle);
+      if (c) colors.set(t.start, c);
+    }
+    return colors;
+  }
+
+  /** The colour of the token at this offset in the string. */
+  private color(start: number | null | undefined) {
+    return this.colors.get(start ?? -1) ?? NEUTRAL;
+  }
+
   private select(range: [number, number]) {
     const s = this.current;
     if (!s) return;
@@ -203,18 +234,16 @@ export class RhythmXray {
 
     // ---- header: the string with each sound in its color
     this.srcEl.replaceChildren();
-    const colorAt = new Map<number, number>();
     let i = 0;
     const quote = () => this.srcEl.append(el('span', 'xray-quote', '"'));
     quote();
     for (const tok of x.tokens) {
       if (tok.start > i) this.srcEl.append(document.createTextNode(x.content.slice(i, tok.start)));
       const span = el('span', `xray-tok${tok.rest ? ' rest' : ''}`, x.content.slice(tok.start, tok.end));
-      span.style.setProperty('--c', color(tok.color));
+      span.style.setProperty('--c', this.color(tok.start));
       span.dataset.start = String(tok.start);
       span.dataset.end = String(tok.end);
       this.srcEl.append(span);
-      colorAt.set(tok.start, tok.color);
       i = Math.max(i, tok.end);
     }
     this.srcEl.append(document.createTextNode(x.content.slice(i)));
@@ -268,7 +297,7 @@ export class RhythmXray {
       line.style.left = `${g * 100}%`;
       tree.append(line);
     }
-    for (const b of x.boxes) tree.append(this.boxEl(b, x, colorAt, loopSec));
+    for (const b of x.boxes) tree.append(this.boxEl(b, x, loopSec));
     this.lanes.append(tree);
 
     // Events, stacked into sub-lanes where they overlap.
@@ -286,7 +315,7 @@ export class RhythmXray {
     evRow.title = 'What actually plays in this loop';
     for (const { e, lane } of placed) {
       if (lane >= laneCount) continue;
-      const c = color(e.atom === null ? -1 : (colorAt.get(e.atom) ?? -1));
+      const c = this.color(e.atom);
       const block = el('div', `xray-event${e.onset ? '' : ' held'}`);
       block.style.left = `${e.from * 100}%`;
       block.style.width = `${(e.to - e.from) * 100}%`;
@@ -326,7 +355,7 @@ export class RhythmXray {
       const arc = svg('path', {
         d: `M ${x0} ${y0} A ${r} ${r} 0 ${a1 - a0 > 0.5 ? 1 : 0} 1 ${x1} ${y1}`,
         class: 'xray-arc',
-        stroke: color(e.atom === null ? -1 : (colorAt.get(e.atom) ?? -1)),
+        stroke: this.color(e.atom),
       });
       this.clock.append(arc);
       this.lit.push({ node: arc, windows: [[e.from, e.to]], on: false });
@@ -355,13 +384,13 @@ export class RhythmXray {
     }
   }
 
-  private boxEl(b: Box, x: Xray, colorAt: Map<number, number>, loopSec: number) {
+  private boxEl(b: Box, x: Xray, loopSec: number) {
     const node = el('div', `xray-box ${b.kind}${b.copyStart ? ' copy-start' : ''}${b.skipped ? ' skipped' : ''}`);
     node.style.left = `${b.from * 100}%`;
     node.style.width = `${(b.to - b.from) * 100}%`;
     node.style.top = `${b.row * ROW}px`;
-    const own = b.kind === 'step' || b.kind === 'chance' || (b.kind === 'slot' && b.hit) ? colorAt.get(b.atoms[0]) ?? -1 : -1;
-    node.style.setProperty('--c', color(own));
+    const own = b.kind === 'step' || b.kind === 'chance' || (b.kind === 'slot' && b.hit) ? b.atoms[0] : null;
+    node.style.setProperty('--c', this.color(own));
     const label = el('span', '', b.label);
     node.append(label);
     const secs = (b.to - b.from) * loopSec;
