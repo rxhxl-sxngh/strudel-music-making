@@ -61,9 +61,9 @@ const melodyNotes: Lane = {
   index: { 60: '0', 63: '1', 65: '2', 67: '3', 70: '4', 72: '5' },
 };
 
-const BASS_SOUND = '\n  .s("sawtooth").decay(.2).sustain(.4).gain(.6)';
-const CHORD_SOUND = '\n  .s("sawtooth").lpf(1400).decay(.3).sustain(.3)\n  .gain(.3).room(.3)';
-const MELODY_SOUND = '\n  .s("square").lpf(1800).decay(.2).sustain(.2)\n  .gain(.35).delay(.25)';
+const BASS_SOUND = '\n  .s("sawtooth").decay(.2).sustain(.4).gain(1.2)';
+const CHORD_SOUND = '\n  .s("sawtooth").lpf(1400).decay(.3).sustain(.3)\n  .gain(.45).room(.3)';
+const MELODY_SOUND = '\n  .s("square").lpf(1800).decay(.2).sustain(.2)\n  .gain(.5).delay(.25)';
 
 const DRUMS = 's("bd*4, ~ cp ~ cp, [~ hh]*4")';
 const DRUMS_FILL = 's("bd*4, <[~ cp ~ cp]!3 [~ cp ~ [cp cp]]>, [~ hh]*4")';

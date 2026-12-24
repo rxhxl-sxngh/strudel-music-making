@@ -6,6 +6,8 @@ import { defineConfig, devices } from '@playwright/test';
  */
 const PORT = 4173;
 
+const ENGINE_TESTS = /engines|sound|shared-link|later-parts/;
+
 export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,
@@ -21,6 +23,11 @@ export default defineConfig({
   projects: [
     { name: 'desktop', use: devices['Desktop Chrome'], testIgnore: /phone/ },
     { name: 'phone', use: devices['Pixel 7'], testMatch: /phone/ },
+    // The other engines run the tests that depend on the browser, not the ones about the app's own logic.
+    // Every browser on an iPhone is WebKit inside. Firefox needs a sound device to play, a virtual one will do.
+    { name: 'iphone', use: devices['iPhone 15'], testMatch: /phone|engines|sound/ },
+    { name: 'safari', use: devices['Desktop Safari'], testMatch: ENGINE_TESTS },
+    { name: 'firefox', use: devices['Desktop Firefox'], testMatch: ENGINE_TESTS },
   ],
   webServer: {
     command: `npx vite preview --port ${PORT} --strictPort`,

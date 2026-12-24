@@ -34,7 +34,7 @@ export const SOUNDS: ChordSound[] = [
   { id: 'gm_epiano1', label: 'electric piano', code: '.s("gm_epiano1").gain(.5).room(.4)' },
   { id: 'piano', label: 'piano', code: '.s("piano").gain(.5).room(.3)' },
   { id: 'gm_pad_warm', label: 'warm pad', code: '.s("gm_pad_warm").gain(.45).room(.6)' },
-  { id: 'triangle', label: 'soft synth', code: '.s("triangle").attack(.02).release(.3).gain(.35).room(.5)' },
+  { id: 'triangle', label: 'soft synth', code: '.s("triangle").attack(.02).release(.3).gain(.16).room(.5)' },
   { id: 'sawtooth', label: 'bright synth', code: '.s("sawtooth").lpf(1400).attack(.02).release(.2).gain(.2).room(.4)' },
 ];
 

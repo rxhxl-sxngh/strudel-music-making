@@ -18,7 +18,10 @@ import {
   superdough,
   webaudioOutput,
 } from '@strudel/webaudio';
+import './touch.css';
 import { ensureMaster, setOrbitLevel, unlockAudioOnGesture } from './audio/output';
+import { preloadCode, preloadHaps } from './audio/preload';
+import { GapFiller } from './drawGaps';
 import { focusUnlessTouch, isTouch, phoneLayout, playKey } from './touch';
 import { fitAboveKeyboard, MoreMenu, SymbolKeys } from './phone';
 import { examples } from './examples';
@@ -232,6 +235,7 @@ const prebake = async () => {
   soundsReady = true;
   setStatus(havePacks ? `Ready · ${playKey} to play` : `Ready · ${playKey} to play · sampled sounds didn't load, synths still work`);
   loadExtras();
+  preloadCode(host.getCode() || initialCode());
 };
 
 // ---- layer panel: one row per $: block or stack() part, with mute/solo and activity
@@ -288,6 +292,7 @@ function openSong(code: string, shared = false) {
   if (old !== code) shelf.keep(old);
   host.setCode(code);
   $('editor').scrollTo(0, 0);
+  if (soundsReady) preloadCode(code);
   share?.songReplaced();
   quests.songReplaced(shared);
   guide.songReplaced();
@@ -467,6 +472,7 @@ const shape = loadLater(async () => {
 let lastPreview: Hap[] = [];
 /** The song as written, before mute, solo and the visuals. */
 let lastPattern: any;
+const drawGaps = new GapFiller(DRAW_TIME[1]);
 
 const editor = new StrudelMirror({
   root: $('editor'),
@@ -482,6 +488,7 @@ const editor = new StrudelMirror({
   editPattern: (pattern) => {
     editDiff.beforeSwap();
     const preview = (lastPreview = previewHaps(pattern));
+    preloadHaps(preview);
     // Mute/solo filters events but keeps painters, which travel in the query state.
     const unmuted = (lastPattern = pattern);
     pattern = layerPanel.editPattern(pattern, preview);
@@ -493,6 +500,7 @@ const editor = new StrudelMirror({
     return pattern.getPainters().length ? pattern : pattern.onPaint(defaultPainter);
   },
   onDraw: (haps, time, painters) => {
+    if (editor.repl.scheduler.started) drawGaps.fill(haps, time, (editor.repl.scheduler as any).pattern);
     stageMode?.feed(haps, time);
     shaper?.feed(haps, time);
     if (stageMode?.active) return;

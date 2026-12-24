@@ -1,0 +1,8 @@
+/* iPhone Safari zooms the whole page in when a field with smaller text gets the focus, and doesn't zoom back out. */
+@media (pointer: coarse) {
+  input:not([type='range']):not([type='checkbox']),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}

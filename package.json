@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
     "test": "node --test \"src/**/*.test.ts\"",
     "measure": "node scripts/measure.ts",
+    "loudness": "node scripts/loudness.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {

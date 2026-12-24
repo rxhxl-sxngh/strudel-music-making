@@ -75,3 +75,42 @@ test('a finger can drag a sound shape without scrolling the page', async ({ app,
   expect(await app.code()).toMatch(/\.decay\(\.\d+\)\.sustain\(\.?\d+\)/);
   expect(await scroll()).toBe(before);
 });
+
+test('tapping a text field does not make an iPhone zoom in', async ({ app, page }) => {
+  await app.open();
+  await (await app.topBarControl('#share')).tap();
+  await expect(page.locator('.share-url')).toHaveValue(/#song=/);
+  await expect(page.locator('.share-name')).not.toBeFocused(); // the keyboard would cover the panel
+  await page.keyboard.press('Escape');
+  for (const tab of ['chords', 'jam', 'sounds', 'arrange']) {
+    await app.openTab(tab);
+    // Safari zooms in on a focused field whose text is smaller than 16px.
+    const small = () =>
+      page.locator('input:not([type=range]):not([type=checkbox]), select, textarea, .cm-content').evaluateAll((all) => all.filter((e) => parseFloat(getComputedStyle(e).fontSize) < 16).map((e) => e.outerHTML.slice(0, 80)));
+    await expect.poll(small, tab).toEqual([]);
+  }
+});
+
+test('a finger can drag a number', async ({ app, page }) => {
+  await app.open({ song: '$: s("bd*4").hpf(800)' });
+  // Playwright can only tap, so send what a finger sends. Safari has no constructor for touches.
+  const held = await page.evaluate(() => {
+    const node = [...document.querySelectorAll('.scrub-num')].find((e) => e.textContent === '800')!;
+    const target = node.firstElementChild ?? node;
+    const { left, top } = target.getBoundingClientRect();
+    const send = (type: string, x: number) => {
+      const touches = [{ identifier: 1, target, clientX: x, clientY: top + 5 }];
+      const e = new Event(type, { bubbles: true, cancelable: true });
+      const none = type === 'touchend' ? [] : touches;
+      for (const [name, value] of Object.entries({ touches: none, targetTouches: none, changedTouches: touches })) Object.defineProperty(e, name, { value });
+      target.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    send('touchstart', left + 5);
+    const moves = [1, 2, 3, 4, 5, 6].map((i) => send('touchmove', left + 5 + i * 8));
+    send('touchend', left + 53);
+    return moves;
+  });
+  expect(held).toEqual(Array(6).fill(true)); // the page must not scroll along
+  await expect.poll(() => app.code()).toMatch(/hpf\((?!800\))\d+\)/);
+});
