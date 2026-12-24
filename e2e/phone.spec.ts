@@ -25,7 +25,7 @@ for (const width of [360, 390, 412]) {
 
     test('every control and panel can be reached with a finger', async ({ app, page }) => {
       await app.open();
-      for (const id of ['#new-song', '#stage-mode', '#record', '#share']) await page.locator(id).tap({ trial: true });
+      for (const id of ['#new-song', '#stage-mode', '#record', '#share']) await (await app.topBarControl(id)).tap({ trial: true });
       for (const tab of ['quests', 'arrange', 'jam', 'takes', 'sounds']) {
         const button = page.locator(`#dock [data-tab="${tab}"]`);
         await button.tap();

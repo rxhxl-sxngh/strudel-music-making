@@ -83,6 +83,14 @@ export class App {
     expect(await this.loudness(1200)).toBeLessThan(0.001);
   }
 
+  /** A control in the top bar. On a phone some of them may sit in a menu behind "#more". */
+  async topBarControl(id: string) {
+    const control = this.page.locator(id);
+    const more = this.page.locator('#more');
+    if (!(await control.isVisible()) && (await more.isVisible())) await more.tap();
+    return control;
+  }
+
   openTab(name: string) {
     return this.page.locator(`#dock [data-tab="${name}"]`).click();
   }
