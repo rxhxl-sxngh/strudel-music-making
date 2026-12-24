@@ -48,6 +48,14 @@ export function parseChord(symbol: string): { root: number; suffix: string; shap
   return { root: mod12(letters[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0)), suffix: m[3], shape: SHAPES[suffix] ?? null };
 }
 
+/**
+ * A chord name for people. Strudel writes diminished chords as "Do", which
+ * reads as the word; code keeps that spelling, everything else says "D dim".
+ */
+export function chordLabel(symbol: string): string {
+  return symbol.replace(/^([A-G][b#]?)o(7?)$/, '$1 dim$2');
+}
+
 function indexIn(semitones: number, key: Key): number | null {
   const i = MODES[key.mode].steps.indexOf(mod12(semitones));
   return i < 0 ? null : i + 7 * Math.floor(semitones / 12);

@@ -164,8 +164,14 @@ export function hapMidi(hap: Hap): number | undefined {
   return undefined;
 }
 
+/** The role a part's name gives away, or null. */
+export function roleFromName(label: string): Role | null {
+  return ROLE_WORDS.find(([re]) => re.test(label))?.[1] ?? null;
+}
+
 export function guessRole(label: string, haps: Hap[]): Role {
-  for (const [re, role] of ROLE_WORDS) if (re.test(label)) return role;
+  const named = roleFromName(label);
+  if (named) return named;
 
   const sounds = haps.map((h) => String(h.value?.s ?? '')).filter(Boolean);
   const pitched = haps.map(hapMidi).filter((n): n is number => n !== undefined);
@@ -223,4 +229,47 @@ export function barsToMini(bars: boolean[]): string {
     else runs.push([v, 1]);
   }
   return `<${runs.map(([v, n]) => (n > 1 ? `${v}!${n}` : `${v}`)).join(' ')}>`;
+}
+
+// ---- writing an arrangement into code
+
+const BLOCK = /^([A-Za-z_$][\w$]*)\s*:(?!:)/;
+/** A mask as barsToMini writes it, such as `<1!16 0 1!8>`, alone on its line. */
+const MASK_LINE = /^\s*\.mask\("<[01](?:!\d+)?(?: [01](?:!\d+)?)*>"\)\s*$/;
+
+/**
+ * Appends `.mask("<1!8 0!8 …>")` to each top-level `$:`/`name:` block, in
+ * order. Returns null if the blocks in the code don't line up with `masks`.
+ */
+export function writeMasks(code: string, masks: boolean[][]): string | null {
+  const lines = code.split('\n');
+  const starts: number[] = [];
+  lines.forEach((line, i) => {
+    const m = line.match(BLOCK);
+    if (m && !m[1].startsWith('_') && !m[1].endsWith('_')) starts.push(i);
+  });
+  if (starts.length !== masks.length) return null;
+
+  const isContinuation = (line: string) => /^\s/.test(line) || /^[.)\]}]/.test(line) || line.trim() === '' || line.startsWith('//');
+  // Work bottom-up so earlier line numbers stay valid.
+  for (let b = starts.length - 1; b >= 0; b--) {
+    let end = starts[b];
+    const limit = b + 1 < starts.length ? starts[b + 1] : lines.length;
+    for (let i = starts[b] + 1; i < limit && isContinuation(lines[i]); i++) end = i;
+    while (end > starts[b] && (lines[end].trim() === '' || lines[end].trim().startsWith('//'))) end--;
+    const mask = `  .mask("${barsToMini(masks[b])}")`;
+    const always = masks[b].every(Boolean);
+    if (always) {
+      // Plays everywhere: no mask needed, and drop one written earlier.
+      if (MASK_LINE.test(lines[end])) lines.splice(end, 1);
+      continue;
+    }
+    if (MASK_LINE.test(lines[end])) {
+      lines[end] = mask;
+      continue;
+    }
+    lines[end] = lines[end].replace(/;\s*$/, '');
+    lines.splice(end + 1, 0, mask);
+  }
+  return lines.join('\n');
 }

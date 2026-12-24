@@ -357,6 +357,9 @@ export function answerText(index: number): string {
     .join('\n\n');
 }
 
+/** The quest song as a song of the player's own: the same code without the quest marks. */
+export const ownCode = (code: string) => code.replace(TODO, '').replace(MARK, '// My song');
+
 export const isQuestCode = (code: string) => code.includes(MARK);
 
 const LABEL_LINE = /^[ \t]*[A-Za-z_$][\w$]*[ \t]*:(?!:)/m;

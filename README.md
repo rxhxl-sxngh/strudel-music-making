@@ -109,6 +109,11 @@ The strip under the visuals shows the whole song as blocks over time, read out o
 These follow how producers actually work: build one full loop, then arrange it into a song;
 noodle over the loop until a melody sticks; keep versions and compare them.
 
+- **Guide** suggests the next step for the song in the editor, from a loop to something finished: fill the loop, make it
+  yours, lay it out in sections, add small changes, share it. It reads the code, so each suggestion names what it is about
+  ("drums, bass and chords are still exactly as the starter wrote them") and says why in programming terms. It never writes
+  music for you: it opens the panel to do it in, or offers one-line changes to your own parts. "Not for this song" waves a
+  step off. The quests are in the same tab, and the last one leads here.
 - **Quests** go from one kick drum to a full song in twelve short challenges. Each one draws its
   target as a ghost pattern and runs a test per part every time you run your code, so a mistake
   reads like a failed test: `clap: 1 of 2, missing at beat 2`. Any code that makes the right
@@ -173,7 +178,10 @@ Code layout:
 - `src/examples.ts` holds the starter songs.
 - `src/arrange/` is the Arrange panel. It wraps Strudel's `.p()` during evaluation so each
   block can be filtered by song section without re-evaluating.
-- `src/quests/` is the Quests panel. `quests.ts` is the content (add a quest by adding an entry;
+- `src/guide/` is the next-step guide. `read.ts` reads the parts, their roles and what is still stock from the code,
+  `steps.ts` holds the suggestions (add one by adding a check), and the tests apply every offered change to every song the
+  app ships and run it.
+- `src/quests/` is the quests half of the Guide tab. `quests.ts` is the content (add a quest by adding an entry;
   its target comes from the `solution` code), `check.ts` compares a pattern's events with the
   target's, and `quests.test.ts` checks that every quest starts out failing and can be solved.
 - `src/jam/` is the Jam panel, `src/takes/` the Takes panel.

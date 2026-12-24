@@ -56,6 +56,7 @@ import { loadSoundPacks } from './sounds/packs';
 import type { Plan } from './sounds/insert';
 import type { ChordPanel } from './chords';
 import { KeyStore } from './key';
+import { Guide } from './guide';
 import { StarterPicker } from './starters/StarterPicker';
 import { isStarterCode } from './starters/starters';
 import { templates as arrangeForms } from './arrange/model';
@@ -232,6 +233,7 @@ function openSong(code: string, shared = false) {
   $('editor').scrollTo(0, 0);
   share?.songReplaced();
   quests.songReplaced(shared);
+  guide.songReplaced();
   songKey.songReplaced();
   songKey.refresh(code);
   chordPanel?.songReplaced();
@@ -252,8 +254,35 @@ const editHost = { ...host, evaluate: rerun };
 const arrange = new ArrangePanel({ ...editHost, blockColor: (hap) => layerPanel.blockColor(hap) });
 const jam = new JamPanel(editHost, songKey);
 const takes = new TakesPanel({ ...songHost, look: (hap) => ({ row: placeOf(hap).row, color: layerColor(hap) }) });
+const guide = new Guide(
+  {
+    getCode: host.getCode,
+    apply: (plan) => insertHost.apply(plan),
+    isSongMode: () => arrange.isOn,
+    openTab: (tab) => showTab(tab),
+    show: (from, to) => {
+      const view = editorRef?.editor;
+      view?.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true });
+      if (view) focusUnlessTouch(view);
+    },
+    newSong: () => starterPicker.open(),
+    share: () => $('share').click(),
+    record: () => $('record').click(),
+    onNews: (news) => $('guide-tab').classList.toggle('has-news', news),
+  },
+  songKey,
+);
 const quests = new QuestPanel({
   ...host,
+  guide: guide.root,
+  onMadeMine: () => {
+    guide.songReplaced();
+    rerun();
+    showTab('quests');
+    dockBody.scrollTo(0, 0);
+    // On a phone the dock is a long way below the code the quest was next to.
+    if (phoneLayout?.matches) dockEl.scrollIntoView({ behavior: 'smooth' });
+  },
   openSong: (code) => openSong(code),
   keep: (code) => shelf.keep(code),
   isKnownCode,
@@ -265,7 +294,10 @@ const quests = new QuestPanel({
     repl?.setCps(cps);
     void repl?.setPattern(pattern, true);
   },
-  onOpenChange: () => placeQuests(),
+  onOpenChange: () => {
+    guide.setActive(!quests.isOpen);
+    placeQuests();
+  },
   focusAt: (offset) => {
     const view = editorRef?.editor;
     if (!view) return;
@@ -572,6 +604,7 @@ placeQuests = () => {
   else quests.root.remove();
 };
 placeQuests();
+guide.setActive(!quests.isOpen);
 phoneLayout?.addEventListener('change', () => placeQuests());
 
 // ---- rhythm x-ray: how the "quoted pattern" at the cursor splits the loop
