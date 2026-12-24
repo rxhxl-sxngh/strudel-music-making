@@ -28,7 +28,7 @@ drums: s("bd*4, [- cp]*2").gain(.7)
 
 hats: s("[- hh]*4, - - - 808oh").gain(.5)
 
-bass: note("<c2 c2 ab1 bb1>*8")
+bass: note("<c2 c2 ab1 bb1>").struct("x*8")
   .s("sawtooth").lpf(600).decay(.12).sustain(0)
 
 chords: chord("<Cm7 Cm7 Ab^7 Bb7>")

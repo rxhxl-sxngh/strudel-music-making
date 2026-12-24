@@ -1,2 +1,2 @@
-export { StageMode, previewHaps } from './StageMode';
+export { StageMode } from './StageMode';
 import './stagemode.css';

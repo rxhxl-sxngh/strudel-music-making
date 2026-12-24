@@ -3,7 +3,8 @@
 Make songs in the browser with [Strudel](https://strudel.cc) and watch them as they play.
 
 The left side is a live-coding editor; the right side draws whatever is playing. Every
-sound in your pattern gets its own lane or ring, and hits light up as you hear them.
+layer of your code (each `$:` or `name:` block) gets its own lane and colour, the same one
+everywhere, and hits light up as you hear them.
 
 ## Using it
 
@@ -12,9 +13,13 @@ sound in your pattern gets its own lane or ring, and hits light up as you hear t
 - **✦ New song** starts from a genre, and lists your **Earlier songs**. Whatever replaces the song in the
   editor (a starter, an example, a shared link, a quest, a take), the old one is kept there.
 - **Visual** switches how the music is drawn:
-  - **Tracks**: one lane per sound, scrolling past a playhead.
-  - **Orbit**: one revolution per cycle, one ring per sound.
-  - **Piano roll**: notes by pitch over time (Strudel's own piano roll).
+  - **Tracks**: one lane per layer, scrolling past a playhead. The drums in a layer get a row and a shade each.
+  - **Orbit**: one revolution per cycle, one ring per layer or drum.
+  - **Piano roll**: notes by pitch over time, in their layer's colour.
+  - **Punchcard**: the current bar as a grid of sixteen slots, one row per layer or drum, like a drum machine.
+  - **Spiral**: one turn is one loop, so the same moment of every loop lies on the same spoke. What
+    repeats lines up; what changes breaks the line.
+  - **Oscilloscope**: the sound wave itself, with the sounding notes below it.
   - **Off**.
 - If your code calls `.pianoroll()`, `.punchcard()`, `.scope()` and similar, the code
   takes over the canvas. Underscore versions such as `._punchcard()` draw inline in the editor.
@@ -23,6 +28,9 @@ sound in your pattern gets its own lane or ring, and hits light up as you hear t
 - **Record** saves what you hear as a WAV file. If nothing is playing it starts the song, and if
   you stop the music it lets the echoes ring out first.
 - Your code is also saved in the browser as you type.
+- On a first visit, a window offers the two ways in: the quests, or a song that already plays.
+- On a phone, **⋯ More** holds what doesn't fit in the bar (Stage, Record, Share and the rest), an open
+  quest sits right above the code, and a row of pattern symbols (`~ * [] <>`…) appears while you type.
 
 ### What did my edit change?
 
@@ -57,11 +65,25 @@ to see the code behind it. Esc leaves.
 
 The key comes from the `.scale()` in your code, or is guessed from the notes if there is none.
 
+### The song map
+
+The strip under the visuals shows the whole song as blocks over time, read out of the code:
+`arrange(...)`, `"<verse!8 drop!8>".pick({...})`, `cat(...)`, `.mask("<0!8 1!8>")` and plain
+`<a b c d>` steps. The stripes in a block are the parts that play there.
+
+- Click a block to go to its code. Pointing at it outlines the code of every part involved.
+- Click the bar numbers to play from there. The beat carries on.
+- Open **Song map** to see each part on its own line, with what it plays in every step.
+- Sections take their names from the code (`arrange([8, verse], ...)`, or a comment after an entry),
+  or from a line like `// song: Intro 16, Build 8, Drop 16`, which Arrange adds when it writes into
+  the code. Without names they get letters, and the same letter means the same parts.
+- While stopped the map follows your typing. While playing it shows what you hear.
+
 ### Which code made that sound?
 
-- While music plays, the exact characters that made each sound glow in that sound's colour,
+- While music plays, the exact characters that made each sound glow in its layer's colour,
   the same colour it has on the stage, and pop on every hit.
-- Hover a note on the stage (Tracks, Orbit or Piano roll) to outline the code that made it.
+- Hover a note on the stage (in any view) to outline the code that made it.
   Click it to jump there.
 - Click a word inside a string in the code, like `sd` in `s("bd sd")`, to spotlight only the
   notes it makes. Press Esc, type, or click the stage to clear.
@@ -96,7 +118,12 @@ noodle over the loop until a melody sticks; keep versions and compare them.
   common form (club track, pop song, beat tape, slow bloom) and its usual energy curve. Click a
   section name to jump there, ⟲ to loop it while you work, and **Write into code** to bake the
   arrangement into `.mask("<1!16 0!8 ...>")` calls. One cycle counts as one bar.
-- **Jam** plays notes from a scale on the A to ; keys in time with your loop. Nothing is
+- **Chords** sets the song's key and helps you find chords that fit it. A scale is an array, a chord takes every other
+  item starting at one index, and a progression is a loop over chords. Click a chord to hear it, see which items it uses
+  and whether it feels like home, away, or a pull back home. Start from a common progression or build your own, try it over the
+  playing song, then swap it into your chord part (the bass can follow) or add it as a new layer. Picking another key
+  offers to move the whole song there: the indexes stay and the array underneath changes.
+- **Jam** plays notes from the song's scale on the A to ; keys in time with your loop. Nothing is
   recorded until you press **Capture to code**, which turns the last bars you played into an
   `n("...").scale(...)` block.
 - **Takes** keeps every version you ran, with a thumbnail and a line diff. Star the keepers,
@@ -112,7 +139,15 @@ npm install
 npm run dev       # local dev server
 npm run build     # type-check and build to dist/
 npm run preview   # serve the built site
+npm test          # unit tests
+npm run test:e2e  # browser tests of the built site (run the build first)
+npm run measure   # load time and work per frame of the built site
 ```
+
+The browser tests in `e2e/` open the built site in Chromium and check that songs make sound, that a shared
+link never runs before Play, that your own song survives quests, starters and links, and that phones can
+reach every control. They run on every pull request. Sample sites are replaced by stand-ins, so the tests
+work offline (after `npx playwright install chromium` once). They find things by id and `data-test`, not by wording.
 
 Built with Vite + TypeScript and the Strudel packages `@strudel/codemirror`, `@strudel/core`,
 `@strudel/draw`, `@strudel/webaudio`, `@strudel/mini`, `@strudel/tonal`, `@strudel/transpiler`
@@ -120,12 +155,21 @@ and `@strudel/soundfonts`.
 
 Code layout:
 
-- `src/main.ts` sets up the editor, sounds, controls and canvas.
+- `src/main.ts` sets up the editor, sounds, controls and canvas. Stage mode, the concept cards, the
+  Chords panel and the sound browser are fetched after the app is ready to play, through `loadLater`.
+- `vite.config.ts` leaves out parts of Strudel's packages the app never uses (`src/slimEditor.ts` stands in
+  for them). To turn on autocomplete or Vim keys, start there.
 - `src/audio/output.ts` starts audio on the first tap or key press and puts a limiter between
   Strudel's mix and the speakers, so loud songs don't clip.
 - `src/touch.ts` says whether the device is touch-first. Phone layout rules are at the end of
   `src/style.css`.
 - `src/visuals.ts` holds the built-in visuals. Each is a painter `(ctx, time, haps, drawTime)`.
+  Take colours from `hapColor` and lanes from `placeOf`, so the view agrees with the others.
+  The newer ones live in `src/views/`, and draw with the shared lanes, colours and hit shapes (`kit.ts`).
+- `src/layers/` is the layer panel, and decides which layer an event belongs to. `tracks.ts` gives each layer
+  its colour and finds it again after an edit, so changing one layer never repaints the others.
+- `src/songmap/` is the song map. `model.ts` reads the structure from the code without running it, and
+  its tests compare that with what Strudel plays. `seek.ts` moves playback.
 - `src/examples.ts` holds the starter songs.
 - `src/arrange/` is the Arrange panel. It wraps Strudel's `.p()` during evaluation so each
   block can be filtered by song section without re-evaluating.
@@ -133,6 +177,12 @@ Code layout:
   its target comes from the `solution` code), `check.ts` compares a pattern's events with the
   target's, and `quests.test.ts` checks that every quest starts out failing and can be solved.
 - `src/jam/` is the Jam panel, `src/takes/` the Takes panel.
+- `src/key/` holds the song's one key. `songKey.ts` reads it from the code and moves a song to another key; `KeyStore.ts`
+  shares it with Chords, Jam, Sounds and the harmony colors.
+- `src/chords/` is the Chords panel. `theory.ts` builds chords and holds the progressions (add one by adding an entry),
+  `insert.ts` writes the code. The tests ask Strudel for the notes of every chord in every key and compare them with
+  what the panel says.
+- `src/audio/playEvents.ts` plays a snippet's events outside the song, for concept cards and chord previews.
 - `src/concepts/` holds the concept cards. `cards.ts` is the text and the before/after snippets,
   `spots.ts` finds names and symbols in the code, and `picture.ts` draws what the snippets
   actually produce. The tests run every snippet, so a card can't show code that doesn't work.

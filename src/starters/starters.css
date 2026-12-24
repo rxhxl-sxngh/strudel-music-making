@@ -44,7 +44,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: 14px;
-  padding: 16px 24px;
+  padding: 10px 24px 16px;
 }
 
 button.starter-card {
@@ -102,6 +102,61 @@ button.starter-card:focus-visible {
   color: var(--accent);
 }
 
+button.starter-guided {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  width: calc(100% - 48px);
+  margin: 12px 24px 16px;
+  padding: 14px 16px;
+  text-align: left;
+  border: 1px solid var(--ui-accent);
+  border-radius: 10px;
+  background: linear-gradient(90deg, rgba(95, 179, 255, 0.2), rgba(95, 179, 255, 0.05));
+}
+
+.starter-guided-text {
+  display: grid;
+  gap: 3px;
+  max-width: 72ch;
+  color: var(--ui-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.starter-guided-text b {
+  color: var(--ui-text);
+  font-size: 17px;
+}
+
+.starter-guided-go {
+  flex: none;
+  padding: 8px 14px;
+  border-radius: 6px;
+  background: var(--ui-accent);
+  color: #0b1220;
+  font-weight: 600;
+}
+
+/* Someone who has finished them came for the other half of this window. */
+button.starter-guided.finished {
+  border-color: var(--ui-border);
+  background: none;
+}
+
+.starter-guided.finished .starter-guided-go {
+  background: #222733;
+  color: var(--ui-text);
+}
+
+.starter-or {
+  margin: 0;
+  padding: 0 24px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .starter-foot {
   padding: 4px 24px 20px;
   color: var(--ui-muted);
@@ -150,4 +205,46 @@ button.starter-card:focus-visible {
 .starter-earlier-song span {
   color: var(--ui-muted);
   font-size: 11px;
+}
+
+@media (max-width: 600px) {
+  .starter-dialog {
+    width: calc(100vw - 16px);
+    max-width: none;
+    max-height: calc(100dvh - 16px);
+  }
+
+  .starter-head {
+    padding: 16px 56px 4px 16px;
+  }
+
+  button.starter-guided {
+    flex-direction: column;
+    align-items: stretch;
+    width: calc(100% - 32px);
+    margin: 10px 16px 14px;
+  }
+
+  .starter-guided-go {
+    text-align: center;
+  }
+
+  .starter-or {
+    padding: 0 16px;
+  }
+
+  .starter-earlier,
+  .starter-foot {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .starter-grid {
+    gap: 10px;
+    padding: 10px 16px;
+  }
+
+  .starter-vibe {
+    min-height: 0;
+  }
 }

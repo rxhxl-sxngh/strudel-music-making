@@ -1,6 +1,6 @@
 import { HitList, StageHover, type CodeLink, type LinkHap } from '../codelink';
 import { bindHarmonyButton, harmonyLegend, type Harmony } from '../harmony';
-import type { HapLike, LayerPanel } from '../layers';
+import { trackColor, type HapLike, type LayerPanel } from '../layers';
 import { valueToMidi } from '../pianoroll/pitch';
 import { isTouch } from '../touch';
 import { roleOf, type Role, type RoleEvent } from './roles';
@@ -30,10 +30,6 @@ export interface StageModeOptions {
   statusEl: HTMLElement;
 }
 
-interface QueryablePattern {
-  queryArc(begin: number, end: number): Hap[];
-}
-
 /** What doesn't change about an event, looked up once. */
 interface NoteInfo {
   id: string;
@@ -48,6 +44,8 @@ interface NoteInfo {
 
 interface Chip {
   key: string;
+  /** The layer's colour; events outside the layers bring their own. */
+  color?: string;
   el: HTMLButtonElement;
 }
 
@@ -55,8 +53,6 @@ const STORAGE_CODE = 'smm:stage-code';
 const OTHER = '__other__';
 /** Backing store limit; past this, big screens get slightly softer instead of slower. */
 const MAX_PIXELS = 2_600_000;
-/** Cycles looked at to find the key and what each layer plays. */
-const LISTEN_CYCLES = 8;
 const IDLE_MS = 3500;
 
 const ROLE_TEXT: Record<Role, { icon: string; what: string }> = {
@@ -353,9 +349,14 @@ export class StageMode {
 
   private buildChips() {
     const { layers } = this.opts;
-    const rows = layers.getLayers().map((l) => ({ key: l.key, name: l.name, locked: l.mutedInCode }));
+    const rows = layers.getLayers().map((l, i) => ({
+      key: l.key,
+      name: l.name,
+      locked: l.mutedInCode,
+      color: trackColor(layers.getTracks()[i]) as string | undefined,
+    }));
     for (const key of this.roleByLayer.keys()) {
-      if (key.startsWith(OTHER)) rows.push({ key, name: key.slice(OTHER.length + 1), locked: false });
+      if (key.startsWith(OTHER)) rows.push({ key, name: key.slice(OTHER.length + 1), locked: false, color: undefined });
     }
     this.pointedLayer = null;
     this.chips = rows.map((row, i) => {
@@ -372,7 +373,8 @@ export class StageMode {
       el.addEventListener('click', (e) => this.switchLayer(row.key, e.shiftKey));
       el.addEventListener('pointerenter', () => (this.pointedLayer = this.audible(row.key) ? row.key : null));
       el.addEventListener('pointerleave', () => (this.pointedLayer = null));
-      return { key: row.key, el };
+      if (row.color) el.style.setProperty('--layer', row.color);
+      return { key: row.key, color: row.color, el };
     });
     this.chipsEl.replaceChildren(...this.chips.map((c) => c.el));
   }
@@ -395,7 +397,7 @@ export class StageMode {
       }
       const on = this.audible(chip.key);
       chip.el.setAttribute('aria-pressed', String(on));
-      if (color) chip.el.style.setProperty('--layer', color);
+      if (color && !chip.color) chip.el.style.setProperty('--layer', color);
       chip.el.style.setProperty('--level', (playing && on ? level : 0).toFixed(2));
     }
     setText(this.playBtn, playing ? '↻ Update' : '▶ Play');
@@ -437,15 +439,6 @@ export class StageMode {
     if (typing || e.ctrlKey || e.metaKey || e.altKey || !/^[1-9]$/.test(e.key)) return;
     const chip = this.chips[Number(e.key) - 1];
     if (chip && !chip.el.disabled) this.switchLayer(chip.key, false);
-  }
-}
-
-/** The first cycles of a freshly evaluated pattern, for finding its key and roles. */
-export function previewHaps(pattern: QueryablePattern): Hap[] {
-  try {
-    return pattern.queryArc(0, LISTEN_CYCLES).filter((h) => h.whole && h.hasOnset());
-  } catch {
-    return [];
   }
 }
 

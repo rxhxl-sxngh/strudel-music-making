@@ -1,4 +1,4 @@
-import { getAudioContext, superdough } from '@strudel/webaudio';
+import { getAudioContext, soundMap, superdough } from '@strudel/webaudio';
 import type { Machine, Sound } from './catalog';
 
 /** Cut group for previews, so a new one stops a long sample still ringing from the last. */
@@ -94,4 +94,17 @@ async function playBeat(id: number, machine: Machine): Promise<void> {
   await Promise.all([...new Set(hits.map((h) => h.s))].map((s) => superdough({ s, gain: 0 }, getAudioContext().currentTime + 0.01, 0.01)));
   if (id !== latest) return;
   await Promise.all(hits.map((h) => superdough({ s: h.s, gain: h.gain }, getAudioContext().currentTime + h.at, 0.2)));
+}
+
+const LOAD_LIMIT = 6000;
+
+/** Fetches what these events need by playing them silently once. Rejects if that fails or takes too long. */
+export async function loadSoundsOf(haps: { value: Record<string, unknown> }[]): Promise<void> {
+  const wanted = new Map(haps.map((h) => [`${h.value.s} ${h.value.note}`, h.value]));
+  for (const value of wanted.values()) if (!soundMap.get()[String(value.s ?? 'triangle').toLowerCase()]) throw new Error(`no sound ${value.s}`);
+  const ac = getAudioContext();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error('sounds took too long')), LOAD_LIMIT)));
+  const all = Promise.all([...wanted.values()].map((value) => superdough({ ...value, gain: 0 }, ac.currentTime + 0.01, 0.01)));
+  await Promise.race([all, late]).finally(() => clearTimeout(timer));
 }

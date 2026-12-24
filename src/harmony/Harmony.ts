@@ -1,4 +1,5 @@
 import { valueToMidi } from '../pianoroll/pitch';
+import { MODES, keyName, type Key } from '../key';
 import { fullKey, guessKey, parseScale, stepOf, toneOf, type NoteSpan, type SongKey, type Tone } from './tones';
 
 /*
@@ -25,6 +26,7 @@ const byId = new Map(TONES.map((t) => [t.id, t]));
 export class Harmony {
   private on = localStorage.getItem(STORAGE) === '1';
   private songKey: SongKey | null = null;
+  private preferred: SongKey | null = null;
   private wideKey: SongKey | null = null;
   private scales = new Map<string, SongKey | null>();
   private listeners: (() => void)[] = [];
@@ -37,6 +39,10 @@ export class Harmony {
     return this.songKey;
   }
 
+  get isPicked(): boolean {
+    return !!this.songKey && this.songKey === this.preferred;
+  }
+
   onChange(fn: () => void) {
     this.listeners.push(fn);
     fn();
@@ -46,6 +52,11 @@ export class Harmony {
     this.on = !this.on;
     localStorage.setItem(STORAGE, this.on ? '1' : '0');
     this.emit();
+  }
+
+  /** A key someone picked. It stands in for the guess; a .scale() in the code still wins. */
+  prefer(key: Key | null) {
+    this.preferred = key && { root: key.root, steps: MODES[key.mode].steps, name: keyName(key), guessed: false };
   }
 
   /** After each eval: find the song's key from its .scale() calls, or else from its notes. */
@@ -63,7 +74,7 @@ export class Harmony {
       else votes.set(key.name, { key, n: 1 });
     }
     const winner = [...votes.values()].sort((a, b) => b.n - a.n)[0];
-    this.songKey = winner?.key ?? guessKey(notes);
+    this.songKey = winner?.key ?? (notes.length ? this.preferred : null) ?? guessKey(notes);
     this.wideKey = this.songKey && fullKey(this.songKey);
     this.emit();
   }
@@ -144,7 +155,9 @@ export function harmonyLegend(harmony: Harmony): HTMLElement {
       ? 'Add some notes to see how they sit in the key'
       : key.guessed
         ? 'Best guess from the notes. Add .scale("…") to a part to set the key yourself.'
-        : 'Taken from the .scale() in your code';
+        : harmony.isPicked
+          ? 'The key you picked in Chords'
+          : 'Taken from the .scale() in your code';
   });
   return root;
 }

@@ -1,0 +1,279 @@
+.songmap {
+  flex: 0 0 auto;
+  max-height: 30%;
+  overflow: hidden auto;
+  padding: 6px 12px 8px;
+  border-top: 1px solid var(--ui-border);
+  background: var(--ui-panel);
+  font-size: 12px;
+}
+
+.songmap[hidden],
+.songmap [hidden] {
+  display: none;
+}
+
+.sm-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 24px;
+}
+
+.sm-toggle {
+  padding: 2px 6px 2px 0;
+  border: none;
+  background: none;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sm-toggle:disabled {
+  cursor: default;
+}
+
+.sm-where {
+  overflow: hidden;
+  color: var(--ui-warm);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sm-length {
+  margin-left: auto;
+  color: var(--ui-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sm-arrange {
+  white-space: nowrap;
+}
+
+.sm-note {
+  margin: 2px 0 0;
+  color: var(--ui-muted);
+}
+
+.sm-grid {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--sm-label, 5.5rem) minmax(0, 1fr);
+  gap: 3px 8px;
+  align-items: center;
+}
+
+.sm-label {
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: 11px;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+button.sm-label::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--lane);
+}
+
+.sm-muted {
+  color: var(--ui-muted);
+}
+
+.sm-ruler {
+  position: relative;
+  height: 15px;
+  cursor: pointer;
+  color: var(--ui-muted);
+  font-size: 10px;
+  line-height: 15px;
+  font-variant-numeric: tabular-nums;
+  border-radius: 3px;
+}
+
+.sm-ruler:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.sm-ruler:focus-visible {
+  outline: 2px solid var(--ui-accent);
+}
+
+.sm-tick {
+  position: absolute;
+  padding-left: 3px;
+  border-left: 1px solid var(--ui-border);
+  pointer-events: none;
+}
+
+.sm-row {
+  position: relative;
+  height: 20px;
+}
+
+.sm-sections {
+  height: 38px;
+}
+
+.sm-strip {
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.sm-sections .sm-strip {
+  bottom: 3px;
+  height: 17px;
+}
+
+.sm-block {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: flex-start;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #39404f;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.045);
+  font-size: 11px;
+  line-height: 18px;
+  text-align: left;
+  container-type: inline-size;
+}
+
+/* One clipped letter says less than nothing. */
+@container (max-width: 17px) {
+  .sm-name {
+    visibility: hidden;
+  }
+}
+
+.sm-block .sm-name {
+  position: relative;
+  display: block;
+  padding: 0 4px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-shadow: 0 0 3px #000, 0 0 3px #000;
+}
+
+.sm-sections .sm-block .sm-name {
+  font-weight: 600;
+}
+
+.sm-lane .sm-block .sm-name {
+  font-family: ui-monospace, monospace;
+}
+
+.sm-block.off,
+.sm-row.off .sm-block {
+  border-style: dashed;
+  border-color: #2c323e;
+  background: none;
+  color: var(--ui-muted);
+}
+
+.sm-block.now {
+  border-color: var(--ui-warm);
+  background: rgba(255, 209, 102, 0.14);
+}
+
+.sm-block.off.now {
+  background: none;
+}
+
+.sm-block:hover,
+.sm-block:focus-visible {
+  z-index: 1;
+  border-color: var(--ui-accent);
+  outline: none;
+}
+
+.sm-block:focus-visible {
+  box-shadow: 0 0 0 2px var(--ui-accent);
+}
+
+/* Lies over the blocks' column, so 0 to 100% is the whole song. */
+.sm-over {
+  position: absolute;
+  z-index: 2;
+  inset: 0 0 0 calc(var(--sm-label, 5.5rem) + 8px);
+  pointer-events: none;
+}
+
+.sm-playhead,
+.sm-hoverline {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--ui-warm);
+  box-shadow: 0 0 8px var(--ui-warm);
+}
+
+.sm-hoverline {
+  display: none;
+  background: var(--ui-accent);
+  box-shadow: none;
+}
+
+.sm-hoverline.show {
+  display: block;
+}
+
+/* The code behind the block you point at. */
+.sm-src {
+  border-radius: 3px;
+  background: rgba(95, 179, 255, 0.24);
+  box-shadow: 0 0 0 1.5px var(--ui-accent);
+}
+
+@media (max-width: 800px), (max-height: 500px) {
+  .songmap {
+    --sm-label: 4rem;
+    max-height: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .songmap .sm-toggle {
+    min-height: 40px;
+  }
+
+  .songmap .sm-ruler {
+    height: 26px;
+    line-height: 26px;
+  }
+
+  .songmap .sm-lane,
+  .songmap .sm-label {
+    height: 32px;
+    min-height: 32px;
+  }
+
+  .songmap .sm-label.sm-muted {
+    height: auto;
+    min-height: 0;
+  }
+
+  .songmap .sm-block {
+    min-height: 0;
+  }
+}

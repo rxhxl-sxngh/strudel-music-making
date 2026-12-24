@@ -1,7 +1,9 @@
 import './sounds.css';
-import { samples, soundMap } from '@strudel/webaudio';
+import { soundMap } from '@strudel/webaudio';
 import { buildMachines, buildSounds, categories, matches, type CategoryId, type Machine, type Sound } from './catalog';
+import type { Key } from '../key';
 import { planKit, planSound, type Plan } from './insert';
+import { machineMap } from './packs';
 import { previewKit, previewSound } from './preview';
 
 /**
@@ -11,32 +13,14 @@ import { previewKit, previewSound } from './preview';
  * exactly what inserting it will do at the cursor's current spot in the code.
  */
 
-const PACKS = 'https://raw.githubusercontent.com/felixroos/dough-samples/main';
 const STORAGE = 'smm:sounds';
-
-let machineMap: Record<string, unknown> = {};
-
-/** Registers the drum machines (for .bank("RolandTR909") and friends) and a piano. */
-export async function loadSoundPacks(): Promise<void> {
-  const fetchMap = async (file: string) => {
-    const res = await fetch(`${PACKS}/${file}`);
-    if (!res.ok) throw new Error(`${file}: ${res.status}`);
-    return (await res.json()) as Record<string, unknown>;
-  };
-  await Promise.all([
-    fetchMap('tidal-drum-machines.json').then(async (map) => {
-      await samples(map);
-      const { _base, ...rest } = map;
-      machineMap = rest;
-    }),
-    fetchMap('piano.json').then((map) => samples(map)),
-  ]);
-}
 
 export interface SoundBrowserHost {
   getCode(): string;
   getCaret(): number;
   isPlaying(): boolean;
+  /** The key picked for the song, if any, for new melodies in code that names no scale. */
+  getKey(): Key | undefined;
   /** Apply the plan's edits to the editor as one undoable step, and play them if the song is playing. */
   apply(plan: Plan): void;
 }
@@ -314,7 +298,7 @@ export class SoundBrowser {
     const key = `${caret}\u0000${code}`;
     if (key === this.planKey) return;
     this.planKey = key;
-    this.plan = p.kind === 'kit' ? planKit(code, caret, p.machine) : planSound(code, caret, p.sound, p.variation);
+    this.plan = p.kind === 'kit' ? planKit(code, caret, p.machine) : planSound(code, caret, p.sound, p.variation, this.host.getKey());
     this.insertBtn.textContent = this.plan.label;
     this.note.textContent = this.plan.note ?? '';
   }

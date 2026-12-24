@@ -6,6 +6,7 @@ A self-contained, dependency-free canvas piano roll for Strudel patterns.
 - Pitched notes (`note`, `n` on synths, `freq`) sit on a keyboard whose range auto-fits the notes in view.
 - Unpitched sounds (`s("bd sd hh")`) get one labelled lane each under the keyboard.
 - One colour per sound (`s`), assigned in order of first appearance. A hap's own `color` value wins.
+  With `partOf`, lanes and the legend follow parts of the song instead; the app passes its layers.
 - Sounding notes glow, light up their key or lane, and show a progress bar. Upcoming notes are dimmed. `gain` sets opacity.
 
 ## Usage

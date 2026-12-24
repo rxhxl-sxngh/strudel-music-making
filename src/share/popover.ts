@@ -34,6 +34,8 @@ export class Popover {
     });
   }
 
+  private more = document.getElementById('more');
+
   get isOpen() {
     return !this.root.hidden;
   }
@@ -48,7 +50,9 @@ export class Popover {
   }
 
   private place() {
-    const a = this.anchor.getBoundingClientRect();
+    // On phones the button can be inside the More menu; hang under the More button itself.
+    const anchor = this.more?.offsetParent ? this.more : this.anchor;
+    const a = anchor.getBoundingClientRect();
     const w = this.root.offsetWidth;
     this.root.style.left = `${Math.max(8, Math.min(a.right - w, innerWidth - w - 8))}px`;
     this.root.style.top = `${a.bottom + 6}px`;

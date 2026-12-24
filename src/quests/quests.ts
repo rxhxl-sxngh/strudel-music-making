@@ -46,7 +46,7 @@ export interface Quest {
 export const BPM = 112;
 export const CPS = BPM / 4 / 60;
 const MARK = '// Quest song';
-const HEADER = `${MARK} · C minor · ${BPM} BPM\n// 4 beats a bar, and one loop (cycle) is one bar\nsetcpm(${BPM}/4)\n`;
+const HEADER = `${MARK} · C minor · ${BPM} BPM\nsetcpm(${BPM}/4) // one loop = one bar\n`;
 
 const kick: Lane = { kind: 'hits', name: 'kick', layer: 'drums', sound: /bd$/ };
 const clap: Lane = { kind: 'hits', name: 'clap', layer: 'drums', sound: /(cp|sd|sn)$/ };
