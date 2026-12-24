@@ -145,8 +145,8 @@ test('a release that is only half there changes nothing', async ({ app, page, si
   site.gone = /^$/;
   // A page nobody has touched would switch right away.
   await page.mouse.click(5, 5);
-  // The browser's own check may still be busy failing, and asking then only joins it. So ask until it is there.
   await expect(async () => {
+    // The browser's own check may still be busy failing, and asking then only joins it. So ask again if nothing came.
     await look(page);
     expect((await page.evaluate(() => caches.keys())).some((k) => k.startsWith('smm:app:') && k.endsWith('v2'))).toBe(true);
   }).toPass({ timeout: 20_000 });

@@ -64,9 +64,15 @@ export async function startVersions(host: VersionHost) {
   });
 
   // The address of sw.js must never change: browsers would keep the worker from the old one.
-  const registration = await workers.register('./sw.js', { updateViaCache: 'none' });
+  const registration: ServiceWorkerRegistration | undefined = await workers.register('./sw.js', { updateViaCache: 'none' });
+  // Where service workers are blocked, as in most browser tests, there may be nothing to work with.
+  if (!registration) return;
   workers.controller?.postMessage({ type: 'tidy' });
   void compare();
+
+  // Workers ask to take over by themselves, but Chrome can leave one waiting that arrived
+  // just as the page was loading, until it is asked again.
+  setInterval(() => registration.waiting?.postMessage({ type: 'take-over' }), 5000);
 
   // Opening the app makes the browser look by itself. An app left open has to be told to.
   let checked = Date.now();

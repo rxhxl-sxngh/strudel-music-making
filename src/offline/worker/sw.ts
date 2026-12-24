@@ -38,10 +38,8 @@ const INDEX = inScope('index.html');
 const SHELF = inScope('stored-sounds.json');
 
 self.addEventListener('install', (e) => {
-  // Safe while pages of the previous build are open: their files are kept.
-  // Chrome lets the previous worker finish first, which can take it 30 seconds.
-  void self.skipWaiting();
-  if (on) e.waitUntil(storeApp());
+  // Not waiting is safe while pages of the previous build are open: their files are kept.
+  e.waitUntil((on ? storeApp() : Promise.resolve()).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => e.waitUntil(on ? self.clients.claim() : retire()));
@@ -54,6 +52,7 @@ async function retire() {
 self.addEventListener('message', (e) => {
   const { type, urls } = e.data ?? {};
   if (type === 'build') e.ports[0]?.postMessage(build);
+  if (type === 'take-over') e.waitUntil(self.skipWaiting());
   if (!on) return;
   if (type === 'tidy') e.waitUntil(tidy());
   if (type === 'keep') e.waitUntil(keepUsed(urls));
