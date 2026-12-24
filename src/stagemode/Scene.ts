@@ -1,4 +1,5 @@
 import type { HitList, Emphasis, LinkHap } from '../codelink';
+import { HORIZON } from './filmLayout';
 import { drumKind, type DrumKind, type Role } from './roles';
 import { ColorBank } from './sprites';
 
@@ -14,6 +15,10 @@ import { ColorBank } from './sprites';
  *
  * All five agree on "now": the eclipse, the lighting-up stars above it and the
  * front of the floor share the scene's centre line.
+ *
+ * A layer entering or leaving says so by name, in its colour, at its own
+ * instrument, and sends a wave across the floor (or leaves embers behind). The
+ * night takes on the colours of the layers that are playing.
  */
 
 export interface StageNote {
@@ -28,6 +33,22 @@ export interface StageNote {
   color: string;
   tense: boolean;
   home: boolean;
+  /** Repeats made by .delay(): seconds between them, and how much of each is left in the next. */
+  echo: { gap: number; keep: number; wet: number } | null;
+}
+
+export interface StageLayer {
+  key: string;
+  name: string;
+  role: Role;
+  color: string;
+  /** How present it is, 0..1. */
+  presence: number;
+  /** 0..1 over the last bars before it enters. */
+  coming: number;
+  /** Seconds since it entered or left, Infinity if it didn't while the stage was open. */
+  entered: number;
+  left: number;
 }
 
 export interface Frame {
@@ -40,6 +61,9 @@ export interface Frame {
   clock: number;
   /** How present each layer is, 0..1. Falls to 0 when a layer is muted. */
   presence: Map<string, number>;
+  layers: StageLayer[];
+  /** The part of the song that is playing, by its name in the code, and for how many seconds. */
+  section: { name: string; age: number } | null;
   /** How present each kind of instrument is, 0..1. */
   roles: Record<Role, number>;
   emphasis: (note: StageNote) => Emphasis;
@@ -49,10 +73,24 @@ export interface Frame {
 }
 
 const TAU = Math.PI * 2;
-const HORIZON = 0.6;
 const FLOOR_DEPTH = 2;
 const ROWS_PER_CYCLE = 20;
-const FLOOR_POINTS = 150;
+/** Points along a ridge: one per so many pixels, within these limits. */
+const FLOOR_POINTS = { px: 6, min: 60, max: 150 };
+/** Seconds that a layer's name, or a section's, stays on the stage. */
+export const NAME_SECONDS = 2.8;
+/** Kicks and chords closer together than this many seconds light the stage less, so a roll can't make it flicker. */
+const CALM_GAP = 0.34;
+/** How much a layer colours the night. Chords set the mood of a song, drums only mark its time. */
+const MOOD_WEIGHT: Record<Role, number> = { chords: 1, texture: 0.6, melody: 0.3, bass: 0.3, drums: 0.2 };
+const LABEL_FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+
+type Rgb = [number, number, number];
+/** A ridge of light running from the front of the floor to the horizon. */
+interface Wave {
+  rgb: Rgb;
+  age: number;
+}
 
 const clamp = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 /** Cheap stable noise in 0..1. */
@@ -99,6 +137,12 @@ export class Scene {
   private cx = 0;
   private sw = 0;
   private scale = 1;
+  private layers = new Map<string, StageLayer>();
+  /** The colours of the layers playing now, mixed, and how much is playing, 0..1. */
+  private mood: Rgb = [0, 0, 0];
+  private fullness = 0;
+  /** Lights in the sky that the floor reflects. */
+  private mirrored: { sprite: HTMLCanvasElement; x: number; width: number; alpha: number }[] = [];
 
   constructor(
     private ctx: CanvasRenderingContext2D,
@@ -114,6 +158,9 @@ export class Scene {
     this.sw = this.w - f.inset;
     this.cx = f.inset + this.sw / 2;
     this.hits.clear();
+    this.mirrored = [];
+    this.layers = new Map(f.layers.map((l) => [l.key, l]));
+    this.setMood(f);
 
     ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
     ctx.globalCompositeOperation = 'source-over';
@@ -135,8 +182,32 @@ export class Scene {
     this.drums(by('drums'), f);
     this.floor(by('bass'), f);
     this.melody(by('melody'), f);
+    if (!f.calm) for (const l of f.layers) this.embers(l);
     ctx.restore();
     this.bloom();
+    this.names(f);
+  }
+
+  private setMood(f: Frame) {
+    const sum = [0, 0, 0];
+    let weight = 0;
+    let present = 0;
+    for (const l of f.layers) {
+      const w = l.presence * MOOD_WEIGHT[l.role];
+      this.colors.rgb(l.color).forEach((c, i) => (sum[i] += c * w));
+      weight += w;
+      present += l.presence;
+    }
+    const mean = sum.map((c) => c / Math.max(weight, 0.01));
+    // Many colours average out to grey; bring back what tells the mix apart from it.
+    const grey = (mean[0] + mean[1] + mean[2]) / 3;
+    this.mood = mean.map((c) => clamp(grey * 0.8 + (c - grey) * 1.7, 0, 255)) as Rgb;
+    this.fullness = present / Math.max(3, f.layers.length);
+  }
+
+  /** `base` with some of the song's present colour in it. */
+  private tint(base: Rgb, amount: number): string {
+    return `rgb(${base.map((c, i) => Math.round(c + (this.mood[i] - c) * amount * Math.min(1, this.fullness * 1.5))).join(' ')})`;
   }
 
   /** How strongly to draw a note: its layer's presence, and the code spotlight. */
@@ -163,8 +234,9 @@ export class Scene {
     const horizon = h * HORIZON;
     const g = ctx.createLinearGradient(0, 0, 0, h);
     g.addColorStop(0, '#05060d');
-    g.addColorStop(HORIZON * 0.75, '#0b0d1e');
-    g.addColorStop(HORIZON, '#171636');
+    g.addColorStop(HORIZON * 0.5, this.tint([9, 11, 25], 0.05));
+    g.addColorStop(HORIZON * 0.85, this.tint([16, 17, 40], 0.13));
+    g.addColorStop(HORIZON, this.tint([26, 25, 60], 0.27));
     g.addColorStop(HORIZON + 0.001, '#070812');
     g.addColorStop(1, '#04050a');
     ctx.fillStyle = g;
@@ -173,8 +245,10 @@ export class Scene {
     for (let i = 0; i < 130; i++) {
       const y = rand(i + 0.5) ** 1.4 * horizon;
       const twinkle = 0.5 + 0.5 * Math.sin(f.clock * (0.4 + rand(i + 9) * 1.1) + i);
-      ctx.globalAlpha = (0.08 + 0.3 * rand(i + 3) * twinkle) * (1 - y / horizon);
-      const s = 0.8 + rand(i + 5) * 1.1;
+      // the fuller the song, the more stars come out
+      const out = clamp((0.45 + 0.75 * this.fullness - rand(i + 7)) * 4);
+      ctx.globalAlpha = (0.08 + 0.42 * rand(i + 3) * twinkle) * (1 - y / horizon) * out;
+      const s = 0.8 + rand(i + 5) * 1.3;
       ctx.fillRect(rand(i) * w, y, s, s);
     }
     ctx.globalAlpha = 1;
@@ -186,21 +260,31 @@ export class Scene {
     const { ctx, h, sw, cx } = this;
     this.chordRange.fit(notes.map((n) => n.midi ?? 60));
     ctx.globalCompositeOperation = 'lighter';
-    const strips = 26;
+    const begins = [...new Set(notes.map((n) => n.begin))].sort((a, b) => a - b);
+    const gapBefore = (n: StageNote) => (n.begin - (begins[begins.indexOf(n.begin) - 1] ?? -Infinity)) / f.cps;
     for (const n of notes) {
       const age = (f.time - n.begin) / f.cps;
       if (age < 0) continue;
       const since = (f.time - n.end) / f.cps;
-      const env = clamp(age / 0.12) * (since > 0 ? Math.exp(-since * 2.6) : 0.72 + 0.28 * Math.exp(-age * 2.5));
+      // Stabs are narrow beams that hang in the air for a moment, held chords are wide curtains.
+      const stab = clamp(1.25 - (n.end - n.begin) / f.cps / 0.8);
+      const fall = since > 0 ? Math.exp(-since * (2.6 - 0.9 * stab)) : 0.72 + 0.28 * Math.exp(-age * 2.5);
+      // as with kicks: struck fast, they shimmer instead of flicker
+      const struck = f.calm ? 0 : clamp(gapBefore(n) / CALM_GAP) ** 2;
+      const env = clamp(age / (struck < 1 ? 0.3 : 0.12)) * fall * (0.6 + 0.4 * struck + stab * 0.9 * struck * Math.exp(-age * 2.5));
       const a = env * this.strength(n, f) * (0.55 + 0.45 * clamp(n.gain));
       if (a < 0.01) continue;
       const p = this.chordRange.at(n.midi ?? 60);
       const seed = (n.midi ?? 60) * 1.7;
-      const x0 = cx + (p - 0.5) * sw * 0.86 + Math.sin(f.clock * 0.21 + seed) * sw * 0.02;
-      const width = sw * 0.21;
+      // when the chords enter, the curtains part from the middle
+      const open = f.calm ? 1 : 1 - Math.exp(-(this.layers.get(n.layer)?.entered ?? 9) * 2.2);
+      const x0 = cx + (p - 0.5) * sw * 0.86 * open + Math.sin(f.clock * 0.21 + seed) * sw * 0.02;
+      const width = sw * (0.21 - 0.12 * stab);
       const ray = this.colors.ray(n.color);
       // tense notes shiver; the rest sway
       const speed = n.tense ? 3.4 : 0.6;
+      const strips = stab > 0.5 ? 14 : 22;
+      this.mirrored.push({ sprite: ray, x: x0, width: width * 1.5, alpha: a * 0.3 });
       for (let i = 0; i < strips; i++) {
         const u = i / (strips - 1) - 0.5;
         const bell = Math.cos(u * Math.PI) ** 1.4;
@@ -208,7 +292,7 @@ export class Scene {
         const fold = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(u * 23 + seed * 3 + f.clock * 0.5));
         const bottom = h * (0.5 + 0.05 * wave);
         const tall = h * (0.36 + 0.13 * fold + 0.06 * wave);
-        ctx.globalAlpha = clamp(a * bell * fold * 0.5);
+        ctx.globalAlpha = clamp(a * bell * fold * 0.62);
         ctx.drawImage(ray, x0 + u * width * 1.6, bottom - tall, (width * 1.6 * 2.2) / strips, tall);
       }
       if (since < 0) this.hitBox(n, x0 - width * 0.4, h * 0.12, width * 0.8, h * 0.4);
@@ -243,9 +327,13 @@ export class Scene {
     for (const n of notes) {
       if (drumKind(n.sound) !== 'kick') continue;
       const age = (f.time - n.begin) / f.cps;
-      if (age >= 0 && age < 1) level = Math.max(level, Math.exp(-age * 9) * this.strength(n, f) * clamp(n.gain));
+      if (age < 0 || age >= 1) continue;
+      let gap = Infinity;
+      for (const k of notes) if (k.begin < n.begin - 1e-6 && drumKind(k.sound) === 'kick') gap = Math.min(gap, (n.begin - k.begin) / f.cps);
+      const softer = clamp(gap / CALM_GAP) ** 2;
+      level = Math.max(level, Math.exp(-age * 9) * this.strength(n, f) * clamp(n.gain) * softer);
     }
-    return level;
+    return f.calm ? level * 0.35 : level;
   }
 
   private drums(notes: StageNote[], f: Frame) {
@@ -254,8 +342,11 @@ export class Scene {
     const { ctx, cx, h, sw } = this;
     const cy = h * 0.335;
     const kick = this.kickLevel(notes, f);
-    const R = Math.min(h * 0.155, sw * 0.17) * (0.7 + 0.3 * p) * (1 + kick * 0.07);
-    const kickColor = notes.find((n) => drumKind(n.sound) === 'kick')?.color ?? '#9fb4ff';
+    const mine = f.layers.filter((l) => l.role === 'drums');
+    const entered = Math.min(...mine.map((l) => l.entered));
+    const swell = f.calm || entered > 3 ? 0 : 0.16 * Math.exp(-entered * 3.2) * Math.cos(entered * 7);
+    const R = Math.min(h * 0.155, sw * 0.17) * (0.7 + 0.3 * p) * (1 + kick * 0.07 + swell);
+    const kickColor = notes.find((n) => drumKind(n.sound) === 'kick')?.color ?? mine[0]?.color ?? '#9fb4ff';
     const cycle = Math.floor(f.time + 1e-6);
     const angle = (t: number) => (t - cycle) * TAU - Math.PI / 2;
     const orbit: Record<DrumKind, number> = { kick: 1, snare: 1.24, hat: 1.45, other: 1.64 };
@@ -275,6 +366,31 @@ export class Scene {
       ctx.lineTo(cx + Math.cos(a) * (R + len), cy + Math.sin(a) * (R + len));
     }
     ctx.stroke();
+
+    // drums on their way draw the rim: it closes on the beat they enter
+    const coming = Math.max(0, ...mine.map((l) => l.coming));
+    if (coming > 0) {
+      ctx.globalAlpha = 0.35 + 0.5 * coming;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, R * 1.12, -Math.PI / 2, coming * TAU - Math.PI / 2);
+      ctx.stroke();
+    }
+    // and light the sky once when they do
+    if (entered < 2) {
+      const u = entered / 2;
+      this.glow(kickColor, cx, cy, R * (2 + 2.6 * Math.sqrt(u)), 0.55 * (1 - u) ** 2 * Math.min(1, entered * 6));
+      for (let i = 0; i < 3 && !f.calm; i++) {
+        const v = clamp((entered - i * 0.16) / 1.7);
+        if (v <= 0 || v >= 1) continue;
+        ctx.globalAlpha = 0.5 * (1 - v) ** 2;
+        ctx.lineWidth = 3 * (1 - v) + 0.5;
+        ctx.beginPath();
+        ctx.arc(cx, cy, R * (1 + 3.4 * (1 - (1 - v) ** 2)), 0, TAU);
+        ctx.stroke();
+      }
+    }
+    this.mirrored.push({ sprite: this.colors.ray(kickColor), x: cx, width: R * 1.5, alpha: p * (0.16 + 0.34 * kick) });
 
     // a kick sends a ring outward
     for (const n of notes) {
@@ -400,6 +516,10 @@ export class Scene {
     const p = f.roles.bass;
     this.bassRange.fit(notes.map((n) => n.midi ?? 36));
     const live = notes.filter((n) => n.end > f.time - 0.4 && this.strength(n, f) > 0.01);
+    const waves: Wave[] = f.layers.filter((l) => l.entered < 2.4).map((l) => ({ rgb: this.colors.rgb(l.color), age: l.entered }));
+    if (f.section && f.section.age < 2.4) waves.push({ rgb: this.mood.map((c) => 90 + c * 0.65) as Rgb, age: f.section.age });
+    const lift = f.calm ? 0 : 0.1;
+    const points = Math.round(clamp(w / FLOOR_POINTS.px, FLOOR_POINTS.min, FLOOR_POINTS.max));
 
     // Solid ground, so the sky never shows through.
     ctx.fillStyle = '#070812';
@@ -414,6 +534,9 @@ export class Scene {
       const z = 1.35 + ahead * 2.6;
       if (z < 0.6) continue;
       const y0 = horizon + (h * 1.02 - horizon) / z;
+      // Everything behind is above this ridge, and the next one covers what is below it, so fill no further than that.
+      const zNext = z - 2.6 / ROWS_PER_CYCLE;
+      const foot = zNext < 0.6 ? h + 30 : horizon + (h * 1.02 - horizon) / zNext + 2;
       const far = clamp(1 - ahead / FLOOR_DEPTH);
       const bar = row % ROWS_PER_CYCLE === 0;
       const here = live.filter((n) => n.begin <= t + 1e-6 && n.end > t + 1e-6);
@@ -423,15 +546,19 @@ export class Scene {
         const sounding = n.begin <= f.time && n.end > f.time;
         const lit = sounding ? Math.exp(-Math.max(0, ahead) * 5) : 0;
         const at = this.bassRange.at(n.midi ?? 36) - 0.5;
-        return { n, at, lit, up: this.strength(n, f) * clamp(n.gain, 0.4) * (1 - 0.55 * u) * (0.55 + 0.45 * lit) };
+        return { n, at, lit, up: this.strength(n, f) * clamp(n.gain, 0.4) * (1 - 0.55 * u) * (0.6 + 0.4 * lit) };
       });
+      // where the light of something that just changed passes this ridge
+      const passing = waves.map((k) => ({ rgb: k.rgb, a: Math.exp(-(((ahead - k.age * 1.05) / 0.2) ** 2)) * clamp((2.4 - k.age) / 1.2) }));
+      const swell = Math.max(0, ...passing.map((k) => k.a));
 
       // the open edge is stroked; the closed shape under it hides the ridges behind
       const edge = new Path2D();
-      for (let i = 0; i <= FLOOR_POINTS; i++) {
-        const sx = -10 + (i / FLOOR_POINTS) * (w + 20);
+      for (let i = 0; i <= points; i++) {
+        const sx = -10 + (i / points) * (w + 20);
         const world = ((sx - cx) * z) / (sw * 1.05);
         let up = 0.012 * p * (rand(row * 13 + i) + Math.sin(world * 9 + row * 0.35));
+        if (swell > 0.02) up += lift * swell * (0.75 + 0.25 * Math.sin(world * 5 + row * 0.8));
         for (const k of hills) {
           const d = (world - k.at) / 0.085;
           up += k.up * Math.exp(-d * d) * (0.95 + 0.05 * rand(row * 7 + i * 3));
@@ -441,14 +568,27 @@ export class Scene {
         else edge.moveTo(sx, y);
       }
       const body = new Path2D(edge);
-      body.lineTo(w + 10, h + 30);
-      body.lineTo(-10, h + 30);
+      body.lineTo(w + 10, foot);
+      body.lineTo(-10, foot);
       body.closePath();
       ctx.globalAlpha = 1;
       ctx.fillStyle = '#070812';
       ctx.fill(body);
-      const idle = (bar ? 0.5 : 0.2) * (0.25 + 0.75 * p) * (0.25 + 0.75 * far);
-      ctx.strokeStyle = this.ridgePaint(hills, z, idle, far);
+      if (hills.length) {
+        // the hill itself is lit from inside, so a bass reads as land and not as a wire
+        ctx.fillStyle = this.ridgePaint(hills, z, 'rgba(7, 8, 18, 0)', far, 0.26);
+        ctx.fill(body);
+      }
+      const idle = (bar ? 0.5 : 0.24) * (0.3 + 0.7 * p) * (0.25 + 0.75 * far);
+      let [cr, cg, cb] = [118, 116, 210];
+      let ca = idle;
+      for (const { rgb, a } of passing) {
+        cr += (rgb[0] - cr) * a;
+        cg += (rgb[1] - cg) * a;
+        cb += (rgb[2] - cb) * a;
+        ca = Math.max(ca, a * 0.85);
+      }
+      ctx.strokeStyle = this.ridgePaint(hills, z, `rgba(${cr | 0}, ${cg | 0}, ${cb | 0}, ${ca.toFixed(3)})`, far);
       ctx.lineWidth = (bar ? 1.8 : 1.1) * clamp(1.5 / z, 0.6, 2);
       ctx.stroke(edge);
 
@@ -471,19 +611,33 @@ export class Scene {
       }
     }
 
+    // the sky's lights, reflected in the far end of the floor
+    ctx.globalCompositeOperation = 'lighter';
+    for (const m of this.mirrored) {
+      if (m.alpha < 0.01) continue;
+      ctx.globalAlpha = clamp(m.alpha, 0, 0.5);
+      ctx.save();
+      ctx.translate(m.x, horizon - h * 0.03);
+      ctx.scale(1, -1);
+      ctx.drawImage(m.sprite, -m.width / 2, -h * 0.26, m.width, h * 0.26);
+      ctx.restore();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+
     // haze where the floor meets the sky
+    const [mr, mg, mb] = [110, 104, 220].map((c, i) => Math.round(c + (this.mood[i] - c) * 0.45 * Math.min(1, this.fullness)));
     const haze = ctx.createLinearGradient(0, horizon - h * 0.07, 0, horizon + h * 0.09);
-    haze.addColorStop(0, 'rgba(96, 92, 200, 0)');
-    haze.addColorStop(0.45, 'rgba(110, 104, 220, 0.15)');
-    haze.addColorStop(1, 'rgba(96, 92, 200, 0)');
+    haze.addColorStop(0, `rgba(${mr}, ${mg}, ${mb}, 0)`);
+    haze.addColorStop(0.45, `rgba(${mr}, ${mg}, ${mb}, 0.16)`);
+    haze.addColorStop(1, `rgba(${mr}, ${mg}, ${mb}, 0)`);
     ctx.fillStyle = haze;
     ctx.fillRect(-20, horizon - h * 0.07, w + 40, h * 0.16);
   }
 
-  /** A stroke that is dim indigo along the flat and takes a note's colour on its hill. */
-  private ridgePaint(hills: { n: StageNote; at: number; lit: number; up: number }[], z: number, idle: number, far: number) {
+  /** Paint that is `flat` along the plain and takes a note's colour on its hill. */
+  private ridgePaint(hills: { n: StageNote; at: number; lit: number; up: number }[], z: number, flat: string, far: number, strength = 1) {
     const { ctx, w, cx, sw } = this;
-    const flat = `rgba(118, 116, 210, ${idle.toFixed(3)})`;
     if (!hills.length) return flat;
     const g = ctx.createLinearGradient(0, 0, w, 0);
     const stops: [number, string][] = [
@@ -494,7 +648,7 @@ export class Scene {
       const x = (cx + (k.at * sw * 1.05) / z) / w;
       const spread = (0.2 * sw) / z / w;
       const [r, gr, b] = this.colors.rgb(k.n.color);
-      const a = clamp((0.4 + 0.6 * k.lit) * (0.35 + 0.65 * far) * clamp(k.up * 2.5));
+      const a = strength * clamp((0.5 + 0.5 * k.lit) * (0.35 + 0.65 * far) * clamp(k.up * 2.5));
       stops.push([x - spread, flat], [x, `rgba(${r}, ${gr}, ${b}, ${a.toFixed(3)})`], [x + spread, flat]);
     }
     for (const [at, color] of stops.sort((a, b) => a[0] - b[0])) if (at >= 0 && at <= 1) g.addColorStop(at, color);
@@ -512,6 +666,7 @@ export class Scene {
     const yOf = (n: StageNote) => bottom - this.melodyRange.at(n.midi ?? 60) * (bottom - top);
     // stars fade out before they reach the code column or the right edge
     const edge = (x: number) => clamp((x - f.inset) / 70) * clamp((this.w - x) / 70);
+    const unit = clamp(Math.min(h * 0.0105, sw * 0.012), 5.5, 11);
 
     // the line through the notes: the shape of the tune, one per layer
     const lines = new Map<string, StageNote[]>();
@@ -535,7 +690,7 @@ export class Scene {
           const played = n.begin <= f.time;
           ctx.globalAlpha = clamp((played ? 0.5 : 0.12) * this.strength(n, f) * edge((x0 + x1) / 2));
           ctx.strokeStyle = n.color;
-          ctx.lineWidth = played ? 1.8 : 1;
+          ctx.lineWidth = unit * (played ? 0.36 : 0.18);
           ctx.beginPath();
           ctx.moveTo(x0, y0);
           const mid = (x0 + x1) / 2;
@@ -560,7 +715,37 @@ export class Scene {
         x += Math.sin(f.clock * 47) * 1.6;
         y += Math.sin(f.clock * 53) * 1.6;
       }
-      const size = 5.5 * loud * (1 + flash * 1.1);
+      const size = unit * loud * (1 + flash * 1.1);
+
+      // .delay() repeats a note: each echo lights up where "now" was when it was heard
+      if (n.echo && age > n.echo.gap) {
+        for (let k = 1, left = n.echo.wet; k <= 6 && left > 0.05; k++, left *= n.echo.keep) {
+          const since = age - k * n.echo.gap;
+          if (since < 0) break;
+          const ex = xOf(n.begin + k * n.echo.gap * f.cps);
+          const fade = clamp(left * 1.6) * Math.exp(-since * 1.1) * s * edge(ex);
+          this.glow(n.color, ex, y, size * (2.5 + 5 * Math.exp(-since * 4)), fade);
+          ctx.globalAlpha = clamp(fade);
+          ctx.strokeStyle = n.color;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(ex, y, size * (0.7 + 1.2 * (1 - Math.exp(-since * 2))), 0, TAU);
+          ctx.stroke();
+        }
+      }
+      // a held note sends slow ripples for as long as it lasts
+      if (active && (n.end - n.begin) / f.cps > 0.9 && !f.calm) {
+        for (const u of [(age / 1.8) % 1, (age / 1.8 + 0.5) % 1]) {
+          if (age < u * 1.8) continue;
+          ctx.globalAlpha = 0.4 * (1 - u) ** 2 * e;
+          ctx.strokeStyle = n.color;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(xOf(f.time), y, size * (1 + 9 * u), 0, TAU);
+          ctx.stroke();
+        }
+        this.glow(n.color, xOf(f.time), y, size * 4, 0.5 * e);
+      }
 
       // held notes leave a streak as long as they last
       const x1 = Math.min(xOf(Math.min(n.end, Math.max(f.time, n.begin))), this.w);
@@ -574,8 +759,8 @@ export class Scene {
         ctx.fillRect(x, y - size * 0.22, x1 - x, size * 0.44);
       }
 
-      this.glow(n.color, x, y, size * (3.2 + 8 * flash), e * (age < 0 ? 0.22 : 0.4 + 0.6 * flash));
-      ctx.globalAlpha = clamp(e * (age < 0 ? 0.4 : 0.8 + flash));
+      this.glow(n.color, x, y, size * (3.4 + 8 * flash), e * (age < 0 ? 0.3 : 0.45 + 0.55 * flash));
+      ctx.globalAlpha = clamp(e * (age < 0 ? 0.5 : 0.8 + flash));
       ctx.fillStyle = n.color;
       this.star(x, y, size * (n.tense ? 1.5 : 0.8), n.tense);
       if (flash > 0.25) {
@@ -628,6 +813,69 @@ export class Scene {
       ctx.closePath();
     }
     ctx.fill();
+  }
+
+  // ---- entering and leaving
+
+  /** What is left of a layer that dropped out: sparks in its colour, falling from where it was. */
+  private embers(l: StageLayer) {
+    if (l.left > 2.6 || l.role === 'texture') return;
+    const { ctx, h, sw, cx } = this;
+    ctx.globalCompositeOperation = 'lighter';
+    const R = Math.min(h * 0.155, sw * 0.17);
+    for (let i = 0; i < 34; i++) {
+      const life = 1.3 + 1.3 * rand(i + 40);
+      const u = l.left / life;
+      if (u >= 1) continue;
+      const a = rand(i) * TAU;
+      let x = cx + (rand(i) - 0.5) * sw * 0.8;
+      let y = h * (0.18 + 0.3 * rand(i + 11));
+      if (l.role === 'drums') [x, y] = [cx + Math.cos(a) * R, h * 0.335 + Math.sin(a) * R];
+      if (l.role === 'bass') y = h * (0.68 + 0.25 * rand(i + 11));
+      x += (rand(i + 20) - 0.5) * h * 0.14 * u;
+      // the floor's sparks rise, the sky's fall
+      y += (l.role === 'bass' ? -0.2 : 0.24) * h * u * u * (0.5 + rand(i + 30));
+      this.glow(l.color, x, y, 3 + 6 * rand(i + 50) * (1 - u), 0.9 * (1 - u) * Math.min(1, u * 8));
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+  }
+
+  /** The names of what just changed, as the code has them. Drawn over the bloom, so they stay sharp. */
+  private names(f: Frame) {
+    const { ctx, h, sw, cx } = this;
+    ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    const spots: Record<Role, [number, number]> = {
+      drums: [cx, h * 0.335],
+      chords: [cx - sw * 0.29, h * 0.2],
+      melody: [cx + sw * 0.29, h * 0.2],
+      bass: [cx, h * 0.72],
+      texture: [cx, h * 0.1],
+    };
+    const size = clamp(sw * 0.026, 14, 30);
+    const used: Partial<Record<Role, number>> = {};
+    const write = (text: string, x: number, y: number, px: number, color: string, age: number) => {
+      ctx.globalAlpha = clamp(age / 0.2) * clamp((NAME_SECONDS - age) / 0.9);
+      ctx.font = `600 ${px}px ${LABEL_FONT}`;
+      ctx.strokeStyle = 'rgba(5, 6, 13, 0.75)';
+      ctx.lineWidth = px * 0.28;
+      ctx.strokeText(text, x, y, sw * 0.9);
+      ctx.fillStyle = color;
+      ctx.fillText(text, x, y, sw * 0.9);
+    };
+    for (const l of f.layers) {
+      const age = Math.min(l.entered, l.left);
+      if (age > NAME_SECONDS) continue;
+      const line = (used[l.role] = (used[l.role] ?? 0) + 1) - 1;
+      const [x, y] = spots[l.role];
+      const [r, g, b] = this.colors.rgb(l.color).map((c) => Math.round(c + (255 - c) * 0.35));
+      write(`${l.left < l.entered ? '−' : '+'} ${l.name}`, x, y + line * size * 1.5, size, `rgb(${r} ${g} ${b})`, age);
+    }
+    if (f.section && f.section.age < NAME_SECONDS) write(f.section.name, cx, h * 0.6, size * 1.7, '#f4f5ff', f.section.age);
+    ctx.globalAlpha = 1;
   }
 
   /** White outline on the note whose code is being pointed at. */

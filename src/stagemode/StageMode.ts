@@ -1,10 +1,14 @@
 import { HitList, StageHover, type CodeLink, type LinkHap } from '../codelink';
 import { bindHarmonyButton, harmonyLegend, type Harmony } from '../harmony';
-import { trackColor, type HapLike, type LayerPanel } from '../layers';
+import { shortName, trackColor, type HapLike, type LayerPanel } from '../layers';
 import { valueToMidi } from '../pianoroll/pitch';
 import { isTouch } from '../touch';
 import { roleOf, type Role, type RoleEvent } from './roles';
-import { Scene, type StageNote } from './Scene';
+import type { EditorView } from '@codemirror/view';
+import type { FilmSource } from '../record/VideoTake';
+import { Cues } from './cues';
+import { Film } from './Film';
+import { NAME_SECONDS, Scene, type StageLayer, type StageNote } from './Scene';
 
 /*
  * Stage mode: a fullscreen performance view. The editor stays live in a side
@@ -26,6 +30,13 @@ export interface StageModeOptions {
   colorOf: (hap: Hap) => string;
   soundOf: (hap: Hap) => string;
   labelOf: (hap: LinkHap) => string;
+  /** The section of the song that is playing, if its code has sections. */
+  section: (time: number) => { name: string; index: number } | null;
+  /** The live editor, whose code goes into videos of the stage. */
+  view: EditorView;
+  /** Films the performance. What it does belongs to the recorder; the stage gives it a place. */
+  recordButton: HTMLButtonElement;
+  onExit: () => void;
   /** The app's status line, so errors stay visible while it is covered. */
   statusEl: HTMLElement;
 }
@@ -40,6 +51,7 @@ interface NoteInfo {
   begin: number;
   end: number;
   gain: number;
+  echo: StageNote['echo'];
 }
 
 interface Chip {
@@ -63,7 +75,7 @@ const ROLE_TEXT: Record<Role, { icon: string; what: string }> = {
   texture: { icon: '⁘', what: 'the dust' },
 };
 
-export class StageMode {
+export class StageMode implements FilmSource {
   private root = document.createElement('div');
   private canvas = document.createElement('canvas');
   private chipsEl = document.createElement('div');
@@ -75,6 +87,8 @@ export class StageMode {
   private hover: StageHover;
   private scene: Scene;
   private open = false;
+  private film: Film | null = null;
+  private wakeLock: Promise<WakeLockSentinel | null> | null = null;
   private raf = 0;
   private lastFrame = 0;
   private frameCost = 16;
@@ -87,6 +101,11 @@ export class StageMode {
   private info = new WeakMap<Hap, NoteInfo>();
   private roleByLayer = new Map<string, Role>();
   private presence = new Map<string, number>();
+  private cues = new Cues();
+  /** The notes last seen of each layer, so that a muted one can fade instead of vanish. */
+  private last = new Map<string, StageNote[]>();
+  private section: { name: string; index: number; since: number } | null = null;
+  private wasPlaying = false;
   private roles: Record<Role, number> = { drums: 0, bass: 0, chords: 0, melody: 0, texture: 0 };
   private chips: Chip[] = [];
   private pointedLayer: string | null = null;
@@ -110,7 +129,7 @@ export class StageMode {
     bindHarmonyButton(harmonyBtn, opts.harmony);
     this.codeBtn = button('Hide code', 'Show or hide the code column', () => this.showCode(!this.codeShown));
     const exitBtn = button('✕ Leave stage', 'Back to the workspace (Esc)', () => this.exit());
-    bar.append(this.playBtn, stopBtn, harmonyBtn, this.codeBtn, exitBtn);
+    bar.append(this.playBtn, stopBtn, opts.recordButton, harmonyBtn, this.codeBtn, exitBtn);
 
     const foot = document.createElement('div');
     foot.className = 'sm-foot';
@@ -134,6 +153,8 @@ export class StageMode {
       if (!document.fullscreenElement && this.open) this.exit();
     });
     window.addEventListener('pointermove', () => this.open && this.wake());
+    // The browser takes the lock back whenever the page is hidden.
+    document.addEventListener('visibilitychange', () => this.open && !document.hidden && this.stayAwake());
     new ResizeObserver(() => this.resize()).observe(this.canvas);
   }
 
@@ -150,10 +171,13 @@ export class StageMode {
     this.buildChips();
     this.wake();
     this.lastFrame = 0;
+    this.cues.reset();
+    this.section = null;
     this.frameCost = 16;
     this.quality = 1;
     this.resize();
     this.raf = requestAnimationFrame((t) => this.loop(t));
+    this.stayAwake();
     // Some browsers (iPhones) have no fullscreen for pages; the view still fills the window.
     document.documentElement.requestFullscreen?.().catch(() => {});
     if (!this.opts.isPlaying() && !this.opts.mustWaitForPlay()) this.opts.play();
@@ -164,11 +188,36 @@ export class StageMode {
     this.open = false;
     cancelAnimationFrame(this.raf);
     clearTimeout(this.idleTimer);
+    this.opts.onExit();
+    void this.wakeLock?.then((lock) => lock?.release().catch(() => {}));
+    this.wakeLock = null;
     this.opts.link.setHover(null);
     this.root.hidden = true;
     this.root.classList.remove('is-idle');
     document.body.classList.remove('stage-mode-on', 'stage-mode-code');
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+  }
+
+  /** A performance is watched, not touched, so keep a phone's screen from going dark. */
+  private stayAwake() {
+    this.wakeLock = navigator.wakeLock?.request('screen').catch(() => null) ?? null;
+  }
+
+  startFilm(short: number): HTMLCanvasElement {
+    this.stopFilm();
+    this.film = new Film(this.opts.view, this.opts.link, short);
+    this.shoot(performance.now());
+    return this.film.canvas;
+  }
+
+  stopFilm() {
+    this.film?.close();
+    this.film = null;
+  }
+
+  private shoot(now: number) {
+    const { clientWidth: w, clientHeight: h } = this.canvas;
+    if (w && h) this.film?.draw(this.canvas, { w, h, inset: this.inset() }, this.codeShown, now);
   }
 
   /** The spotlight banner, shared with the normal stage. */
@@ -240,6 +289,7 @@ export class StageMode {
       begin,
       end,
       gain: Number.isFinite(gain) ? gain : 1,
+      echo: echoOf(hap.value, this.opts.cps()),
     };
   }
 
@@ -279,14 +329,24 @@ export class StageMode {
     this.keepSmooth(dt * 1000);
 
     const playing = this.opts.isPlaying();
-    const notes = this.notes();
-    this.fade(notes, playing, dt);
+    const clock = now / 1000;
+    if (playing && !this.wasPlaying) {
+      // A new performance: its first layers get their entrance too.
+      this.cues.reset();
+      this.section = null;
+    }
+    this.wasPlaying = playing;
+    let notes = this.notes();
+    const layers = this.follow(notes, playing, dt, clock);
+    notes = this.withFading(notes);
     this.scene.draw({
       notes,
       time: this.time,
       cps: Math.max(0.05, this.opts.cps()),
-      clock: now / 1000,
+      clock,
       presence: this.presence,
+      layers,
+      section: this.section && { name: this.section.name, age: clock - this.section.since },
       roles: this.roles,
       emphasis: (n) => {
         if (this.pointedLayer !== null) return n.layer === this.pointedLayer ? null : 'dim';
@@ -295,26 +355,71 @@ export class StageMode {
       inset: this.inset(),
       calm: this.calm.matches,
     });
+    if (this.film) this.shoot(now);
     this.updateChips(notes, playing);
   }
 
-  /** Ease layers and instruments in and out, so muting visibly takes something away. */
-  private fade(notes: StageNote[], playing: boolean, dt: number) {
-    const around = new Set<string>();
-    for (const n of notes) if (n.end > this.time - 1) around.add(n.layer);
+  /** Notice what enters and leaves, and ease layers and instruments in and out along with it. */
+  private follow(notes: StageNote[], playing: boolean, dt: number, clock: number): StageLayer[] {
+    const byLayer = new Map<string, StageNote[]>();
+    for (const n of notes) {
+      const list = byLayer.get(n.layer);
+      if (list) list.push(n);
+      else byLayer.set(n.layer, [n]);
+    }
+    if (playing) {
+      this.cues.update([...byLayer].map(([key, list]) => ({ key, audible: this.audible(key), notes: list })), this.time, clock);
+      const at = this.opts.section(this.time);
+      // The section a performance starts in is named too, but not one that was already going.
+      if (!at) this.section = null;
+      else if (!this.section) this.section = { ...at, since: this.time < 0.5 ? clock : -Infinity };
+      else if (at.index !== this.section.index) this.section = { ...at, since: clock };
+    }
+
     const target: Record<Role, number> = { drums: 0, bass: 0, chords: 0, melody: 0, texture: 0 };
-    for (const key of new Set([...this.presence.keys(), ...around])) {
-      const on = playing && around.has(key) && this.audible(key) ? 1 : 0;
+    const out: StageLayer[] = [];
+    const tracks = this.opts.layers.getTracks();
+    const order = this.opts.layers.getLayers();
+    for (const key of new Set([...this.presence.keys(), ...byLayer.keys()])) {
+      const cue = this.cues.get(key);
+      // Until it enters, a layer is only a hint of itself.
+      const on = !playing || !cue ? 0 : cue.here ? 1 : cue.coming && 0.3 + 0.3 * cue.coming;
       const was = this.presence.get(key) ?? 0;
-      const next = was + (on - was) * (1 - Math.exp(-dt * (on ? 7 : 5)));
-      if (!on && next < 0.003) this.presence.delete(key);
-      else this.presence.set(key, next);
+      const next = was + (on - was) * (1 - Math.exp(-dt * (on > was ? 7 : 3)));
+      const age = cue?.since == null ? Infinity : clock - cue.since;
+      // Its name stays a little longer than its picture.
+      if (!on && next < 0.003 && !(age < NAME_SECONDS)) {
+        this.presence.delete(key);
+        this.last.delete(key);
+      } else this.presence.set(key, next);
       const role = this.roleByLayer.get(key);
-      if (role && on) target[role] = 1;
+      if (!role) continue;
+      target[role] = Math.max(target[role], on);
+      const i = order.findIndex((l) => l.key === key);
+      out.push({
+        key,
+        name: i === -1 ? key.slice(OTHER.length + 1) : tracks[i] ? shortName(tracks[i]) : order[i].name,
+        role,
+        color: tracks[i] ? trackColor(tracks[i]) : (byLayer.get(key)?.[0].color ?? '#9fa6d8'),
+        presence: next,
+        coming: cue?.coming ?? 0,
+        entered: cue?.here ? age : Infinity,
+        left: cue && !cue.here ? age : Infinity,
+      });
     }
     for (const role of Object.keys(target) as Role[]) {
-      this.roles[role] += (target[role] - this.roles[role]) * (1 - Math.exp(-dt * 4));
+      this.roles[role] += (target[role] - this.roles[role]) * (1 - Math.exp(-dt * (target[role] > this.roles[role] ? 5 : 2)));
     }
+    for (const [key, list] of byLayer) this.last.set(key, list);
+    return out;
+  }
+
+  /** Muting removes a layer's events at once. Keep drawing its last ones for as long as it fades. */
+  private withFading(notes: StageNote[]): StageNote[] {
+    const now = new Set(notes.map((n) => n.layer));
+    const fading = [...this.last].filter(([key]) => !now.has(key) && this.presence.has(key));
+    // What was still to come from it isn't coming any more.
+    return notes.concat(...fading.map(([, list]) => list.filter((n) => n.begin <= this.time)));
   }
 
   /** Trade sharpness for speed on slow machines. */
@@ -440,6 +545,15 @@ export class StageMode {
     const chip = this.chips[Number(e.key) - 1];
     if (chip && !chip.el.disabled) this.switchLayer(chip.key, false);
   }
+}
+
+/** What superdough makes of a sound's delay settings, near enough to draw. */
+function echoOf(value: any, cps: number): StageNote['echo'] {
+  const wet = Number(value?.delay ?? 0);
+  if (!(wet > 0)) return null;
+  const gap = Number(value.delaytime ?? (value.delaysync ?? 3 / 16) / Math.max(0.05, cps));
+  const keep = Number(value.delayfeedback ?? 0.5);
+  return gap > 0.02 ? { gap, keep: Math.min(0.95, Math.max(0, keep) || 0), wet: Math.min(1, wet) } : null;
 }
 
 function button(label: string, title: string, onClick: () => void): HTMLButtonElement {

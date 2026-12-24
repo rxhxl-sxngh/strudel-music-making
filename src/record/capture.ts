@@ -5,7 +5,8 @@ import { ensureMaster } from '../audio/output';
  * Copies what goes to the speakers, sample by sample, on the audio thread.
  * MediaRecorder would be less code, but it only makes compressed files, in a
  * format that differs per browser and that many players and music programs
- * don't open. WAV opens everywhere.
+ * don't open. WAV opens everywhere. Videos do use it (VideoTake.ts), and get
+ * their sound from here.
  */
 
 const WORKLET = `
@@ -67,6 +68,7 @@ export class Capture {
   level = 0;
   peak = 0;
   private tapped: AudioNode | null = null;
+  private others: AudioNode[] = [];
   private finished!: () => void;
   private ended = new Promise<void>((resolve) => (this.finished = resolve));
 
@@ -114,8 +116,18 @@ export class Capture {
     // After the limiter, so the file holds what you hear.
     const out = ensureMaster();
     if (out === this.tapped) return;
-    out.connect(this.node);
+    for (const to of [this.node, ...this.others]) out.connect(to);
     this.tapped = out;
+  }
+
+  /** Send the same sound to another node as well, for as long as this capture is open. */
+  alsoTo(node: AudioNode) {
+    this.others.push(node);
+    this.tapped?.connect(node);
+  }
+
+  get context() {
+    return this.ctx;
   }
 
   start() {
@@ -130,10 +142,12 @@ export class Capture {
   }
 
   close() {
-    try {
-      this.tapped?.disconnect(this.node);
-    } catch {
-      // Strudel already took its output apart.
+    for (const to of [this.node, ...this.others]) {
+      try {
+        this.tapped?.disconnect(to);
+      } catch {
+        // Strudel already took its output apart.
+      }
     }
     this.node.port.postMessage('finish');
     this.node.disconnect();

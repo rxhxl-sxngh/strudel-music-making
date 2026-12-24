@@ -668,6 +668,10 @@ const loadStageMode = loadLater(async () => {
     colorOf: (hap) => hapColor(hap),
     soundOf: trackName,
     labelOf: hapLabel,
+    view: editor.editor,
+    recordButton: recorder.buttonForStage(() => stageMode!),
+    onExit: () => recorder.stageLeft(),
+    section: (time) => songMap.sectionAt(time),
     statusEl,
   });
   // The song that is already running was read before stage mode existed.

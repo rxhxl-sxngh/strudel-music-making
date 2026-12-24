@@ -24,6 +24,47 @@ test('a recording is a WAV file with the song in it', async ({ app, page }) => {
   await expect.poll(() => page.locator('.rec-audio').evaluate((a: HTMLAudioElement) => a.duration)).toBeGreaterThan(1);
 });
 
+test('a performance on the stage becomes a video, or a sound file where the browser makes no videos', async ({ app, page }) => {
+  await app.open();
+  await (await app.topBarControl('#stage-mode')).click();
+  await app.isPlaying();
+  const record = page.locator('[data-test="stage-record"]');
+  await record.click();
+  await expect(record).toHaveClass(/recording/);
+  await page.waitForTimeout(2500);
+  // Leaving the stage ends the video and keeps it.
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.stage-mode')).toBeHidden();
+  const films = await page.evaluate(() => typeof MediaRecorder === 'function');
+  if (!films) {
+    // The sound goes on: it doesn't need the stage.
+    await (await app.topBarControl('#record')).click();
+    await expect(page.locator('.rec-audio')).toBeVisible();
+    return;
+  }
+  const video = page.locator('.rec-video');
+  await expect(video).toBeInViewport();
+  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('.rec-download').click()]);
+  expect(download.suggestedFilename()).toMatch(/\.(mp4|webm)$/);
+  // It knows its length, so players can skip in it, and has a picture in a shape that apps expect.
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.duration)).toBeGreaterThan(1.5);
+  expect(await video.evaluate((v: HTMLVideoElement) => v.duration)).toBeLessThan(30);
+  const [w, h] = await video.evaluate((v: HTMLVideoElement) => [v.videoWidth, v.videoHeight]);
+  expect(Math.max(w, h) / Math.min(w, h)).toBeCloseTo(16 / 9, 2);
+  // Skip to the middle and look: something is drawn, on both the code's side and the stage's.
+  const lit = await video.evaluate(async (v: HTMLVideoElement) => {
+    v.currentTime = v.duration / 2;
+    await new Promise((r) => v.addEventListener('seeked', r, { once: true }));
+    const c = document.createElement('canvas');
+    [c.width, c.height] = [160, 90];
+    const ctx = c.getContext('2d')!;
+    ctx.drawImage(v, 0, 0, 160, 90);
+    const brightest = (x: number, w: number) => Math.max(...ctx.getImageData(x, 0, w, 90).data.filter((_, i) => i % 4 !== 3));
+    return [brightest(0, 50), brightest(60, 100)];
+  });
+  for (const side of lit) expect(side).toBeGreaterThan(80);
+});
+
 test('a share link made here opens the same song', async ({ app, page, context }) => {
   await app.open();
   await (await app.topBarControl('#share')).click();
