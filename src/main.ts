@@ -54,7 +54,7 @@ import type { StageMode } from './stagemode';
 import { previewHaps } from './stagemode/preview';
 import { loadLater } from './loadLater';
 import { SongMap, seekTo } from './songmap';
-import { rescueArrangement } from './songmap/oldArrange';
+import { rescueArrangement, switchedOff } from './songmap/oldArrange';
 import { Splitter } from './layout/Splitter';
 import { NumberScrub } from './scrub';
 import { loadSoundPacks, machineMap } from './sounds/packs';
@@ -298,11 +298,17 @@ function rescueOldArrangement(): string {
   // The song in the editor may be a quest's or somebody else's, with the visitor's own waiting behind it.
   const own = !quest.active && shared.shared !== code;
   const waiting = [quest.stash, shared.own, ...shelf.songs().map((s) => s.code)].filter((c) => typeof c === 'string');
-  const found = rescueArrangement(localStorage.getItem('smm:arrange'), own ? code : null, waiting);
-  if (!found) return '';
+  const stored = localStorage.getItem('smm:arrange');
+  const found = rescueArrangement(stored, own ? code : null, waiting);
+  if (!found) {
+    const later = switchedOff(stored);
+    if (later) localStorage.setItem('smm:arrange', later);
+    return '';
+  }
   shelf.keep(found.keep);
   if (found.code !== null) localStorage.setItem(STORAGE_CODE, found.code);
   localStorage.removeItem('smm:arrange');
+  if (found.keep === null) return '';
   return found.code === null
     ? 'The arrangement you made earlier is saved with its song, under ✦ New song, Earlier songs.'
     : 'Your arrangement is part of the code now: each part has a .mask() that says when it plays. Change it here or there.';

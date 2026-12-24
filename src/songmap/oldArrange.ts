@@ -1,6 +1,6 @@
 import { applyChanges, layOut, useForm } from './edit.ts';
 import { forms } from './forms.ts';
-import { readSong, type Lane } from './model.ts';
+import { readSong, stepAt, type Lane } from './model.ts';
 
 /*
  * Until December 2026 an arrangement could live in the browser's storage,
@@ -52,14 +52,19 @@ function writeInto(code: string, old: OldArrangement): string | null {
   const usual = form && useForm(code, form);
   const plays = (lane: Lane, section: number, i: number) =>
     rows[i]?.[section] ?? (usual && form.sections[section] ? usual(lane, section) : true);
-  return applyChanges(code, layOut(code, song, old.sections, plays));
+  // While it was on, a part also had to be let through by the mask in its code.
+  const letThrough = (lane: Lane, bar: number) => {
+    const mask = old.enabled && lane.gates.find((g) => g.own);
+    return !mask || !stepAt(mask, bar).off;
+  };
+  return applyChanges(code, layOut(code, song, old.sections, (lane, section, i, bar) => plays(lane, section, i) && letThrough(lane, bar)));
 }
 
 export interface Rescued {
   /** The song in the editor with its arrangement written in, or null to leave the editor alone. */
   code: string | null;
-  /** A version for the earlier songs. */
-  keep: string;
+  /** A version for the earlier songs, or null if the song has this arrangement in its code already. */
+  keep: string | null;
 }
 
 /**
@@ -73,7 +78,18 @@ export function rescueArrangement(stored: string | null, inEditor: string | null
   for (const code of [...(inEditor === null ? [] : [inEditor]), ...others]) {
     const arranged = writeInto(code, old);
     if (!arranged) continue;
+    if (arranged === code) return { code: null, keep: null };
     return old.enabled && code === inEditor ? { code: arranged, keep: code } : { code: null, keep: arranged };
   }
   return null;
+}
+
+/**
+ * What to store of an arrangement that no song fits yet, because the code has
+ * a mistake in it for one. It is looked at again on the next visit, but by
+ * then it must not change what is in the editor.
+ */
+export function switchedOff(stored: string | null): string | null {
+  const old = parse(stored);
+  return old && JSON.stringify({ ...old, enabled: false });
 }

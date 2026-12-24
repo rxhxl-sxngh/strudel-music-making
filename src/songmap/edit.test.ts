@@ -9,7 +9,7 @@ import { starterCode, starters } from '../starters/starters.ts';
 import { applyChanges, applyForm, canLayOut, cellOf, hasCells, newLength, resizeSection, toggleCell } from './edit.ts';
 import { forms } from './forms.ts';
 import { isOnAt, laneOfHap, readSong } from './model.ts';
-import { rescueArrangement } from './oldArrange.ts';
+import { rescueArrangement, switchedOff } from './oldArrange.ts';
 import { roleOf } from './roles.ts';
 
 await core.evalScope(core, mini, tonal);
@@ -146,10 +146,10 @@ test('an old arrangement that was on is written into its song', async () => {
 test('one that was off, or belongs to a song that is set aside, leaves the editor alone', async () => {
   const off = rescueArrangement(old({ enabled: false }), LOOP, [])!;
   assert.equal(off.code, null);
-  assert.deepEqual(await heard(off.keep), ['001111', '110000']);
+  assert.deepEqual(await heard(off.keep!), ['001111', '110000']);
   const elsewhere = rescueArrangement(old(), '$: s("hh")', ['$: s("cp")', LOOP])!;
   assert.equal(elsewhere.code, null);
-  assert.deepEqual(await heard(elsewhere.keep), ['001111', '110000']);
+  assert.deepEqual(await heard(elsewhere.keep!), ['001111', '110000']);
 });
 
 test('nameless parts are found by their sounds', async () => {
@@ -163,4 +163,22 @@ test('nothing is rescued when there is nothing, and nothing is thrown away when 
   const untouched = old({ enabled: false, edited: {}, sections: form('beat').sections });
   assert.equal(rescueArrangement(untouched, LOOP, []), null);
   assert.equal(rescueArrangement(old(), 'pad: s("pad")', []), null);
+});
+
+test('one that was on played together with the masks in the code', async () => {
+  const masked = LOOP.replace('"bd*4")', '"bd*4")\n  .mask("<1!3 0>")');
+  assert.notEqual(masked, LOOP);
+  assert.deepEqual(await heard(rescueArrangement(old(), masked, [])!.code!), ['001011', '110000']);
+});
+
+test('one that is in the code already needs no rescue', () => {
+  const { code } = rescueArrangement(old(), LOOP, [])!;
+  for (const enabled of [true, false]) assert.deepEqual(rescueArrangement(old({ enabled }), code!, []), { code: null, keep: null });
+});
+
+test('one that fits no song yet can no longer change the editor later on', () => {
+  const later = switchedOff(old());
+  assert.equal(rescueArrangement(later, LOOP, [])!.code, null);
+  assert.ok(rescueArrangement(later, LOOP, [])!.keep);
+  assert.equal(switchedOff('{'), null);
 });

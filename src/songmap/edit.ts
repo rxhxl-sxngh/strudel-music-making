@@ -115,9 +115,12 @@ export function resizeSection(code: string, song: Song, section: number, bars: n
   });
 }
 
-/** Lay parts out in sections: `plays` says which part is on in which section. */
-export function layOut(code: string, song: Song, sections: Span[], plays: (lane: Lane, section: number, index: number) => boolean): Change[] {
-  return write(code, song, sections, (lane, index) => sections.flatMap((s, i) => Array<boolean>(s.bars).fill(plays(lane, i, index))));
+/** Lay parts out in sections: `plays` says which part is on in which section, or bar if it differs within one. */
+export function layOut(code: string, song: Song, sections: Span[], plays: (lane: Lane, section: number, index: number, bar: number) => boolean): Change[] {
+  return write(code, song, sections, (lane, index) => {
+    let bar = 0;
+    return sections.flatMap((s, i) => Array.from({ length: s.bars }, () => plays(lane, i, index, bar++)));
+  });
 }
 
 /** Whether a form plays a part in each section, going by what kind of part it is. */
