@@ -1,4 +1,5 @@
 import { parseLayers, layerAt, type Layer } from './parseLayers';
+import { hexToHsl, otherTrack, trackColor, TrackList, type Track } from './tracks';
 
 /*
  * Minimal shapes of the Strudel objects the panel touches. Typed loosely on
@@ -8,7 +9,8 @@ type Num = number | { valueOf(): number };
 export interface HapLike {
   whole?: { begin: Num; end: Num };
   value: unknown;
-  context?: { locations?: { start: number; end: number }[] };
+  /** `layer` is put there by tagLabels. */
+  context?: { locations?: { start: number; end: number }[]; layer?: Layer };
   hasOnset(): boolean;
 }
 export interface PatternLike {
@@ -29,7 +31,6 @@ export interface LayerPanelOptions {
 
 /** Events that carry no mini-notation location can't be traced to a layer; they go here. */
 const OTHER_KEY = '__other__';
-const PALETTE = ['#f9a03f', '#4fc3f7', '#ba68c8', '#81c784', '#f06292', '#ffd54f', '#4db6ac', '#9575cd', '#e57373', '#aed581'];
 
 interface Row {
   key: string;
@@ -54,6 +55,12 @@ export class LayerPanel {
   private opts: Required<Omit<LayerPanelOptions, 'onSelectLayer' | 'onAudibilityChange'>> & Pick<LayerPanelOptions, 'onSelectLayer' | 'onAudibilityChange'>;
   private layers: Layer[] = [];
   private pendingLayers: Layer[] | null = null;
+  private trackList = new TrackList();
+  private tracks: Track[] = [];
+  private trackOfLayer = new WeakMap<Layer, Track>();
+  /** The track of each event seen, so that notes of the previous run keep theirs after the layers change. */
+  private trackOfHap = new WeakMap<object, Track | null>();
+  private planned: { code: string; layers: Layer[]; tracks: Track[] } | null = null;
   private raw: PatternLike | null = null;
   private muted = new Set<string>();
   private soloed = new Set<string>();
@@ -110,20 +117,50 @@ export class LayerPanel {
     this.pendingLayers = parseLayers(code).layers;
   }
 
-  editPattern(pattern: PatternLike): PatternLike {
+  /**
+   * Tags the events of each labelled block with its layer, so that they can be
+   * traced even if the block has no string of its own, as in `$: riff.fast(2)`.
+   * Call it in beforeEval, after `prepare`, with Strudel's Pattern.prototype.
+   */
+  tagLabels(proto: { p: (id: unknown) => unknown }): void {
+    const waiting = (this.pendingLayers ?? []).filter((l) => l.label);
+    const register = proto.p;
+    proto.p = function (this: any, id: unknown) {
+      const i = waiting.findIndex((l) => l.label === id);
+      if (i === -1) return register.call(this, id);
+      const [layer] = waiting.splice(i, 1);
+      return register.call(this.withHap((hap: any) => hap.withContext((c: object) => ({ ...c, layer }))), id);
+    };
+  }
+
+  /** `preview` is the new pattern's first events, to find colours the code sets itself. */
+  editPattern(pattern: PatternLike, preview: HapLike[] = []): PatternLike {
     if (this.pendingLayers) {
       this.layers = this.pendingLayers;
       this.pendingLayers = null;
+      this.planned = null;
+      const fixed = this.fixedColors(preview);
+      this.tracks = this.trackList.update(this.layers, fixed, looksLike(fixed));
+      this.layers.forEach((l, i) => this.trackOfLayer.set(l, this.tracks[i]));
       this.sawOther = false;
       this.rebuildRows();
     }
     this.raw = pattern;
     this.currentCycle = null;
-    return pattern.filterHaps((hap) => this.isAudible(this.keyOf(this.layerIndexOf(hap))));
+    return pattern.filterHaps((hap) => {
+      this.trackOf(hap);
+      return this.isAudible(this.keyOf(this.layerIndexOf(hap)));
+    });
   }
 
   /** Index into the current layers for a hap, or -1 when it can't be traced. */
   layerIndexOf(hap: HapLike): number {
+    const tagged = hap.context?.layer;
+    if (tagged) {
+      // An event of the previous run belongs to the layer that carried on from its own.
+      const i = this.layers.indexOf(tagged);
+      return i === -1 ? this.tracks.indexOf(this.trackOfLayer.get(tagged)!) : i;
+    }
     const locs = hap.context?.locations;
     if (locs) {
       for (const loc of locs) {
@@ -132,6 +169,38 @@ export class LayerPanel {
       }
     }
     return -1;
+  }
+
+  /** The lane and colour of an event: its layer's, or null when the code has no layers. */
+  trackOf(hap: HapLike): Track | null {
+    let track = this.trackOfHap.get(hap);
+    if (track === undefined) {
+      const tagged = hap.context?.layer;
+      const i = tagged ? -1 : this.layerIndexOf(hap);
+      track = (tagged && this.trackOfLayer.get(tagged)) ?? this.tracks[i] ?? (this.layers.length ? otherTrack : null);
+      this.trackOfHap.set(hap, track);
+    }
+    return track;
+  }
+
+  /** Colour of the labelled block an event came from; undefined when it wasn't tagged with one. */
+  blockColor(hap: HapLike): string | undefined {
+    const track = hap.context?.layer && this.trackOf(hap);
+    return track ? trackColor(track) : undefined;
+  }
+
+  /** The track that the layer at this place in the code has, or will have once the code is run. */
+  trackAt(code: string, offset: number): Track | null {
+    if (this.planned?.code !== code) {
+      const { layers } = parseLayers(code);
+      this.planned = { code, layers, tracks: this.trackList.plan(layers) };
+    }
+    return this.planned.tracks[layerAt(this.planned.layers, offset)] ?? null;
+  }
+
+  /** The current layers' tracks, in code order. */
+  getTracks(): readonly Track[] {
+    return this.tracks;
   }
 
   getLayers(): readonly Layer[] {
@@ -172,6 +241,16 @@ export class LayerPanel {
     return index === -1 ? OTHER_KEY : this.layers[index].key;
   }
 
+  /** For each layer, the .color() that all of its notes share, if any. */
+  private fixedColors(preview: HapLike[]): (string | undefined)[] {
+    const colors = this.layers.map(() => new Set<unknown>());
+    for (const hap of preview) colors[this.layerIndexOf(hap)]?.add((hap.value as { color?: unknown } | null)?.color);
+    return colors.map((set) => {
+      const [only] = set;
+      return set.size === 1 && typeof only === 'string' ? only : undefined;
+    });
+  }
+
   private rebuildRows(): void {
     const keys = new Set(this.layers.map((l) => l.key));
     keys.add(OTHER_KEY);
@@ -180,8 +259,8 @@ export class LayerPanel {
     for (const k of [...this.soloed]) if (!keys.has(k)) this.soloed.delete(k);
     const old = new Map(this.rows.map((r) => [r.key, r]));
     this.listEl.textContent = '';
-    this.rows = this.layers.map((layer, i) => this.makeRow(layer.key, layer, PALETTE[i % PALETTE.length], old.get(layer.key)));
-    if (this.layers.length) this.rows.push(this.makeRow(OTHER_KEY, null, '#9e9e9e', old.get(OTHER_KEY)));
+    this.rows = this.layers.map((layer, i) => this.makeRow(layer.key, layer, trackColor(this.tracks[i]), old.get(layer.key)));
+    if (this.layers.length) this.rows.push(this.makeRow(OTHER_KEY, null, trackColor(otherTrack), old.get(OTHER_KEY)));
     for (const r of this.rows) this.listEl.appendChild(r.el);
     this.emptyEl.hidden = this.layers.length > 0;
     this.refreshButtons();
@@ -378,4 +457,19 @@ export class LayerPanel {
     }
     ctx.globalAlpha = 1;
   }
+}
+
+/** Tells which palette colours could be mistaken for one of these CSS colours. */
+function looksLike(colors: (string | undefined)[]): (color: [number, number, number]) => boolean {
+  const ctx = document.createElement('canvas').getContext('2d')!;
+  const hues: number[] = [];
+  for (const c of colors) {
+    if (!c) continue;
+    // The canvas turns any colour it knows into #rrggbb.
+    ctx.fillStyle = c;
+    const css = String(ctx.fillStyle);
+    const [h, s] = css.startsWith('#') ? hexToHsl(css) : [0, 0];
+    if (s > 25) hues.push(h);
+  }
+  return ([h]) => hues.some((x) => Math.abs(((x - h + 540) % 360) - 180) < 20);
 }

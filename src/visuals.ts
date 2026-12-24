@@ -1,4 +1,6 @@
 import { PianoRollRenderer } from './pianoroll';
+import { nameSound, shortName, trackColor, type Track } from './layers';
+import { valueToMidi } from './pianoroll/pitch';
 import { HitList, type Emphasis, type LinkHap } from './codelink';
 
 export type VisualMode = 'tracks' | 'orbit' | 'pianoroll' | 'off';
@@ -13,7 +15,7 @@ export const visualModes: { id: VisualMode; label: string }[] = [
 const begin = (hap: Hap) => (hap.whole ?? hap.part).begin.valueOf();
 const end = (hap: Hap) => (hap.whole ?? hap.part).end.valueOf();
 
-/** The name a hap is grouped by: its sound, or "note" for unnamed synth notes. */
+/** The name of a hap's sound, or "note" for unnamed synth notes. */
 export function trackName(hap: Hap): string {
   const v = hap.value;
   if (v && typeof v === 'object') {
@@ -30,6 +32,8 @@ function hashHue(name: string): number {
   return (h * 137.508) % 360;
 }
 
+const hashColor = (name: string, lightness = 62) => `hsl(${hashHue(name).toFixed(0)} 85% ${lightness}%)`;
+
 let harmonyColor: ((hap: Hap, lightness: number) => string | null) | null = null;
 
 /** Lets harmony colours override the colour of pitched notes while they are switched on. */
@@ -37,39 +41,98 @@ export function connectHarmony(colorOf: (hap: Hap, lightness: number) => string 
   harmonyColor = colorOf;
 }
 
-/** Colour for a hap: harmony colours, then an explicit .color(), then a stable hue per track. */
-export function hapColor(hap: Hap, lightness = 62): string {
-  const harmony = harmonyColor?.(hap, lightness);
-  if (harmony) return harmony;
-  const c = hap.value?.color;
-  if (typeof c === 'string') return c;
-  return `hsl(${hashHue(trackName(hap)).toFixed(0)} 85% ${lightness}%)`;
+let trackOf: (hap: Hap) => Track | null = () => null;
+
+/** Lets the visuals ask which layer of the code an event belongs to; null when the code has no layers. */
+export function connectTracks(find: (hap: Hap) => Track | null) {
+  trackOf = find;
 }
 
-/** Keeps track rows stable between frames so lanes don't jump around. */
-class TrackOrder {
-  private order = new Map<string, number>();
-  /** Names in the order the code plays them, so lanes stay put when code is re-run mid-loop. */
+/** Colour by sound alone, for events that aren't part of the song (or of any layer). */
+export function soundColor(hap: Hap, lightness = 62): string {
+  const c = hap.value?.color;
+  if (typeof c === 'string') return c;
+  return hashColor(trackName(hap), lightness);
+}
+
+/** Colour for a hap by where it comes from: an explicit .color(), then its layer's colour. */
+export function layerColor(hap: Hap, lightness = 62, track = trackOf(hap)): string {
+  if (!track || typeof hap.value?.color === 'string') return soundColor(hap, lightness);
+  return trackColor(track, lightness, isPitched(hap) ? undefined : trackName(hap));
+}
+
+/** Colour for a hap: harmony colours while they are on, otherwise its layer's. */
+export function hapColor(hap: Hap, lightness = 62, track = trackOf(hap)): string {
+  return harmonyColor?.(hap, lightness) ?? layerColor(hap, lightness, track);
+}
+
+const isPitched = (hap: Hap) => valueToMidi(hap.value) !== null;
+
+/** What to call an event in words, e.g. "bass · sawtooth" or "bd". */
+export const soundLabel = (hap: Hap) => nameSound(trackOf(hap), trackName(hap));
+
+/**
+ * Where an event is drawn. Every layer has a lane; the unpitched sounds in it
+ * get a row each, and everything with a pitch shares one.
+ */
+export interface Place {
+  /** Same for all events of a layer, also across edits. */
+  lane: string;
+  /** Same for all events on one row. */
+  row: string;
+  track: Track | null;
+}
+
+const places = new WeakMap<Hap, Place>();
+
+export function placeOf(hap: Hap): Place {
+  let place = places.get(hap);
+  if (!place) {
+    const track = trackOf(hap);
+    const sound = trackName(hap);
+    const lane = track ? `layer ${track.id}` : sound;
+    place = { lane, row: track && !isPitched(hap) ? `${lane}|${sound}` : lane, track };
+    places.set(hap, place);
+  }
+  return place;
+}
+
+interface Lane {
+  id: string;
+  track: Track | null;
+  rows: { id: string; sound: string }[];
+}
+
+/** The lanes on the stage. Keeps them stable between frames so they don't jump around. */
+class Lanes {
+  private lanes: Lane[] = [];
+  private seen = new Set<string>();
+  /** Rows in the order the code plays them, so they stay put when code is re-run mid-loop. */
   private rank: string[] = [];
 
-  index(name: string): number {
-    if (!this.order.has(name)) {
-      const place = (n: string) => (this.rank.includes(n) ? this.rank.indexOf(n) : this.rank.length);
-      const names = [...this.order.keys(), name].sort((a, b) => place(a) - place(b));
-      this.order = new Map(names.map((n, i) => [n, i]));
+  /** Makes room for any events that don't have a row yet. */
+  fit(haps: Hap[]): Lane[] {
+    for (const hap of haps) {
+      const { lane: id, row, track } = placeOf(hap);
+      if (this.seen.has(row)) continue;
+      this.seen.add(row);
+      let lane = this.lanes.find((l) => l.id === id);
+      if (!lane) this.lanes.push((lane = { id, track, rows: [] }));
+      lane.rows.push({ id: row, sound: trackName(hap) });
+      const place = (id: string) => (this.rank.includes(id) ? this.rank.indexOf(id) : this.rank.length);
+      lane.rows.sort((a, b) => place(a.id) - place(b.id));
+      this.lanes.sort((a, b) => (a.track && b.track && a.track.order !== b.track.order ? a.track.order - b.track.order : place(a.rows[0].id) - place(b.rows[0].id)));
     }
-    return this.order.get(name)!;
-  }
-  names(): string[] {
-    return [...this.order.keys()];
+    return this.lanes;
   }
   reset(rank = this.rank) {
     this.rank = rank;
-    this.order.clear();
+    this.lanes = [];
+    this.seen.clear();
   }
 }
 
-const tracks = new TrackOrder();
+const lanes = new Lanes();
 
 // ---- code-to-sound linking: where each event was drawn, and which ones to spotlight
 
@@ -105,7 +168,7 @@ function spotlight(ctx: CanvasRenderingContext2D, dpr: number, stroke: () => voi
 
 /** Forget the track layout, e.g. after new code is evaluated. `haps` are the new code's first events. */
 export function resetVisualState(haps?: Hap[]) {
-  tracks.reset(haps && [...new Set(haps.map(trackName))]);
+  lanes.reset(haps && [...new Set(haps.map((h) => placeOf(h).row))]);
   roll.reset();
 }
 
@@ -114,9 +177,28 @@ function background(ctx: CanvasRenderingContext2D) {
   ctx.clearRect(0, 0, w, h);
 }
 
+/** Width of the label column of the last drawn view in CSS pixels, so overlays can stay clear of it. */
+export const labelColumn = { width: 0 };
+
+const LABEL_FONT = 'ui-monospace, monospace';
+
+function clipText(ctx: CanvasRenderingContext2D, text: string, max: number): string {
+  if (ctx.measureText(text).width <= max) return text;
+  while (text.length > 1 && ctx.measureText(`${text}…`).width > max) text = text.slice(0, -1);
+  return `${text}…`;
+}
+
+/** What a lane is called. A name guessed from several sounds adds nothing to the rows' own labels. */
+function laneTitle({ track, rows }: Lane): string {
+  if (!track) return rows[0].sound;
+  if (rows.length === 1) return track.name;
+  const short = shortName(track);
+  return track.nameGuessed && short === track.name ? '' : short;
+}
+
 /**
- * Tracks: one horizontal lane per sound, scrolling right to left past a
- * fixed playhead. Hits light up as they play.
+ * Tracks: one horizontal lane per layer, scrolling right to left past a
+ * fixed playhead, with a row for each drum in it. Hits light up as they play.
  */
 function drawTracks(ctx: CanvasRenderingContext2D, time: number, haps: Hap[], drawTime: [number, number]) {
   const { width: w, height: h } = ctx.canvas;
@@ -126,12 +208,24 @@ function drawTracks(ctx: CanvasRenderingContext2D, time: number, haps: Hap[], dr
   const playheadX = (lookbehind / span) * w;
   const toX = (t: number) => playheadX + ((t - time) / span) * w;
 
-  for (const hap of haps) tracks.index(trackName(hap));
-  const names = tracks.names();
-  const rows = Math.max(names.length, 1);
+  // A row of drums needs less height than a lane of its own.
+  const weight = (lane: Lane) => (lane.rows.length === 1 ? 1 : lane.rows.length * 0.65);
+  const shown = lanes.fit(haps);
   const pad = 6 * dpr;
-  const rowH = Math.min((h - pad * 2) / rows, 90 * dpr);
-  const top = (h - rowH * rows) / 2;
+  const gap = 3 * dpr;
+  const total = shown.reduce((sum, lane) => sum + weight(lane), 0) || 1;
+  const unit = Math.min((h - pad * 2) / total, 90 * dpr);
+  const top = (h - unit * total) / 2;
+  const bottom = top + unit * total;
+  const rowAt = new Map<string, { y: number; h: number }>();
+  let at = top;
+  const boxes = shown.map((lane) => {
+    const box = { lane, y: at + gap / 2, h: unit * weight(lane) - gap };
+    const rowH = box.h / lane.rows.length;
+    lane.rows.forEach((row, i) => rowAt.set(row.id, { y: box.y + i * rowH, h: rowH }));
+    at += unit * weight(lane);
+    return box;
+  });
 
   // cycle grid
   ctx.lineWidth = 1 * dpr;
@@ -140,35 +234,35 @@ function drawTracks(ctx: CanvasRenderingContext2D, time: number, haps: Hap[], dr
     ctx.strokeStyle = 'rgba(255,255,255,0.10)';
     ctx.beginPath();
     ctx.moveTo(x, top);
-    ctx.lineTo(x, top + rowH * rows);
+    ctx.lineTo(x, bottom);
     ctx.stroke();
     for (let q = 1; q < 4; q++) {
       const xq = toX(c + q / 4);
       ctx.strokeStyle = 'rgba(255,255,255,0.04)';
       ctx.beginPath();
       ctx.moveTo(xq, top);
-      ctx.lineTo(xq, top + rowH * rows);
+      ctx.lineTo(xq, bottom);
       ctx.stroke();
     }
   }
 
   // lane backgrounds
-  names.forEach((_, i) => {
-    ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.025)' : 'rgba(255,255,255,0.05)';
-    ctx.fillRect(0, top + i * rowH, w, rowH);
-  });
+  for (const box of boxes) {
+    ctx.fillStyle = 'rgba(255,255,255,0.04)';
+    ctx.fillRect(0, box.y, w, box.h);
+  }
 
   // haps
   for (const hap of haps) {
-    const row = tracks.index(trackName(hap));
+    const row = rowAt.get(placeOf(hap).row)!;
     const x0 = toX(begin(hap));
     const x1 = toX(end(hap));
     const active = hap.isActive(time);
     const past = end(hap) <= time;
     const gain = Math.min(Number(hap.value?.gain ?? 1), 1.5);
-    const inset = rowH * (0.18 + (1 - Math.min(gain, 1)) * 0.2);
-    const y = top + row * rowH + inset;
-    const bh = rowH - inset * 2;
+    const inset = row.h * (0.14 + (1 - Math.min(gain, 1)) * 0.2);
+    const y = row.y + inset;
+    const bh = row.h - inset * 2;
     const em = emphasisOf(hap);
     const bw = Math.max(x1 - x0 - 2 * dpr, 2 * dpr);
     ctx.globalAlpha = (active ? 1 : past ? 0.35 : 0.7) * (em === 'dim' ? DIM : 1);
@@ -187,12 +281,7 @@ function drawTracks(ctx: CanvasRenderingContext2D, time: number, haps: Hap[], dr
   ctx.globalAlpha = 1;
 
   // labels
-  ctx.font = `${12 * dpr}px ui-monospace, monospace`;
-  ctx.textBaseline = 'middle';
-  names.forEach((name, i) => {
-    ctx.fillStyle = 'rgba(255,255,255,0.75)';
-    ctx.fillText(name, 8 * dpr, top + i * rowH + rowH / 2);
-  });
+  drawLaneLabels(ctx, boxes, rowAt, dpr);
 
   // playhead
   ctx.strokeStyle = 'rgba(255,255,255,0.8)';
@@ -203,8 +292,42 @@ function drawTracks(ctx: CanvasRenderingContext2D, time: number, haps: Hap[], dr
   ctx.stroke();
 }
 
+/** Names at the left edge, on a backing that keeps them readable over passing notes. */
+function drawLaneLabels(ctx: CanvasRenderingContext2D, boxes: { lane: Lane; y: number; h: number }[], rowAt: Map<string, { y: number; h: number }>, dpr: number) {
+  const left = 10 * dpr;
+  const max = ctx.canvas.width * 0.2;
+  let column = 0;
+  ctx.textBaseline = 'middle';
+  for (const { lane, y, h } of boxes) {
+    ctx.font = `600 ${Math.min(12 * dpr, h)}px ${LABEL_FONT}`;
+    const title = clipText(ctx, laneTitle(lane), max);
+    const titleW = title ? ctx.measureText(title).width + 8 * dpr : 0;
+    const rows = lane.rows.length > 1 ? lane.rows.map((row) => ({ row, ...rowAt.get(row.id)! })) : [];
+    const rowFont = `${Math.min(11 * dpr, rows[0]?.h ?? 0)}px ${LABEL_FONT}`;
+    ctx.save();
+    ctx.font = rowFont;
+    const names = rows.map(({ row, y, h }) => ({ text: clipText(ctx, row.sound, max), y: y + h / 2 }));
+    const rowsW = Math.max(0, ...names.map((n) => ctx.measureText(n.text).width + 8 * dpr));
+    ctx.restore();
+    const width = left + titleW + rowsW;
+    column = Math.max(column, width);
+
+    ctx.fillStyle = 'rgba(12,14,18,0.78)';
+    ctx.fillRect(0, y, width, h);
+    ctx.fillStyle = lane.track ? trackColor(lane.track) : hashColor(lane.id);
+    ctx.fillRect(0, y, 4 * dpr, h);
+    ctx.fillStyle = 'rgba(255,255,255,0.88)';
+    if (title) ctx.fillText(title, left, y + h / 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.66)';
+    ctx.font = rowFont;
+    for (const n of names) ctx.fillText(n.text, left + titleW, n.y);
+  }
+  labelColumn.width = column / dpr;
+}
+
 /**
- * Orbit: one revolution is one cycle. Each sound gets its own ring, and
+ * Orbit: one revolution is one cycle. Each layer gets its own ring (and each
+ * drum in it one of its own, side by side), and
  * hits sit at their position in the cycle while a hand sweeps around.
  */
 function drawOrbit(ctx: CanvasRenderingContext2D, time: number, haps: Hap[]) {
@@ -215,9 +338,8 @@ function drawOrbit(ctx: CanvasRenderingContext2D, time: number, haps: Hap[]) {
   const maxR = Math.min(w, h) * 0.45;
   const minR = maxR * 0.25;
 
-  for (const hap of haps) tracks.index(trackName(hap));
-  const names = tracks.names();
-  const rings = Math.max(names.length, 1);
+  const ringOf = new Map(lanes.fit(haps).flatMap((lane) => lane.rows).map((row, i) => [row.id, i]));
+  const rings = Math.max(ringOf.size, 1);
   const ringStep = (maxR - minR) / rings;
   const angle = (t: number) => (t - Math.floor(time)) * Math.PI * 2 - Math.PI / 2;
 
@@ -244,7 +366,7 @@ function drawOrbit(ctx: CanvasRenderingContext2D, time: number, haps: Hap[]) {
     // show the current cycle, plus the tail of the last one fading out
     const age = time - b;
     if (b >= cycleStart + 1 || age > 1) continue;
-    const ring = tracks.index(trackName(hap));
+    const ring = ringOf.get(placeOf(hap).row)!;
     const r = minR + ringStep * (ring + 0.5);
     const active = hap.isActive(time);
     const fade = b < cycleStart ? Math.max(0, 1 - (time - cycleStart) * 4) * 0.4 : 1;
@@ -299,10 +421,15 @@ function drawOrbit(ctx: CanvasRenderingContext2D, time: number, haps: Hap[]) {
 }
 
 // Piano roll: pitched notes on a keyboard, drums in their own lanes below.
-// It uses hapColor, so each sound keeps the same colour as in the Tracks and Orbit views.
+// It uses hapColor and the layers, so everything keeps the colour it has in the Tracks and Orbit views.
 const roll = new PianoRollRenderer({
   background: 'transparent',
   colorOf: (hap) => hapColor(hap as Hap),
+  partOf: (hap) => {
+    const { lane, row, track } = placeOf(hap as Hap);
+    if (!track) return null;
+    return { id: lane, row, name: shortName(track), color: trackColor(track), order: track.order };
+  },
   emphasisOf: (hap) => emphasisOf(hap as Hap),
   focusAge: () => stageLink?.focusAge() ?? 9,
 });
@@ -310,6 +437,7 @@ const roll = new PianoRollRenderer({
 function drawRoll(ctx: CanvasRenderingContext2D, time: number, haps: Hap[], drawTime: [number, number]) {
   const dpr = window.devicePixelRatio || 1;
   const { width: w, height: h } = ctx.canvas;
+  labelColumn.width = roll.options.keyboardWidth;
   roll.setOptions({
     cyclesBefore: Math.abs(drawTime[0]),
     cyclesAfter: drawTime[1],
@@ -330,6 +458,7 @@ export function createDefaultPainter(getMode: () => VisualMode): Painter {
   return (ctx, time, haps, drawTime) => {
     background(ctx);
     stageHits.clear();
+    labelColumn.width = 0;
     switch (getMode()) {
       case 'tracks':
         return drawTracks(ctx, time, haps, drawTime);

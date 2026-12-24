@@ -31,7 +31,7 @@ test('reaches out of nested calls, and gives up when several sounds share it', (
 
 test('events of the last run win until the token is retyped', () => {
   const pattern = { queryArc: () => [{ value: { s: 'played' }, context: { locations: [{ start: 3, end: 5 }] } }] };
-  const colors = new SoundColors({ colorOf: (h) => h.value.s, idAt: (from) => (from === 3 ? '3:5' : undefined) });
+  const colors = new SoundColors({ colorOf: (h) => h.value.s, guessColor: (g) => g?.s ?? null, idAt: (from) => (from === 3 ? '3:5' : undefined) });
   assert.equal(colors.colorAt('s("bd")', 2, 3, 5, 0), 'bd');
   colors.setPattern('s("bd")', pattern);
   assert.equal(colors.colorAt('s("bd")', 2, 3, 5, 0), 'played');

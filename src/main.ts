@@ -29,9 +29,15 @@ import { TakesPanel } from './takes/TakesPanel';
 import {
   connectHarmony,
   connectStageLink,
+  connectTracks,
   createDefaultPainter,
   hapColor,
+  labelColumn,
+  layerColor,
+  placeOf,
   resetVisualState,
+  soundColor,
+  soundLabel,
   stageHits,
   trackName,
   visualModes,
@@ -39,7 +45,7 @@ import {
 } from './visuals';
 import { CodeLink, StageHover, type LinkHap } from './codelink';
 import { valueToMidi, midiToName } from './pianoroll/pitch';
-import { LayerPanel } from './layers';
+import { LayerPanel, shortName, trackColor } from './layers';
 import { QuestPanel } from './quests/QuestPanel';
 import { Harmony, bindHarmonyButton, harmonyLegend } from './harmony';
 import { StageMode, previewHaps } from './stagemode';
@@ -165,6 +171,9 @@ const layerPanel = new LayerPanel($('layers'), {
   },
 });
 
+// Every view takes its lanes and colours from the layers.
+connectTracks((hap) => layerPanel.trackOf(hap));
+
 // ---- harmony colours: pitched notes coloured by how they sit in the song's key
 
 const harmony = new Harmony();
@@ -212,9 +221,9 @@ const rerun = () => {
 };
 const editHost = { ...host, evaluate: rerun };
 
-const arrange = new ArrangePanel(editHost);
+const arrange = new ArrangePanel({ ...editHost, blockColor: (hap) => layerPanel.blockColor(hap) });
 const jam = new JamPanel(editHost);
-const takes = new TakesPanel(songHost);
+const takes = new TakesPanel({ ...songHost, look: (hap) => ({ row: placeOf(hap).row, color: layerColor(hap) }) });
 const quests = new QuestPanel({
   ...host,
   openSong: (code) => openSong(code),
@@ -241,7 +250,14 @@ const editDiff = new EditDiff({
   host,
   container: canvas.parentElement!,
   hits: stageHits,
-  identify: (hap) => ({ name: trackName(hap), midi: valueToMidi(hap.value) }),
+  identify: (hap) => {
+    const midi = valueToMidi(hap.value);
+    const { row, track } = placeOf(hap);
+    if (!track) return { name: trackName(hap), midi };
+    // A layer that swaps its synth still plays the same notes, so there the sound is a setting.
+    return midi === null ? { name: soundLabel(hap), lane: row, midi } : { name: shortName(track), lane: row, midi, sound: trackName(hap) };
+  },
+  labelsWidth: () => labelColumn.width,
   pitchName: midiToName,
   onGhostsGone: () => resetVisualState(),
 });
@@ -272,7 +288,7 @@ const editor = new StrudelMirror({
     editDiff.beforeSwap();
     const preview = previewHaps(pattern);
     // Mute/solo filters events but keeps painters, which travel in the query state.
-    pattern = layerPanel.editPattern(pattern);
+    pattern = layerPanel.editPattern(pattern, preview);
     resetVisualState(preview);
     harmony.listen(preview);
     stageMode.assignRoles(preview);
@@ -289,6 +305,7 @@ const editor = new StrudelMirror({
     ensureMaster();
     layerPanel.prepare(bag.code);
     arrange.beforeEval();
+    layerPanel.tagLabels(core.Pattern.prototype);
     quests.beforeEval();
   },
   afterEval: (bag) => {
@@ -334,7 +351,7 @@ connectStageLink({
 });
 
 function hapLabel(hap: LinkHap): string {
-  const name = trackName(hap as unknown as Hap);
+  const name = soundLabel(hap as unknown as Hap);
   const midi = valueToMidi(hap.value);
   return midi === null ? name : `${name} · ${midiToName(Math.round(midi))}${harmony.describe(hap as unknown as Hap)}`;
 }
@@ -409,6 +426,11 @@ showTab(localStorage.getItem(STORAGE_TAB) ?? 'arrange');
 
 const soundColors = new SoundColors({
   colorOf: (hap) => hapColor(hap as Hap),
+  guessColor: (guess, code, at) => {
+    const track = layerPanel.trackAt(code, at);
+    if (!guess) return track && trackColor(track);
+    return hapColor({ value: guess } as Hap, 62, track);
+  },
   idAt: (from, to) => codeLink.idAt(from, to),
 });
 
@@ -430,7 +452,8 @@ new ConceptCards(editor.editor, {
   run: async (code) => (await core.evaluate(code, transpiler)).pattern,
   ready: scopeReady,
   isPlaying: () => editor.repl.scheduler.started,
-  colorOf: (hap) => hapColor(hap),
+  // Its examples aren't part of the song, so they have no layer.
+  colorOf: (hap) => soundColor(hap),
   nameOf: trackName,
   midiOf: (hap) => valueToMidi(hap.value),
   audioTime: () => getAudioContext().currentTime,
