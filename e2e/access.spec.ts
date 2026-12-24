@@ -41,6 +41,7 @@ test('no known barriers in an open timeline, also for a song put together with a
   await app.play();
   await page.locator('.sm-toggle').click();
   await expect(page.locator('.sm-lane')).toHaveCount(3);
+  await expect(page.locator('#stage-hint')).toBeHidden();
   await noBarriers(app, 'the timeline');
   // Along the cells to a section where the part plays, and into the code that says so.
   await page.locator('.sm-lane').nth(2).locator('.sm-block').first().focus();
