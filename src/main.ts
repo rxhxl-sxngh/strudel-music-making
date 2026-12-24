@@ -638,7 +638,7 @@ playBtn.addEventListener('click', () => {
 });
 stopBtn.addEventListener('click', () => editor.stop());
 
-exampleSelect.add(new Option('Pick an example…', '', true, true));
+exampleSelect.add(new Option('Pick one…', '', true, true));
 examples.forEach((ex, i) => exampleSelect.add(new Option(ex.name, String(i))));
 exampleSelect.addEventListener('change', () => {
   const ex = examples[Number(exampleSelect.value)];

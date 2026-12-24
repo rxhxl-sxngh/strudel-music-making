@@ -2,7 +2,7 @@ import './chords.css';
 import { playEvents, type EventPlayer, type Preview } from '../audio/playEvents';
 import { toneColor } from '../harmony';
 import { MODES, keyName, keyNotes, sameKey, tonic, type Key, type KeyStore, type Mode } from '../key';
-import { mod12, pitchName } from '../key/songKey';
+import { mod12, pitchName, unmovedCall } from '../key/songKey';
 import { isTouch } from '../touch';
 import type { Plan } from '../sounds/insert';
 import { RHYTHMS, SOUNDS, bassBody, chordBody, planMove, planNewChords, planSwapChords, songChords, tempoOf, type Choice, type ChordPlan } from './insert';
@@ -492,11 +492,15 @@ export class ChordPanel {
     const to = this.key;
     const plan = planMove(this.host.getCode(), this.host.getCaret(), from, to);
     this.stop();
+    const unmoved = unmovedCall(this.host.getCode());
     if (plan) this.host.apply(plan);
     this.store.refresh(this.host.getCode());
     this.store.settle();
     this.mine = false;
-    this.done(plan ? `Your song is now in ${keyName(to)}.${UNDO}` : 'Nothing to move: the pitches in your song are computed, not written out.');
+    this.done(
+      plan ? `Your song is now in ${keyName(to)}.${UNDO}` : 'Nothing to move: the pitches in your song are computed, not written out.',
+      plan && unmoved ? `Except ${unmoved}: its pitches aren't written as note names, so check that it still fits.` : undefined,
+    );
   }
 
   private done(...parts: (string | undefined)[]) {

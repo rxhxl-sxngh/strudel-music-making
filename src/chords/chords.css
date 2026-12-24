@@ -325,3 +325,18 @@
     background: var(--ui-panel);
   }
 }
+
+/* On a laptop screen the tray would cover most of the panel, so it takes one line. */
+@media (min-width: 801px) and (max-height: 820px) {
+  .chd-tray {
+    flex-flow: row wrap;
+    align-items: center;
+    padding: 5px 10px;
+  }
+
+  .chd-tray .chd-code {
+    flex: 1 1 200px;
+    max-height: 1.5em;
+    overflow: hidden;
+  }
+}

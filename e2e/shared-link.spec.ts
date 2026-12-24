@@ -15,7 +15,7 @@ test('a shared song waits for Play', async ({ app, page }) => {
   // Look around the way a careful visitor would. None of it may run the code.
   await app.editor.click();
   await page.keyboard.press('ArrowDown');
-  for (const tab of ['quests', 'jam', 'takes', 'sounds', 'arrange']) await app.openTab(tab);
+  for (const tab of ['quests', 'chords', 'jam', 'takes', 'sounds', 'arrange']) await app.openTab(tab);
   await page.locator('#stage-mode').click();
   await expect(page.locator('.stage-mode')).toBeVisible();
   await page.keyboard.press('Escape');

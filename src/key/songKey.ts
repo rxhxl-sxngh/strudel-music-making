@@ -88,6 +88,8 @@ export function literalsOf(code: string, fn: string, from = 0, to = code.length)
   const clean = withoutComments(code);
   for (let m = re.exec(clean); m; m = re.exec(clean)) {
     if (m.index < from || m.index >= to) continue;
+    // `${a} e3`: the letters in there can be variables, not notes.
+    if (m[2].includes('${')) continue;
     const start = m.index + m[0].indexOf(m[1]) + 1;
     out.push({ from: start, to: start + m[2].length, text: m[2] });
   }
@@ -201,6 +203,15 @@ export function moveSong(code: string, from: Key, to: Key, moveChord: (symbol: s
     edits.push({ from: m.index, to: m.index + m[0].length, insert: arrayComment(to) });
   }
   return edits.sort((a, b) => a.from - b.from);
+}
+
+/** A call whose pitches moveSong leaves alone because they are computed or numbers, e.g. "note(riff…)"; null if there is none. */
+export function unmovedCall(code: string): string | null {
+  const clean = withoutComments(code);
+  const computed = /(?<![\w$])(?:note|chord|scale|freq)\(\s*(?:`[^`]*\$\{|[\w$([{])[^\s,()]*/.exec(clean);
+  if (computed) return `${computed[0]}…)`;
+  const numbers = /(?<!(?:add|sub)\()(?<![\w$])note\(\s*["'`][^"'`]*?(?<![\w.#*/!@(,-])\d{2,3}(?![\w.#])[^"'`]*["'`]/.exec(clean);
+  return numbers && `${numbers[0]})`;
 }
 
 export const arrayComment = (key: Key) => `// ${keyName(key)} is the array [${keyNotes(key).join(', ')}]`;

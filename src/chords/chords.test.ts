@@ -4,7 +4,7 @@ import * as core from '@strudel/core';
 import * as mini from '@strudel/mini';
 import * as tonal from '@strudel/tonal';
 import { transpiler } from '@strudel/transpiler';
-import { MODES, keyName, keyOfCode, mod12, tonic, type Key, type Mode } from '../key/songKey.ts';
+import { MODES, keyName, keyOfCode, mod12, tonic, type Key, type Mode, unmovedCall } from '../key/songKey.ts';
 import { valueToMidi } from '../pianoroll/pitch.ts';
 import { applyPlan } from '../sounds/insert.ts';
 import { starterCode, starters } from '../starters/starters.ts';
@@ -198,4 +198,14 @@ test('reads the tempo', () => {
   assert.equal(tempoOf('setcps(.6)'), 0.6);
   assert.equal(tempoOf('s("bd")'), null);
   assert.ok(findChords('chord("Am").voicing()', 0));
+});
+
+test('moving a song leaves variables alone and says which pitches stay', () => {
+  const code = 'const a = "c2"\nbass: note(`<${a} e2>`)\nlead: note("<a3 c4>")';
+  const out = applyPlan(code, planMove(code, 0, A_MINOR, { root: 0, mode: 'minor' })!);
+  assert.equal(out, code.replace('<a3 c4>', '<c4 eb4>'));
+  assert.match(unmovedCall(code)!, /^note\(`<\$\{a\}/);
+  assert.equal(unmovedCall('x: note(riff).s("saw")'), 'note(riff…)');
+  assert.equal(unmovedCall('x: note("<36 48>")'), 'note("<36 48>")');
+  assert.equal(unmovedCall('// note(riff)\nx: note("c3*16 e3!12").add(note("12")).scale("A4:minor")'), null);
 });

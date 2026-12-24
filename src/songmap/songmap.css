@@ -1,6 +1,6 @@
 .songmap {
   flex: 0 0 auto;
-  max-height: 34%;
+  max-height: 30%;
   overflow: hidden auto;
   padding: 6px 12px 8px;
   border-top: 1px solid var(--ui-border);

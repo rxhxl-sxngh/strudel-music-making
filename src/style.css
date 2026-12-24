@@ -65,6 +65,15 @@ body {
   align-items: center;
 }
 
+/* As wide as "Update", so pressing Play doesn't push the bar onto a second line. */
+#play {
+  min-width: 96px;
+}
+
+#example {
+  width: 150px;
+}
+
 /* In the bar on wide screens; see the phone section for the menu it turns into. */
 .more-menu {
   display: contents;
@@ -158,11 +167,13 @@ button:disabled {
 .stage {
   position: relative;
   flex: 1 1 auto;
-  min-height: 120px;
+  /* The panels below scroll; what you are playing stays in view. */
+  min-height: max(120px, 27%);
 }
 
 .layers-dock {
   flex: 0 1 auto;
+  min-height: 72px;
   max-height: 30%;
   overflow: auto;
   padding: 8px;
@@ -245,12 +256,17 @@ button:disabled {
 /* ---- dock: Arrange / Jam / Takes */
 
 .dock {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   display: flex;
   flex-direction: column;
   max-height: 58%;
   border-top: 1px solid var(--ui-border);
   background: var(--ui-panel);
+}
+
+/* Without this it won't get smaller than what is in it, and its end falls off the page. */
+.dock:not(.collapsed) {
+  min-height: 180px;
 }
 
 .dock-tabs {
@@ -784,8 +800,8 @@ button.primary.small {
     white-space: nowrap;
   }
 
-  #play {
-    min-width: 96px;
+  #example {
+    width: auto;
   }
 
   #more {
@@ -875,11 +891,15 @@ button.primary.small {
 
   .stage {
     flex: none;
+    min-height: 0;
     height: clamp(170px, 30dvh, 320px);
   }
 
   .layers-dock,
-  .dock {
+  .dock,
+  .dock:not(.collapsed) {
+    flex: none;
+    min-height: 0;
     max-height: none;
   }
 
