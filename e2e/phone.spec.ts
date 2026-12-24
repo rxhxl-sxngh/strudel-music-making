@@ -43,3 +43,16 @@ test('a tap plays the song, without bringing up the keyboard', async ({ app, pag
   await app.makesSound();
   await expect(app.editor).not.toBeFocused();
 });
+
+test('a note about a mistake fits the screen, and its fix can be tapped', async ({ app, page }) => {
+  await app.open({ song: '$: s("bdd*4, ~ cp ~ cp, hh*8, ~ ~ ~ rim").gain(.6).lpf(4000).room(.2)' });
+  await page.locator('#play').tap();
+  const note = page.locator('[data-test="mistake"]');
+  const box = (await note.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await page.locator('[data-test="mistake-fix"]').tap();
+  await expect(note).toHaveCount(0);
+  expect(await app.code()).toContain('"bd*4');
+  expect(await page.evaluate(() => document.activeElement?.closest('#editor'))).toBeNull();
+});
