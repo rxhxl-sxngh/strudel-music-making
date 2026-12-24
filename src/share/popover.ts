@@ -40,7 +40,9 @@ export class Popover {
     return !this.root.hidden;
   }
 
-  open() {
+  /** `anchor` is the button to hang under from now on, if it isn't the usual one. */
+  open(anchor?: HTMLElement) {
+    if (anchor) this.anchor = anchor;
     this.root.hidden = false;
     this.place();
   }

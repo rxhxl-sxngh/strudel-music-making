@@ -605,9 +605,18 @@ export class SongMap {
 
   // ---- every frame
 
-  private position(): number {
+  private position(now = this.host.now()): number {
     const bars = this.song?.bars ?? 1;
-    return ((this.host.now() % bars) + bars) % bars;
+    return ((now % bars) + bars) % bars;
+  }
+
+  /** The section playing at `now` (in bars), for the stage. Null if the song has none, or has drifted past them. */
+  sectionAt(now: number): { name: string; index: number } | null {
+    const { song } = this;
+    if (!song || song.form !== 'song' || (song.drifts && now >= song.bars)) return null;
+    const pos = this.position(now);
+    const index = song.sections.findIndex((s) => pos < s.to - 1e-6);
+    return index === -1 ? null : { name: song.sections[index].name, index };
   }
 
   private frame(at: number) {

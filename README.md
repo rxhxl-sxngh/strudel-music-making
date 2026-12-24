@@ -22,7 +22,7 @@ everywhere, and hits light up as you hear them.
 - **Share** makes a link with the whole song inside it (nothing is uploaded). Opening a link only
   loads the code; it runs when you press Play, and your own song is set aside so you can go back.
 - **Record** saves what you hear as a WAV file. If nothing is playing it starts the song, and if
-  you stop the music it lets the echoes ring out first.
+  you stop the music it lets the echoes ring out first. On the stage it makes a video instead.
 - Your code is also saved in the browser as you type.
 - On a first visit, a window offers the two ways in: the quests, or a song that already plays.
 - On a phone, **⋯ More** holds what doesn't fit in the bar (Stage, Record, Share and the rest), the tools
@@ -90,8 +90,18 @@ its own visual, so muting a layer (in the code, or with its chip) takes its visu
 - **Melody** is stars. Higher notes sit higher, and each one ignites when it plays.
 - Long unpitched samples drift by as dust.
 
+When a layer enters, its name appears at its instrument (`+ bass`) and a wave in its colour runs
+across the floor; when it drops out (`− bass`), it falls apart into embers. That happens for
+sections, mutes and edits alike. A named section shows its name as it begins. The night takes on
+the colours of the layers that are playing, and `.delay()` echoes light up where you hear them.
+
 Click a chip or press 1 to 9 to mute, Shift+click to hear one part alone, and point at anything
 to see the code behind it. Esc leaves.
+
+**● Record video** films the stage with its sound and the live code, without the buttons: 16:9, or 9:16
+from an upright phone, up to 5 minutes. Chrome, Edge and Safari make an MP4 that phones and apps open.
+Firefox makes a WebM, which plays in browsers and on YouTube but not in every app. A browser that can't
+make videos records the sound. Hide the code first if you want only the picture.
 
 ### Harmony colors
 
@@ -253,12 +263,14 @@ Code layout:
   is the pure rule). It recolours pitched notes through `hapColor` in `src/visuals.ts`.
 - `src/stagemode/` is Stage mode: `roles.ts` picks an instrument for each layer, `Scene.ts` draws
   one frame from the events around now, `StageMode.ts` handles the chips, controls and fullscreen.
+  `cues.ts` notices layers entering and leaving. `Film.ts` composes the picture of a video.
 
 - `src/diff/` is the edit diff. `model.ts` compares the events of two versions; `EditDiff.ts`
   feeds removed notes to the current view as ghosts and draws marks over the `HitList` shapes,
   so it works with any view that reports its shapes.
 - `src/share/` makes and opens links (`link.ts` documents the format). `src/record/` copies the
-  final mix in an AudioWorklet and writes the WAV.
+  final mix in an AudioWorklet and writes the WAV. `VideoTake.ts` records the stage with MediaRecorder,
+  and `tidy.ts` turns its stream into an ordinary file with a length ([Mediabunny](https://mediabunny.dev), MPL-2.0).
 - `src/shelf/` keeps the earlier songs. Code that swaps the whole song goes through `openSong` in `main.ts`,
   and re-runs made on the user's behalf go through `rerun`, which never runs an unplayed shared song.
 - `src/scrub/` is number dragging. `numbers.ts` finds the numbers and decides range and step from the call around

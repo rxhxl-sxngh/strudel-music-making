@@ -72,6 +72,7 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
+  gap: 8px;
   transition: opacity 0.5s;
 }
 
@@ -156,7 +157,12 @@
 }
 
 /* At rest only the picture and a trace of the chips remain. */
-.is-idle .sm-bar:not(:focus-within, :hover) {
+.sm-bar > * {
+  transition: opacity 0.5s;
+}
+
+/* A running recording keeps its button, with the time on it. */
+.is-idle .sm-bar:not(:focus-within, :hover) > :not(.recording) {
   opacity: 0;
 }
 
