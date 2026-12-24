@@ -28,10 +28,13 @@ test('a performance on the stage becomes a video, or a sound file where the brow
   await app.open();
   await (await app.topBarControl('#stage-mode')).click();
   await app.isPlaying();
+  // Going fullscreen changes the size of the window, and a click in the middle of that misses. Not every browser does it.
+  await page.waitForFunction(() => document.fullscreenElement, null, { timeout: 2000 }).catch(() => {});
   const record = page.locator('[data-test="stage-record"]');
   await record.click();
   await expect(record).toHaveClass(/recording/);
-  await page.waitForTimeout(2500);
+  // By the recording's own clock, since a busy machine plays slower than real time.
+  await expect(record).toHaveText(/0:0[3-9]/, { timeout: 15_000 });
   // Leaving the stage ends the video and keeps it.
   await page.keyboard.press('Escape');
   await expect(page.locator('.stage-mode')).toBeHidden();
@@ -78,6 +81,8 @@ test('a share link made here opens the same song', async ({ app, page, context }
 test('dragging a number changes it, and is one undo', async ({ app, page }) => {
   await app.open({ song: LONG_SONG });
   await app.play();
+  // The help mark after a layer's name arrives later than the editor, and moves what is behind it.
+  await expect(page.locator('.cc-help')).toBeVisible();
   // Found and measured in one go: the editor swaps this element out every time the playing code lights up.
   const [x, y] = await page.evaluate(() => {
     const number = [...document.querySelectorAll('.scrub-num')].find((e) => e.textContent === '800')!;
