@@ -16,7 +16,7 @@ for (const view of ['pianoroll', '_punchcard']) {
   };
 }
 
-const RECORDED = 'bd sd sn hh oh cp rim cr 808 808bd 808sd 808hc 808oh piano bass casio jazz gm_epiano1 gm_vibraphone gm_flute gm_piano gm_pad_warm gm_acoustic_guitar_nylon gm_violin rolandtr909_bd rolandtr909_sd rolandtr909_hh rolandtr909_cp'.split(' ');
+const RECORDED = 'bd sd sn hh oh cp rim cr 808 808bd 808sd 808hc 808oh piano bass casio jazz gm_epiano1 gm_vibraphone gm_flute gm_piano gm_pad_warm gm_pad_choir gm_kalimba gm_acoustic_guitar_nylon gm_violin rolandtr909_bd rolandtr909_sd rolandtr909_hh rolandtr909_cp'.split(' ');
 const SYNTHS = 'sawtooth saw square triangle tri sine supersaw white pink'.split(' ');
 export const registry = Object.fromEntries([...RECORDED.map((s) => [s, { data: { type: 'sample' } }]), ...SYNTHS.map((s) => [s, { data: { type: 'synth' } }])]);
 export const sounds = { loaded: true };

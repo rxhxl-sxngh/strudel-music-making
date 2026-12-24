@@ -118,6 +118,10 @@ The strip under the visuals shows the whole song as blocks over time, read out o
 - Rest the mouse on an underlined function, like `struct` or `off`, or on a symbol inside a
   pattern string, like `<` or `*`, for its concept card: the same idea as code you already know,
   and a before/after picture of the loop. On a phone, tap the function; tap it again to edit.
+- Every layer has a **?** after its name: what that part does in a song, a remark or two if it came with a
+  starter, edits to try (one click to make, one to take back) and the cards of everything it uses. That keeps
+  the starters' code down to one screen.
+- The quests and the Shape tab show the same texts, so there is one place to fix a wording: `src/concepts/cards.ts`.
 - **▶** on a card plays the before and after versions when your song is stopped.
 - **F1** opens the card at the cursor. **All cards** on any card lists every one.
 

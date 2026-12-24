@@ -44,6 +44,15 @@ test('a tap plays the song, without bringing up the keyboard', async ({ app, pag
   await expect(app.editor).not.toBeFocused();
 });
 
+test('help with a layer opens under the code, without the keyboard', async ({ app, page }) => {
+  await app.open();
+  await page.locator('.cc-help').first().tap();
+  const box = (await page.locator('.cc-card').boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await expect(page.locator('.cc-help').first()).toBeInViewport();
+  await expect(app.editor).not.toBeFocused();
+});
+
 test('a note about a mistake fits the screen, and its fix can be tapped', async ({ app, page }) => {
   await app.open({ song: '$: s("bdd*4, ~ cp ~ cp, hh*8, ~ ~ ~ rim").gain(.6).lpf(4000).room(.2)' });
   await page.locator('#play').tap();

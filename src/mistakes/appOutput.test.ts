@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { barsToMini, writeMasks } from '../arrange/model.ts';
 import { RHYTHMS, SOUNDS, planMove, planNewChords, planSwapChords, type Choice } from '../chords/insert.ts';
+import { layerHelp, layerSpots } from '../concepts/layerHelp.ts';
 import { examples } from '../examples.ts';
 import { readCode } from '../guide/read.ts';
 import { stepsFor } from '../guide/steps.ts';
@@ -29,6 +30,14 @@ test('the guide: every one-line change it offers', async () => {
   for (const code of starts) {
     for (const step of stepsFor(readCode(code)!, { key: keyOf(code), songMode: false })) {
       for (const a of step.actions) if (a.kind === 'edit') await fine(code, applyPlan(code, a.plan), `${step.id}: ${a.label}`);
+    }
+  }
+});
+
+test('layer help: every edit it offers', async () => {
+  for (const code of songs) {
+    for (const { layer } of layerSpots(code)) {
+      for (const t of layerHelp(code, layer!)!.tries) await fine(code, applyPlan(code, t.plan), t.say);
     }
   }
 });

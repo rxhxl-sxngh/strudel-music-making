@@ -180,7 +180,7 @@ function tempo(name: string, arg: Node | undefined, args: Node[], call: Node, ou
     out.push(warns('tempo', [at(arg)], 'At a tempo of 0 the song stands still.', [{ label: 'Change to setcpm(120/4)', changes: [{ ...at(call), insert: 'setcpm(120/4)' }] }]));
   } else if (perMinute >= 90) {
     const bpm = arg.value;
-    out.push(warns('tempo', [at(arg)], `This plays ${bpm} whole loops per ${/s$/.test(name) ? 'second' : 'minute'}. For ${bpm} BPM with four beats in a loop, divide by 4.`, [
+    out.push(warns('tempo', [at(arg)], `This plays ${bpm} whole bars per ${/s$/.test(name) ? 'second' : 'minute'}. For ${bpm} BPM with four beats in a bar, divide by 4.`, [
       { label: `Change to setcpm(${bpm}/4)`, changes: [{ ...at(call), insert: `setcpm(${bpm}/4)` }] },
     ]));
   }
@@ -200,7 +200,13 @@ function valuesOf(arg: Node | undefined, code: string): Value[] {
   const str = patternText(arg, code);
   if (!str || str.text.length > 400) return [];
   const found = new Map<string, Value>();
-  for (const hap of m(str.text, arg.start).queryArc(0, 16)) {
+  let haps: any[];
+  try {
+    haps = m(str.text, arg.start).queryArc(0, 16);
+  } catch {
+    return []; // A pattern that can't be read is explained where it stops the code.
+  }
+  for (const hap of haps) {
     const text = (Array.isArray(hap.value) ? hap.value.flat().join(' ') : String(hap.value)).trim();
     const places = (hap.context?.locations ?? []) as { start: number; end: number }[];
     const spot = places.length ? { from: Math.min(...places.map((l) => l.start)), to: Math.max(...places.map((l) => l.end)) } : { from: str.from, to: str.to };

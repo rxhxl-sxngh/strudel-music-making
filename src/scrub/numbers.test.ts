@@ -29,10 +29,10 @@ test('leaves names alone', () => {
 });
 
 test('meaning comes from the surrounding call', () => {
-  assert.equal(only('$: s("x").lpf(800)').spec.label, 'low-pass filter');
+  assert.equal(only('$: s("x").lpf(800)').spec.label, 'cut everything above');
   assert.equal(findNumbers('x.lpf(sine.range(500, 3000).slow(4))')[1].spec.log, true);
   assert.equal(findNumbers('x.lpf(sine.range(500, 3000).slow(4))')[2].spec.label, 'times slower');
-  assert.equal(only('x.lpf("400")').spec.label, 'low-pass filter');
+  assert.equal(only('x.lpf("400")').spec.label, 'cut everything above');
   assert.equal(only('s("hh*8")').spec.label, 'repeats');
   assert.deepEqual(findNumbers('s("hh*<8 12>")').map((n) => n.spec.label), ['repeats', 'repeats']);
   assert.deepEqual(findNumbers('s("bd(3,8,2)")').map((n) => n.spec.label), ['hits', 'slots', 'rotation']);

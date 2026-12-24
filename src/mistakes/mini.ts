@@ -29,7 +29,7 @@ const CLOSE: Record<string, string> = { '[': ']', '<': '>', '{': '}', '(': ')' }
 const OPEN: Record<string, string> = Object.fromEntries(Object.entries(CLOSE).map(([o, c]) => [c, o]));
 const JOBS: Record<string, string> = {
   '[': 'which squeezes several steps into one',
-  '<': 'which plays one item per loop',
+  '<': 'which plays one item per bar',
   '{': 'which loops its steps at their own speed',
   '(': 'which spreads hits evenly, as in `bd(3,8)`',
 };

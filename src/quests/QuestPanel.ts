@@ -1,3 +1,4 @@
+import type { cardFor } from '../concepts/cards.ts';
 import { evaluate, Pattern } from '@strudel/core';
 import { transpiler } from '@strudel/transpiler';
 import { valueToMidi } from '../pianoroll/pitch';
@@ -84,6 +85,8 @@ const hzPercent = (hz: number) => {
  * and a test per part that turns green when the code's events match. The
  * tests run every time the code does.
  */
+let cardText: typeof cardFor | undefined;
+
 export class QuestPanel {
   readonly root = el('div', 'quests');
   private state: Saved;
@@ -104,6 +107,14 @@ export class QuestPanel {
   constructor(private host: QuestHost) {
     this.state = this.load();
     this.render();
+    // The cards are a good part of the page's text, and few visits open with a quest.
+    void import('../concepts/cards.ts').then(
+      (m) => {
+        cardText = m.cardFor;
+        if (this.inQuest) this.render();
+      },
+      (e) => console.warn('the explanations failed to load', e),
+    );
     void this.showTarget();
     const frame = () => {
       this.movePlayheads();
@@ -435,6 +446,32 @@ export class QuestPanel {
     return [box];
   }
 
+  /** The cards' own words for what this quest brings in, and links to what earlier quests explained. */
+  private explain(): HTMLElement[] {
+    if (!cardText) return [];
+    const link = (name: string) => {
+      const b = button('quest-card', name, () => {}, 'See it drawn, before and after');
+      b.dataset.card = name;
+      return b;
+    };
+    const known = new Set(quests.slice(0, this.state.index).flatMap((q) => q.cards));
+    const fresh = this.quest.cards.filter((c) => !known.has(c));
+    const out = fresh.map((name) => {
+      const { analogy, text } = cardText!(name)!;
+      const p = el('p');
+      p.append(link(name), el('code', '', analogy), el('br'), text);
+      return p;
+    });
+    const old = this.quest.cards.filter((c) => known.has(c));
+    if (old.length) {
+      const p = el('p', '', 'You know this one already: ');
+      if (old.length > 1) p.textContent = 'You know these already: ';
+      p.append(...old.map(link));
+      out.push(p);
+    }
+    return out;
+  }
+
   private questView() {
     const q = this.quest;
     const { index } = this.state;
@@ -465,12 +502,12 @@ export class QuestPanel {
       const idea = el('details', 'quest-idea');
       idea.open = this.ideaOpen;
       idea.addEventListener('toggle', () => (this.ideaOpen = idea.open));
-      idea.append(el('summary', '', 'What is this in code terms?'), el('p', '', q.idea));
+      idea.append(el('summary', '', 'What is this in code terms?'), ...this.explain());
       parts.push(el('p', 'quest-goal', q.goal), idea);
     } else {
       head.append(leave);
-      const idea = el('p', 'quest-idea');
-      idea.append(el('b', '', 'In code terms: '), q.idea);
+      const idea = el('div', 'quest-idea');
+      idea.append(...this.explain());
       parts.push(el('p', 'quest-goal', q.goal), idea);
     }
     if (this.state.away) parts.push(this.awayNotice());

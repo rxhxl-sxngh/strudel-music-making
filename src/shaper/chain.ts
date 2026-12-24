@@ -70,7 +70,7 @@ define('roomsize size sz rsize', 'roomsize');
 define('orbit o', 'orbit');
 
 export const paramSpec = (param: Param): ScrubSpec =>
-  param === 'delaysync' ? { label: 'echo spacing', min: 1 / 16, max: 1, step: 1 / 16, px: 10, less: 'tight', more: 'wide', unit: 'of a loop' } : specOf(param)!;
+  param === 'delaysync' ? { label: 'echo spacing', min: 1 / 16, max: 1, step: 1 / 16, px: 10, less: 'tight', more: 'wide', unit: 'of a bar' } : specOf(param)!;
 
 interface Num {
   from: number;

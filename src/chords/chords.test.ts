@@ -211,14 +211,18 @@ test('moving a song leaves variables alone and says which pitches stay', () => {
 });
 
 test('comments move with the song, also where a sentence wraps', () => {
-  const song = starterCode(starters.find((s) => s.id === 'synthpop')!);
+  const song = `chords: chord("<Am F C G>").voicing()
+// Am, F, C, G: the most reused chord loop in pop.
+// Try: reorder them to "<F G Am C>" and change the
+// bass to "<f1 g1 a1 c2>" to match. The hook is in A
+// minor pentatonic.
+`;
   const there = applyPlan(song, planMove(song, 0, A_MINOR, { root: 0, mode: 'minor' })!);
   const flat = there.replace(/\n\/\/ /g, ' ');
   assert.match(flat, /reorder them to "<Ab Bb Cm Eb>" and change the bass to "<ab1 bb1 c2 eb2>"/);
   assert.match(flat, /Cm, Ab, Eb, Bb: the most reused/);
-  assert.match(flat, /A singable hook in C minor pentatonic/);
-  // Every chord a starter's comments name still belongs to its key once moved.
-  const lofi = starterCode(starters.find((s) => s.id === 'lofi')!);
+  assert.match(flat, /The hook is in C minor pentatonic/);
+  const lofi = 'chords: chord("<Dm9 G9>").voicing()\n// Try: swap Dm9 for Dm7\n';
   const moved = applyPlan(lofi, planMove(lofi, 0, { root: 2, mode: 'minor' }, { root: 4, mode: 'minor' })!);
   assert.match(moved, /swap Em9 for Em7/);
 });

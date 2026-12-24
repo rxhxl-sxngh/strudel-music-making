@@ -43,12 +43,12 @@ const SPECS: Record<string, ScrubSpec> = {};
 const define = (names: string, spec: ScrubSpec) => names.split(' ').forEach((n) => (SPECS[n] = spec));
 
 // Lower than this and nothing of the sound is left.
-define('lpf cutoff ctf lp', { ...hertz('low-pass filter', 'darker, muffled', 'brighter'), min: 30 });
-define('hpf hcutoff hp', hertz('high-pass filter', 'full', 'thin, no bass'));
-define('bpf bandf bp', hertz('band-pass filter', 'low band', 'high band'));
+define('lpf cutoff ctf lp', { ...hertz('cut everything above', 'darker, muffled', 'brighter'), min: 30 });
+define('hpf hcutoff hp', hertz('cut everything below', 'full', 'thin, no bass'));
+define('bpf bandf bp', hertz('keep only around', 'low band', 'high band'));
 define('freq', hertz('pitch', 'lower', 'higher'));
-define('lpq resonance hpq hresonance bpq bandq', whole('filter resonance', 0, 30, 'smooth', 'whistly'));
-define('lpenv lpe hpenv hpe bpenv bpe', whole('filter envelope', -8, 8, 'closes', 'opens on each hit'));
+define('lpq resonance hpq hresonance bpq bandq', whole('boost at the filter edge', 0, 30, 'smooth', 'whistly'));
+define('lpenv lpe hpenv hpe bpenv bpe', whole('filter movement', -8, 8, 'closes', 'opens on each hit'));
 define('lpattack lpa hpattack hpa bpattack bpa', seconds('filter opens in', 'at once', 'slowly', 4));
 define('lpdecay lpd hpdecay hpd bpdecay bpd', seconds('filter closes in', 'quick pluck', 'slow sweep', 4));
 define('lpsustain lps hpsustain hps bpsustain bps', amount('filter stays open', 'closes fully', 'stays open'));
@@ -56,30 +56,30 @@ define('lprelease lpr hprelease hpr bprelease bpr', seconds('filter lets go in',
 define('gain', amount('volume', 'quieter', 'louder', 1.5));
 define('velocity postgain', amount('volume', 'quieter', 'louder', 1.5));
 define('pan', amount('left / right', 'left', 'right'));
-define('room', amount('reverb', 'dry, close', 'far away', 2));
+define('room', amount('reverb', 'close by', 'far away', 2));
 define('roomsize size sz rsize', { label: 'reverb size', min: 0, max: 12, step: 0.5, px: 10, less: 'small room', more: 'cathedral' });
 define('delay', amount('echo', 'no echo', 'loud echo'));
 define('delayfeedback delayfb dfb', amount('echo repeats', 'one repeat', 'many repeats', 0.9));
 define('delaytime delayt dt', seconds('echo spacing', 'tight', 'wide', 2));
 define('attack att', seconds('fade in', 'sharp start', 'slow swell', 4));
-define('decay dec', seconds('decay', 'short, plucky', 'long', 4));
+define('decay dec', seconds('drop after the hit', 'short, plucky', 'long', 4));
 define('sustain sus', amount('held level', 'plucky', 'held'));
 define('release rel', seconds('fade out', 'cuts off', 'rings on', 6));
 define('shape', amount('distortion', 'clean', 'gritty', 0.9));
 define('distort dist', { label: 'distortion', min: 0, max: 5, step: 0.1, px: 8, less: 'clean', more: 'gritty' });
 define('distortvol distvol', amount('volume after distortion', 'quieter', 'louder'));
-define('crush', whole('bit depth', 1, 16, 'crunchy', 'clean'));
-define('coarse', whole('sample-rate reduction', 1, 32, 'clean', 'crunchy'));
+define('crush', whole('bits', 1, 16, 'crunchy', 'clean'));
+define('coarse', whole('samples held', 1, 32, 'clean', 'crunchy'));
 define('speed', { label: 'playback speed', min: -4, max: 4, step: 0.05, px: 5, less: 'slower, lower', more: 'faster, higher' });
-define('begin end', amount('position in the sample', 'start', 'end'));
-define('legato clip', { label: 'note length', min: 0.05, max: 4, step: 0.05, px: 8, less: 'staccato', more: 'overlapping' });
+define('begin end', amount('position in the recording', 'start', 'end'));
+define('legato clip', { label: 'note length', min: 0.05, max: 4, step: 0.05, px: 8, less: 'short, separate', more: 'overlapping' });
 define('swing swingBy', amount('swing', 'straight', 'late'));
-define('fm fmi', { label: 'FM amount', min: 0, max: 32, step: 0.5, px: 8, less: 'pure', more: 'metallic' });
-define('fmh', { label: 'FM ratio', min: 0, max: 16, step: 0.25, px: 10, less: 'low', more: 'bell-like' });
+define('fm fmi', { label: 'strength of the second wave', min: 0, max: 32, step: 0.5, px: 8, less: 'pure', more: 'metallic' });
+define('fmh', { label: 'speed of the second wave', min: 0, max: 16, step: 0.25, px: 10, less: 'low', more: 'bell-like' });
 define('vib vibrato', { label: 'vibrato speed', min: 0, max: 16, step: 0.5, px: 8, less: 'still', more: 'wobbly', unit: 'Hz' });
 define('detune', amount('detune', 'thin', 'wide', 2));
 define('setcpm cpm', { label: 'tempo', min: 5, max: 300, step: 1, px: 4, less: 'slower', more: 'faster' });
-define('setcps cps', { label: 'tempo', min: 0.1, max: 3, step: 0.01, px: 4, less: 'slower', more: 'faster', unit: 'loops/s' });
+define('setcps cps', { label: 'tempo', min: 0.1, max: 3, step: 0.01, px: 4, less: 'slower', more: 'faster', unit: 'bars/s' });
 define('fast ply hurry', whole('times faster', 1, 32, 'slower', 'faster'));
 define('slow', whole('times slower', 1, 32, 'faster', 'slower'));
 define('n', whole('step', -14, 35, 'lower', 'higher'));
@@ -89,7 +89,7 @@ define('add sub transpose trans scaleTranspose scaleTrans strans', whole('shift'
 define('struct mask', whole('on / off', 0, 1, 'silent', 'plays'));
 define('orbit cut channel', whole('channel', 0, 16));
 define('segment seg iter chunk every firstOf lastOf', whole('count', 1, 64));
-define('arrange', whole('loops', 1, 64, 'shorter', 'longer'));
+define('arrange', whole('bars', 1, 64, 'shorter', 'longer'));
 
 /** How the numbers of this function behave, if it is a known one. */
 export const specOf = (fn: string): ScrubSpec | undefined => (Object.hasOwn(SPECS, fn) ? SPECS[fn] : undefined);
@@ -102,11 +102,11 @@ const NAME_STRINGS = new Set(['s', 'sound', 'bank', 'chord', 'scale', 'vowel', '
 
 const OPERATORS: Record<string, ScrubSpec> = {
   '*': whole('repeats', 1, 32, 'fewer', 'more'),
-  '/': whole('stretched over loops', 1, 32, 'faster', 'slower'),
+  '/': whole('stretched over bars', 1, 32, 'faster', 'slower'),
   '!': whole('copies', 1, 16, 'fewer', 'more'),
   '@': whole('length in steps', 1, 16, 'shorter', 'longer'),
-  '%': whole('steps per loop', 1, 32, 'slower', 'faster'),
-  ':': whole('sample variation', 0, 60),
+  '%': whole('steps per bar', 1, 32, 'slower', 'faster'),
+  ':': whole('which recording', 0, 60),
   '?': amount('chance to skip', 'always plays', 'rarely plays'),
 };
 

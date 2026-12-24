@@ -240,6 +240,12 @@ export class Guide {
     title.tabIndex = -1;
     const why = el('p', 'guide-why');
     why.append(el('b', '', 'Why: '), step.why);
+    for (const name of step.cards ?? []) {
+      const link = el('button', 'guide-fn', name);
+      link.dataset.card = name;
+      link.title = `What ${name} does`;
+      why.append(' ', link);
+    }
     card.append(title, el('p', 'guide-see', step.see), why);
 
     const edits = step.actions.filter((a) => a.kind === 'edit');
