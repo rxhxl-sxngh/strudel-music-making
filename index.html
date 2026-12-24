@@ -15,23 +15,29 @@
       </div>
       <div class="controls">
         <button id="play" class="primary" title="Play / update (Ctrl+Enter)">▶ Play</button>
-        <button id="stop" title="Stop (Ctrl+.)">■ Stop</button>
+        <button id="stop" title="Stop (Ctrl+.)" aria-label="Stop">■<span class="word"> Stop</span></button>
         <button id="new-song" title="Start from a genre skeleton: four layers that already play">✦ New song</button>
-        <label class="field">
-          <span>Example</span>
-          <select id="example"></select>
-        </label>
-        <label class="field">
-          <span>Visual</span>
-          <select id="visual"></select>
-        </label>
-        <button id="harmony" class="harmony-toggle">Harmony colors</button>
-        <button id="stage-mode" title="Fullscreen: every layer of your code plays its own visual">⛶ Stage</button>
-        <button id="record">● Record</button>
-        <button id="share" title="Get a link that opens this song">Share</button>
+        <button id="more" aria-haspopup="true" aria-expanded="false" aria-controls="more-menu" aria-label="More">⋯<span class="word"> More</span></button>
+        <!-- Part of the bar on wide screens, a menu behind "More" on phones. -->
+        <div id="more-menu" class="more-menu">
+          <label class="field">
+            <span>Example</span>
+            <select id="example"></select>
+          </label>
+          <label class="field">
+            <span>Visual</span>
+            <select id="visual"></select>
+          </label>
+          <button id="harmony" class="harmony-toggle">Harmony colors</button>
+          <button id="stage-mode" title="Fullscreen: every layer of your code plays its own visual">⛶ Stage</button>
+          <button id="record">● Record</button>
+          <button id="share" title="Get a link that opens this song">Share</button>
+        </div>
       </div>
     </header>
     <main class="workspace">
+      <!-- On phones the open quest sits here, right above the code it asks you to change. -->
+      <section id="quest-slot" aria-label="Current quest" hidden></section>
       <section class="pane editor-pane" aria-label="Code editor">
         <div id="editor"></div>
         <section id="xray" aria-label="Rhythm x-ray"></section>
@@ -55,6 +61,7 @@
         </div>
       </section>
     </main>
+    <div id="symbols" class="symbols" role="toolbar" aria-label="Pattern symbols" hidden></div>
     <footer class="statusbar">
       <span id="status" class="status">Loading sounds…</span>
       <span class="credits">

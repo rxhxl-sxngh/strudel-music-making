@@ -23,6 +23,9 @@ sound in your pattern gets its own lane or ring, and hits light up as you hear t
 - **Record** saves what you hear as a WAV file. If nothing is playing it starts the song, and if
   you stop the music it lets the echoes ring out first.
 - Your code is also saved in the browser as you type.
+- On a first visit, a window offers the two ways in: the quests, or a song that already plays.
+- On a phone, **⋯ More** holds what doesn't fit in the bar (Stage, Record, Share and the rest), an open
+  quest sits right above the code, and a row of pattern symbols (`~ * [] <>`…) appears while you type.
 
 ### What did my edit change?
 

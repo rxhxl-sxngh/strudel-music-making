@@ -20,7 +20,8 @@ import {
 } from '@strudel/webaudio';
 import { registerSoundfonts } from '@strudel/soundfonts';
 import { ensureMaster, unlockAudioOnGesture } from './audio/output';
-import { focusUnlessTouch, isTouch, playKey } from './touch';
+import { focusUnlessTouch, isTouch, phoneLayout, playKey } from './touch';
+import { fitAboveKeyboard, MoreMenu, SymbolKeys } from './phone';
 import { examples } from './examples';
 import { ArrangePanel } from './arrange/ArrangePanel';
 import { Shelf } from './shelf/shelf';
@@ -114,6 +115,8 @@ function setStatus(text: string, kind: 'idle' | 'playing' | 'error' = 'idle') {
 
 let soundsReady = false;
 let scrub: NumberScrub | undefined;
+/** Set once the dock exists; the quests can change before that, when a shared link opens. */
+let placeQuests = () => {};
 
 function onUpdateState(state: ReplState) {
   playBtn.classList.toggle('playing', state.started);
@@ -196,6 +199,7 @@ function openSong(code: string, shared = false) {
   const old = host.getCode();
   if (old !== code) shelf.keep(old);
   host.setCode(code);
+  $('editor').scrollTo(0, 0);
   share?.songReplaced();
   quests.songReplaced(shared);
 }
@@ -228,9 +232,14 @@ const quests = new QuestPanel({
     repl?.setCps(cps);
     void repl?.setPattern(pattern, true);
   },
+  onOpenChange: () => placeQuests(),
   focusAt: (offset) => {
-    editorRef?.editor.dispatch({ selection: { anchor: offset }, scrollIntoView: true });
-    editorRef?.editor.focus();
+    const view = editorRef?.editor;
+    if (!view) return;
+    view.dispatch({ selection: { anchor: offset }, scrollIntoView: !phoneLayout?.matches });
+    focusUnlessTouch(view);
+    // CodeMirror would scroll the whole page there and push the quest off a phone's screen.
+    if (phoneLayout?.matches) requestAnimationFrame(() => $('editor').scrollTo(0, view.lineBlockAt(offset).bottom - $('editor').clientHeight + 24));
   },
 });
 let share: Share | undefined;
@@ -391,8 +400,17 @@ const panels: Record<string, HTMLElement> = {
   sounds: sounds.root,
 };
 const tabs = [...dockEl.querySelectorAll<HTMLButtonElement>('[data-tab]')];
+const questSlot = $('quest-slot');
+const workspace = document.querySelector<HTMLElement>('.workspace')!;
+let openTab = '';
+function collapseDock() {
+  dockEl.classList.add('collapsed');
+  for (const t of tabs) t.setAttribute('aria-selected', 'false');
+}
 function showTab(name: string) {
-  if (!panels[name]) name = 'arrange';
+  if (!panels[name]) name = 'quests';
+  if (name === 'quests' && !questSlot.hidden) return workspace.scrollTo({ top: 0, behavior: 'smooth' });
+  openTab = name;
   localStorage.setItem(STORAGE_TAB, name);
   dockEl.classList.remove('collapsed');
   dockBody.replaceChildren(panels[name]);
@@ -400,10 +418,26 @@ function showTab(name: string) {
 }
 tabs.forEach((t) => t.addEventListener('click', () => showTab(t.dataset.tab!)));
 $('dock-collapse').addEventListener('click', () => {
-  dockEl.classList.add('collapsed');
-  for (const t of tabs) t.setAttribute('aria-selected', 'false');
+  openTab = '';
+  collapseDock();
 });
-showTab(localStorage.getItem(STORAGE_TAB) ?? 'arrange');
+showTab(localStorage.getItem(STORAGE_TAB) ?? 'quests');
+
+// On a phone the dock is a long scroll below the code, so an open quest moves up next to it.
+placeQuests = () => {
+  const up = !!phoneLayout?.matches && quests.isOpen;
+  if (up !== questSlot.hidden) return;
+  questSlot.hidden = !up;
+  quests.compact = up;
+  if (up) {
+    questSlot.append(quests.root);
+    if (openTab === 'quests') collapseDock();
+    workspace.scrollTo(0, 0);
+  } else if (openTab === 'quests') showTab('quests');
+  else quests.root.remove();
+};
+placeQuests();
+phoneLayout?.addEventListener('change', () => placeQuests());
 
 // ---- rhythm x-ray: how the "quoted pattern" at the cursor splits the loop
 
@@ -446,16 +480,32 @@ new ConceptCards(editor.editor, {
   },
 });
 
+// ---- phones: the More menu, and a row of pattern symbols while the keyboard is up
+
+new MoreMenu($<HTMLButtonElement>('more'), $('more-menu'));
+if (isTouch) {
+  new SymbolKeys($('symbols'), editor.editor);
+  fitAboveKeyboard(editor.editor);
+}
+
 // Save as you type, but not on every keystroke.
 let saveTimer: number | undefined;
-$('editor').addEventListener('keyup', () => {
+const saveSoon = () => {
   clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => localStorage.setItem(STORAGE_CODE, editor.code), 400);
-});
+};
+$('editor').addEventListener('keyup', saveSoon);
+// Phone keyboards don't reliably send keyup, and the symbol row never does.
+if (isTouch) $('editor').addEventListener('input', saveSoon);
+$('symbols').addEventListener('click', saveSoon);
 
 // ---- controls
 
-playBtn.addEventListener('click', () => editor.evaluate());
+playBtn.addEventListener('click', () => {
+  if (isTouch) editor.editor.contentDOM.blur(); // puts the keyboard away, so the result can be seen
+  if (!questSlot.hidden) workspace.scrollTo({ top: 0, behavior: 'smooth' });
+  void editor.evaluate();
+});
 stopBtn.addEventListener('click', () => editor.stop());
 
 exampleSelect.add(new Option('Pick an example…', '', true, true));
@@ -505,12 +555,16 @@ const starterPicker = new StarterPicker({
   useForm: (id) => arrange.useForm(id),
   formName: (id) => arrangeForms.find((f) => f.id === id)?.name,
   ready: scopeReady,
-  openQuests: () => showTab('quests'),
+  startQuests: () => {
+    showTab('quests');
+    if (quests.progress.done < quests.progress.total) quests.start();
+  },
+  questProgress: () => quests.progress,
   earlierSongs: () => shelf.songs(),
 });
 $('new-song').addEventListener('click', () => starterPicker.open());
 // First visit (nothing saved; a shared link was saved above): offer a starter right away.
-if (!localStorage.getItem(STORAGE_CODE) && !opened) starterPicker.open();
+if (!localStorage.getItem(STORAGE_CODE) && !opened) starterPicker.open(true);
 
 // Escape hatch for debugging in the console.
 Object.assign(window, { strudelEditor: editor, stageMode });

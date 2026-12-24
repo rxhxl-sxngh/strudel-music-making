@@ -1,6 +1,7 @@
 import { evaluate } from '@strudel/core';
 import { transpiler } from '@strudel/transpiler';
 import { starters, starterCode, type Starter, type StarterRole } from './starters';
+import { isTouch } from '../touch';
 import { songTitle, type ShelvedSong } from '../shelf/shelf';
 import './starters.css';
 
@@ -17,8 +18,9 @@ export interface StarterHost {
   formName(id: string): string | undefined;
   /** Resolves once Strudel's functions are in scope, so previews can be built. */
   ready: Promise<void>;
-  /** Show the Quests tab, for people who would rather build a song up step by step. */
-  openQuests(): void;
+  /** Open the quests at the one the player is on, for people who would rather build a song up step by step. */
+  startQuests(): void;
+  questProgress(): { done: number; total: number; next: number };
   /** Songs that were in the editor before, newest first. */
   earlierSongs(): ShelvedSong[];
 }
@@ -177,17 +179,13 @@ export class StarterPicker {
   private previews: Preview[] = [];
   private built = false;
   private earlier = el('section', 'starter-earlier');
+  private guided = el('button', 'starter-guided');
+  private title = el('h2');
+  private intro = el('p');
 
   constructor(private host: StarterHost) {
     const head = el('header', 'starter-head');
-    head.append(
-      el('h2', '', 'Start a new song'),
-      el(
-        'p',
-        '',
-        'Pick a sound. You get four layers that already play together, each with a note on what to change first. Change one thing, press Play, listen. The song you have now is kept under Earlier songs.',
-      ),
-    );
+    head.append(this.title, this.intro);
     const close = el('button', 'starter-close', '✕');
     close.title = 'Close (Esc)';
     close.setAttribute('aria-label', 'Close');
@@ -202,18 +200,23 @@ export class StarterPicker {
       el(
         'span',
         '',
-        'Each lane above is one layer, drawn from its own pattern: dots are drum hits, dashes are notes (higher dash, higher note). Hover a card to watch it loop.',
+        `Each lane is one layer, drawn from its own pattern: dots are drum hits, dashes are notes (higher dash, higher note).${isTouch ? '' : ' Hover a card to watch it loop.'}`,
       ),
     );
 
-    const guided = el('button', 'small starter-quests', 'New to music? Build a song step by step');
-    guided.addEventListener('click', () => {
+    this.guided.addEventListener('click', () => {
       this.dialog.close();
-      this.host.openQuests();
+      this.host.startQuests();
     });
-    foot.append(guided);
 
-    this.dialog.append(head, this.earlier, grid, foot);
+    this.dialog.append(
+      head,
+      this.guided,
+      this.earlier,
+      el('h3', 'starter-or', 'Or change a song that already plays'),
+      grid,
+      foot,
+    );
     this.dialog.addEventListener('click', (e) => {
       if (e.target === this.dialog) this.dialog.close();
     });
@@ -221,13 +224,40 @@ export class StarterPicker {
     document.body.append(this.dialog);
   }
 
-  open() {
+  /** `first` is somebody's first visit: there is no song of theirs to talk about yet. */
+  open(first = false) {
+    this.title.textContent = first ? 'Make music with code' : 'Start a new song';
+    this.intro.textContent = first
+      ? 'You write short lines of code, and they play as a loop you can hear and see. If you can code, you can do this. Pick a way in:'
+      : 'The song you have now is kept under Earlier songs.';
+    this.fillGuided();
     this.fillEarlier();
     if (!this.dialog.open) this.dialog.showModal();
+    // Otherwise the focus ring lands on the close button.
+    this.guided.focus({ preventScroll: true });
+    this.dialog.scrollTo(0, 0);
     if (!this.built) {
       this.built = true;
       this.host.ready.then(() => this.previews.forEach((p) => p.build()));
     }
+  }
+
+  private fillGuided() {
+    const { done, total, next } = this.host.questProgress();
+    const finished = done >= total;
+    const [name, text, go] = finished
+      ? ['You finished the quests', 'Open them again to replay any of the twelve challenges.', 'Open quests']
+      : done
+        ? ['Carry on with the quests', `${done} of ${total} done. Your quest song is where you left it.`, `▶ Quest ${next}`]
+        : [
+            'New to music? Start here',
+            'Build a song from one kick drum in twelve small challenges. Each one explains the music as code and has tests that turn green when you get it.',
+            '▶ Start quest 1',
+          ];
+    const words = el('span', 'starter-guided-text');
+    words.append(el('b', '', name), el('span', '', text));
+    this.guided.classList.toggle('finished', finished);
+    this.guided.replaceChildren(words, el('span', 'starter-guided-go', go));
   }
 
   private fillEarlier() {
@@ -261,8 +291,9 @@ export class StarterPicker {
       el('span', 'starter-meta', `${s.bpm} BPM · ${s.key}`),
       el('span', 'starter-vibe', s.vibe),
       preview.canvas,
-      el('span', 'starter-go', form ? `Start · pairs with “${form}” in Arrange` : 'Start'),
+      el('span', 'starter-go', '▶ Play and edit'),
     );
+    if (form) card.title = `Arrange gets the “${form}” song form, which suits this genre`;
     card.addEventListener('mouseenter', () => preview.play());
     card.addEventListener('focus', () => preview.play());
     card.addEventListener('mouseleave', () => preview.stop());
@@ -273,7 +304,7 @@ export class StarterPicker {
 
   private pick(s: Starter) {
     this.dialog.close();
-    this.host.setCode(starterCode(s));
+    this.host.setCode(starterCode(s, isTouch));
     this.host.useForm(s.form);
     this.host.evaluate();
   }
