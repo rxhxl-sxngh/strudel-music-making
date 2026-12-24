@@ -60,7 +60,9 @@ export async function startVersions(host: VersionHost) {
   });
 
   // The address of sw.js must never change: browsers would keep the worker from the old one.
-  const registration = await workers.register('./sw.js', { updateViaCache: 'none' });
+  const registration: ServiceWorkerRegistration | undefined = await workers.register('./sw.js', { updateViaCache: 'none' });
+  // Where service workers are blocked, as in most browser tests, there may be nothing to work with.
+  if (!registration) return;
   workers.controller?.postMessage({ type: 'tidy' });
   void compare();
 
