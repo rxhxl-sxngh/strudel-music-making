@@ -818,7 +818,7 @@ button.primary.small {
 
   .arr-grid {
     --arr-head: 7rem;
-    --arr-col: 8rem;
+    --arr-col: 8.5rem;
   }
 
   /* The layer names stay put while the sections scroll sideways. */
