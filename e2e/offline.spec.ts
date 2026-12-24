@@ -118,6 +118,7 @@ test('an open page keeps the files of its own version', async ({ app, page, cont
 });
 
 test('a release that is only half there changes nothing', async ({ app, page, site }) => {
+  test.setTimeout(45_000);
   await visit(app, site);
   await stored(page, 1);
   site.version = 2;
@@ -130,11 +131,13 @@ test('a release that is only half there changes nothing', async ({ app, page, si
   site.gone = /^$/;
   // A page nobody has touched would switch right away.
   await page.mouse.click(5, 5);
-  // The browser's own check may still be busy failing, and asking then only joins it. So ask until it is there.
   await expect(async () => {
+    // The browser's own check may still be busy failing, and asking then only joins it. So ask again if nothing came.
     await look(page);
-    await expect(newVersion(page)).toBeVisible({ timeout: 1500 });
-  }).toPass({ timeout: 20_000 });
+    await expect(newVersion(page)).toBeVisible({ timeout: 8000 });
+  }).toPass({ timeout: 25_000 });
+  // The worker before it must not have tidied away its files.
+  await stored(page, 2);
 });
 
 test('a release can switch it all off', async ({ app, page, site }) => {

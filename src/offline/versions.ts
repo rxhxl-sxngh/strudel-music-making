@@ -64,6 +64,10 @@ export async function startVersions(host: VersionHost) {
   workers.controller?.postMessage({ type: 'tidy' });
   void compare();
 
+  // Workers ask to take over by themselves, but Chrome can leave one waiting that arrived
+  // just as the page was loading, until it is asked again.
+  setInterval(() => registration.waiting?.postMessage({ type: 'take-over' }), 5000);
+
   // Opening the app makes the browser look by itself. An app left open has to be told to.
   let checked = Date.now();
   const check = () => {

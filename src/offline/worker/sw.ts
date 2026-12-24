@@ -38,9 +38,8 @@ const INDEX = inScope('index.html');
 const SHELF = inScope('stored-sounds.json');
 
 self.addEventListener('install', (e) => {
-  // Safe while pages of the previous build are open: their files are kept.
-  void self.skipWaiting();
-  if (on) e.waitUntil(storeApp());
+  // Not waiting is safe while pages of the previous build are open: their files are kept.
+  e.waitUntil((on ? storeApp() : Promise.resolve()).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => e.waitUntil(on ? takeOver() : retire()));
@@ -58,6 +57,7 @@ async function retire() {
 self.addEventListener('message', (e) => {
   const { type, urls } = e.data ?? {};
   if (type === 'build') e.ports[0]?.postMessage(build);
+  if (type === 'take-over') e.waitUntil(self.skipWaiting());
   if (!on) return;
   if (type === 'tidy') e.waitUntil(tidy());
   if (type === 'keep') e.waitUntil(keepUsed(urls));
@@ -130,6 +130,8 @@ async function appFile(request: Request, address: string): Promise<Response> {
 async function tidy() {
   const held = new Set((await self.navigator.locks?.query())?.held?.map((lock) => lock.name));
   for (const name of await caches.keys()) {
+    // A newer build that is just being stored has no page yet either. Its own worker tidies up once it is in charge.
+    if (self.registration.installing || self.registration.waiting) break;
     if (name.startsWith(APPS) && name !== APP && !held.has(name)) await caches.delete(name);
   }
   await shelfWork(async () => {
