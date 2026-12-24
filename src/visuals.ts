@@ -185,6 +185,11 @@ export const labelColumn = { width: 0 };
 
 const LABEL_FONT = 'ui-monospace, monospace';
 
+/** A sound's name, without its drum machine where there's no room for both: that part is the same for every drum. */
+function clipSound(ctx: CanvasRenderingContext2D, name: string, max: number): string {
+  return clipText(ctx, ctx.measureText(name).width > max ? name.slice(name.lastIndexOf('_') + 1) : name, max);
+}
+
 function clipText(ctx: CanvasRenderingContext2D, text: string, max: number): string {
   if (ctx.measureText(text).width <= max) return text;
   while (text.length > 1 && ctx.measureText(`${text}…`).width > max) text = text.slice(0, -1);
@@ -309,7 +314,7 @@ function drawLaneLabels(ctx: CanvasRenderingContext2D, boxes: { lane: Lane; y: n
     const rowFont = `${Math.min(11 * dpr, rows[0]?.h ?? 0)}px ${LABEL_FONT}`;
     ctx.save();
     ctx.font = rowFont;
-    const names = rows.map(({ row, y, h }) => ({ text: clipText(ctx, row.sound, max), y: y + h / 2 }));
+    const names = rows.map(({ row, y, h }) => ({ text: clipSound(ctx, row.sound, max), y: y + h / 2 }));
     const rowsW = Math.max(0, ...names.map((n) => ctx.measureText(n.text).width + 8 * dpr));
     ctx.restore();
     const width = left + titleW + rowsW;
@@ -341,7 +346,8 @@ function drawOrbit(ctx: CanvasRenderingContext2D, time: number, haps: Hap[]) {
   const maxR = Math.min(w, h) * 0.45;
   const minR = maxR * 0.25;
 
-  const ringOf = new Map(lanes.fit(haps).flatMap((lane) => lane.rows).map((row, i) => [row.id, i]));
+  const shown = lanes.fit(haps);
+  const ringOf = new Map(shown.flatMap((lane) => lane.rows).map((row, i) => [row.id, i]));
   const rings = Math.max(ringOf.size, 1);
   const ringStep = (maxR - minR) / rings;
   const angle = (t: number) => (t - Math.floor(time)) * Math.PI * 2 - Math.PI / 2;
@@ -402,6 +408,8 @@ function drawOrbit(ctx: CanvasRenderingContext2D, time: number, haps: Hap[]) {
   }
   ctx.globalAlpha = 1;
 
+  drawRingLabels(ctx, shown, { cx, cy, maxR, rOf: (ring) => minR + ringStep * (ring + 0.5) }, ringStep, dpr);
+
   // sweeping hand
   const a = angle(time);
   const grad = ctx.createLinearGradient(cx, cy, cx + Math.cos(a) * maxR, cy + Math.sin(a) * maxR);
@@ -421,6 +429,37 @@ function drawOrbit(ctx: CanvasRenderingContext2D, time: number, haps: Hap[]) {
   ctx.textBaseline = 'middle';
   ctx.fillText(String(Math.max(cycleStart, 0)), cx, cy);
   ctx.textAlign = 'start';
+}
+
+/** Names beside the rings, each on a line that touches its ring at the top, so colour isn't the only way to tell them apart. */
+function drawRingLabels(ctx: CanvasRenderingContext2D, shown: Lane[], { cx, cy, maxR, rOf }: { cx: number; cy: number; maxR: number; rOf(ring: number): number }, ringStep: number, dpr: number) {
+  const left = 10 * dpr;
+  const size = Math.min(11 * dpr, ringStep * 0.95);
+  if (size < 7 * dpr) return;
+  ctx.font = `${size}px ${LABEL_FONT}`;
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = dpr;
+  let ring = 0;
+  for (const lane of shown) {
+    for (const row of lane.rows) {
+      const r = rOf(ring++);
+      const y = cy - r;
+      // Beside the circle, which leaves more room towards the top.
+      const max = Math.min(cx - Math.sqrt(maxR ** 2 - r ** 2) - left - 18 * dpr, 150 * dpr);
+      if (max < 14 * dpr) continue;
+      const name = clipSound(ctx, lane.rows.length > 1 ? row.sound : laneTitle(lane), max);
+      const from = left + 8 * dpr + ctx.measureText(name).width + 6 * dpr;
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.beginPath();
+      ctx.moveTo(from, y);
+      ctx.lineTo(cx, y);
+      ctx.stroke();
+      ctx.fillStyle = lane.track ? trackColor(lane.track) : hashColor(lane.id);
+      ctx.fillRect(left, y - size / 2, 3 * dpr, size);
+      ctx.fillStyle = 'rgba(255,255,255,0.72)';
+      ctx.fillText(name, left + 8 * dpr, y);
+    }
+  }
 }
 
 // Piano roll: pitched notes on a keyboard, drums in their own lanes below.

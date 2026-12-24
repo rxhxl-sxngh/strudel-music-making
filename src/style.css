@@ -42,6 +42,11 @@ body {
   background: var(--ui-panel);
 }
 
+.brand h1 {
+  margin: 0;
+  font: inherit;
+}
+
 .brand {
   display: flex;
   align-items: center;
@@ -418,6 +423,11 @@ body:not(.stage-mode-on) #editor {
   border-bottom: none;
 }
 
+/* Only there to say which buttons are tabs. */
+.tab-list {
+  display: contents;
+}
+
 .dock-tabs button:hover {
   color: var(--ui-text);
 }
@@ -725,8 +735,13 @@ button.primary.small {
 /* ---- the More menu, wherever the whole bar doesn't fit on one line */
 
 @media (max-width: 1180px), (max-height: 500px) {
+  /* Out of sight, but still the title of the page. */
   .brand {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 
   #more {

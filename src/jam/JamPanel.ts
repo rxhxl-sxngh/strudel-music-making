@@ -1,3 +1,4 @@
+import { announce } from '../access/announce';
 import { getAudioContext, superdough } from '@strudel/webaudio';
 import { el } from '../dom';
 import type { KeyStore, Mode } from '../key';
@@ -234,6 +235,7 @@ export class JamPanel {
         e.preventDefault();
         this.octaveShift = Math.max(-2, Math.min(2, this.octaveShift + (k === 'z' ? -1 : 1)));
         this.renderPads();
+        announce('octave', `Keys from ${this.pads[0].querySelector('span')!.textContent} to ${this.pads[KEYS.length - 1].querySelector('span')!.textContent}`);
       }
     });
     keyboard.addEventListener('focus', () => this.root.classList.add('armed'));
@@ -250,6 +252,7 @@ export class JamPanel {
     });
     actions.append(capture, clear, this.msg);
 
+    this.msg.setAttribute('role', 'status');
     this.strip.className = 'jam-strip';
     this.root.append(bar, keyboard, this.strip, actions);
     this.renderPads();

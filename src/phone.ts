@@ -32,6 +32,7 @@ export class MoreMenu {
   }
 
   private set(open: boolean) {
+    if (!open && this.menu.contains(document.activeElement)) this.button.focus();
     this.menu.classList.toggle('open', open);
     this.button.setAttribute('aria-expanded', String(open));
   }

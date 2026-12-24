@@ -1,3 +1,4 @@
+import { focusUnlessTouch } from '../touch';
 import { StateEffect, StateField, type Range } from '@codemirror/state';
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view';
 import { playEvents, type Preview } from '../audio/playEvents';
@@ -63,7 +64,7 @@ class HelpMark extends WidgetType {
     const mark = el('span', 'cc-spot cc-help');
     mark.dataset.cc = String(this.from);
     mark.setAttribute('role', 'button');
-    mark.setAttribute('aria-label', 'Help with this layer');
+    mark.setAttribute('aria-label', 'Help with this layer, F1');
     return mark;
   }
 }
@@ -79,7 +80,9 @@ function scan(code: string) {
 }
 
 export class ConceptCards {
-  private card = el('aside', 'cc-card');
+  private card = el('div', 'cc-card');
+  /** What to give the focus back to. */
+  private opener: HTMLElement | null = null;
   private spot: Spot | null = null;
   private pending: Spot | null = null;
   private showTimer: number | undefined;
@@ -190,10 +193,8 @@ export class ConceptCards {
 
   private onKey(e: KeyboardEvent) {
     if (e.key === 'Escape' && this.isOpen) {
-      const inside = this.card.contains(document.activeElement);
       this.close();
       e.stopPropagation();
-      if (inside) this.view.focus();
       return;
     }
     if (!this.view.dom.contains(e.target as Node)) return;
@@ -228,7 +229,13 @@ export class ConceptCards {
     this.cancelPending();
     this.stopPreview();
     this.generation++;
+    const inside = this.card.contains(document.activeElement);
     this.card.hidden = true;
+    if (inside) {
+      if (this.opener?.isConnected) this.opener.focus({ preventScroll: true });
+      else focusUnlessTouch(this.view);
+    }
+    this.opener = null;
     this.spot = null;
   }
 
@@ -240,6 +247,7 @@ export class ConceptCards {
     this.reveal(null, matchMedia('(pointer: coarse)').matches);
     this.fill(card, name);
     this.place(at);
+    if (near instanceof HTMLElement && !this.card.contains(near)) this.opener = near;
     this.card.focus({ preventScroll: true });
   }
 
@@ -295,7 +303,8 @@ export class ConceptCards {
   // ---- contents
 
   private head(title: HTMLElement, sub: string) {
-    const head = el('header', 'cc-head');
+    this.card.setAttribute('aria-label', title.textContent ?? '');
+    const head = el('div', 'cc-head');
     const words = el('div');
     words.append(title, el('div', 'cc-title', sub));
     const x = el('button', 'cc-close', '✕');

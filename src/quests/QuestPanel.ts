@@ -1,3 +1,4 @@
+import { announce } from '../access/announce';
 import type { cardFor } from '../concepts/cards.ts';
 import { evaluate, Pattern } from '@strudel/core';
 import { transpiler } from '@strudel/transpiler';
@@ -207,6 +208,7 @@ export class QuestPanel {
     this.save();
     this.render();
     this.justPassed = false;
+    this.sayResults();
   };
 
   /** The code didn't run, so there is nothing to test. */
@@ -214,6 +216,7 @@ export class QuestPanel {
     if (!this.inQuest || this.error) return;
     this.error = true;
     void this.showTarget();
+    announce('quest', 'The tests did not run.');
   };
 
   onToggle(started: boolean) {
@@ -404,10 +407,17 @@ export class QuestPanel {
     this.root.classList.toggle('compact', this.isCompact);
     const quests = [...(this.isCompact ? [] : [this.stepper()]), ...(this.state.active ? this.questView() : this.intro())];
     const { guide } = this.host;
+    // Everything is drawn anew, so hand the focus to the button's successor, or else to what to do next.
+    const active = document.activeElement as HTMLElement | null;
+    const focused = active && this.root.contains(active) && !guide.contains(active) ? active : null;
+    const same = focused && ((b: Element) => b.className === focused.className && b.textContent === focused.textContent);
     // Moving the guide would drop the focus inside it, so it only leaves the page when it has to.
     if (this.inQuest) this.root.replaceChildren(...quests);
     else if (this.isNewcomer) this.root.replaceChildren(...quests, guide);
     else this.root.replaceChildren(guide, ...quests);
+    if (!same) return;
+    const next = [...this.root.querySelectorAll<HTMLElement>('button, summary')].find(same) ?? this.root.querySelector<HTMLElement>('.quest-actions button');
+    next?.focus({ preventScroll: true });
   }
 
   /** Nothing tried and nothing of their own yet: the quests are the better place to start. */
@@ -600,6 +610,7 @@ export class QuestPanel {
   private ruler() {
     const { bars } = this.quest;
     const row = el('div', 'quest-ruler');
+    row.setAttribute('aria-hidden', 'true');
     const cells = bars === 1 ? [1, 2, 3, 4].map((b) => `beat ${b}`) : Array.from({ length: bars }, (_, i) => `bar ${i + 1}`);
     for (const c of cells) row.append(el('span', '', bars > 4 ? c.replace('bar ', '') : c));
     return row;
@@ -611,6 +622,7 @@ export class QuestPanel {
     const status = this.untested ? '○' : r.pass ? '✓' : '✗';
     const name = el('div', 'quest-lane-name');
     const icon = el('span', this.untested ? '' : r.pass ? 'pass' : 'fail', status);
+    icon.setAttribute('role', 'img');
     icon.setAttribute('aria-label', this.untested ? 'not run' : r.pass ? 'passed' : 'failed');
     name.append(icon, lane.name);
     const message = el('div', 'quest-message', this.untested ? '' : r.message);
@@ -622,6 +634,8 @@ export class QuestPanel {
   private track(lane: Lane, marks: Mark[]) {
     const { bars } = this.quest;
     const track = el('div', 'quest-track');
+    // A picture of what the message beside it says.
+    track.setAttribute('aria-hidden', 'true');
     track.style.setProperty('--cells', String(lane.kind === 'bars' ? bars : bars * 4));
     track.style.setProperty('--bars', String(bars));
     const rowOf = (m: Mark) => (lane.kind === 'notes' && lane.anyOctave ? m.midi! % 12 : m.midi!);
@@ -674,6 +688,7 @@ export class QuestPanel {
   /** A control's value on a scale, with the accepted range marked. */
   private gauge(lane: Extract<Lane, { kind: 'param' }>, r: LaneResult) {
     const track = el('div', 'quest-track quest-gauge');
+    track.setAttribute('aria-hidden', 'true');
     const band = el('i', `quest-mark ${r.pass && !this.untested ? 'hit' : 'missing'}`);
     band.style.left = `${hzPercent(lane.min)}%`;
     band.style.width = `${hzPercent(lane.max) - hzPercent(lane.min)}%`;
@@ -691,10 +706,16 @@ export class QuestPanel {
     return track;
   }
 
+  /** The tests turn green in silence; say so, and what is wrong with the ones that don't. */
+  private sayResults() {
+    const failing = this.results!.filter((r) => !r.pass).map((r) => `${r.lane.name}: ${r.message}.`);
+    const verdict = this.root.querySelector('.quest-verdict')?.textContent ?? '';
+    announce('quest', [`Quest ${this.state.index + 1}.`, ...failing, verdict].join(' '));
+  }
+
   private verdict() {
     const last = this.state.index === this.set.last;
     const line = el('p', 'quest-verdict');
-    line.setAttribute('role', 'status');
     if (this.error) {
       line.classList.add('fail');
       line.textContent = 'The code has an error, so the tests did not run. The message is at the bottom left of the page.';
