@@ -3,7 +3,8 @@
 Make songs in the browser with [Strudel](https://strudel.cc) and watch them as they play.
 
 The left side is a live-coding editor; the right side draws whatever is playing. Every
-sound in your pattern gets its own lane or ring, and hits light up as you hear them.
+layer of your code (each `$:` or `name:` block) gets its own lane and colour, the same one
+everywhere, and hits light up as you hear them.
 
 ## Using it
 
@@ -12,9 +13,9 @@ sound in your pattern gets its own lane or ring, and hits light up as you hear t
 - **✦ New song** starts from a genre, and lists your **Earlier songs**. Whatever replaces the song in the
   editor (a starter, an example, a shared link, a quest, a take), the old one is kept there.
 - **Visual** switches how the music is drawn:
-  - **Tracks**: one lane per sound, scrolling past a playhead.
-  - **Orbit**: one revolution per cycle, one ring per sound.
-  - **Piano roll**: notes by pitch over time (Strudel's own piano roll).
+  - **Tracks**: one lane per layer, scrolling past a playhead. The drums in a layer get a row and a shade each.
+  - **Orbit**: one revolution per cycle, one ring per layer or drum.
+  - **Piano roll**: notes by pitch over time, in their layer's colour.
   - **Off**.
 - If your code calls `.pianoroll()`, `.punchcard()`, `.scope()` and similar, the code
   takes over the canvas. Underscore versions such as `._punchcard()` draw inline in the editor.
@@ -62,7 +63,7 @@ The key comes from the `.scale()` in your code, or is guessed from the notes if 
 
 ### Which code made that sound?
 
-- While music plays, the exact characters that made each sound glow in that sound's colour,
+- While music plays, the exact characters that made each sound glow in its layer's colour,
   the same colour it has on the stage, and pop on every hit.
 - Hover a note on the stage (Tracks, Orbit or Piano roll) to outline the code that made it.
   Click it to jump there.
@@ -140,6 +141,9 @@ Code layout:
 - `src/touch.ts` says whether the device is touch-first. Phone layout rules are at the end of
   `src/style.css`.
 - `src/visuals.ts` holds the built-in visuals. Each is a painter `(ctx, time, haps, drawTime)`.
+  Take colours from `hapColor` and lanes from `placeOf`, so the view agrees with the others.
+- `src/layers/` is the layer panel, and decides which layer an event belongs to. `tracks.ts` gives each layer
+  its colour and finds it again after an edit, so changing one layer never repaints the others.
 - `src/examples.ts` holds the starter songs.
 - `src/arrange/` is the Arrange panel. It wraps Strudel's `.p()` during evaluation so each
   block can be filtered by song section without re-evaluating.

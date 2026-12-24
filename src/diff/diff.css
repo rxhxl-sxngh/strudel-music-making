@@ -2,11 +2,11 @@
 
 .edit-diff {
   position: absolute;
-  /* Over the past half of the scrolling views and an empty corner of Orbit, never over what comes next. */
+  /* Over the past half of the scrolling views, right of the lane names, and an empty corner of Orbit, never over what comes next. */
   bottom: 10px;
-  left: 10px;
+  left: calc(var(--labels, 0px) + 10px);
   z-index: 3;
-  max-width: min(280px, 46%);
+  max-width: clamp(130px, calc(50% - var(--labels, 0px) - 20px), 280px);
   max-height: calc(100% - 20px);
   overflow: auto;
   border: 1px solid var(--ui-border);

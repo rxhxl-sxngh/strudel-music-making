@@ -20,6 +20,17 @@ export interface PianoRollSource {
   isPlaying?(): boolean;
 }
 
+/** The part of the song a hap belongs to, for grouping by layer instead of by sound. */
+export interface Part {
+  id: string;
+  /** Lane for events without a pitch. */
+  row: string;
+  name: string;
+  color: string;
+  /** Position among the parts; lanes and legend follow it. */
+  order: number;
+}
+
 export interface PianoRollOptions {
   cyclesBefore: number;
   cyclesAfter: number;
@@ -30,6 +41,8 @@ export interface PianoRollOptions {
   palette: string[];
   background: string;
   colorOf?: (hap: HapLike, sound: string) => string | undefined;
+  /** Groups lanes and the legend by part of the song. Null (or no function) groups by sound. */
+  partOf?: (hap: HapLike) => Part | null;
   /** 'focus' outlines a note, 'dim' fades it, e.g. to spotlight the notes from one piece of code. */
   emphasisOf?: (hap: HapLike) => 'focus' | 'dim' | null;
   /** Seconds since the spotlight changed; focused notes flare for a moment after a change. */
@@ -59,6 +72,9 @@ interface NoteEvent {
   end: number;
   midi: number | null;
   sound: string;
+  part: Part | null;
+  /** Lane for unpitched events. */
+  lane: string;
   color: string;
   gain: number;
   hap: HapLike;
@@ -67,7 +83,8 @@ interface NoteEvent {
 export class PianoRollRenderer {
   private opts: PianoRollOptions;
   private colors = new Map<string, string>();
-  private drumOrder: string[] = [];
+  /** Lanes for unpitched events, in the order drawn. */
+  private drumLanes: { id: string; sound: string; part: Part | null }[] = [];
   private lo = 48;
   private hi = 72;
 
@@ -86,7 +103,7 @@ export class PianoRollRenderer {
   /** Forget lanes, colours and range, e.g. after new code is evaluated. */
   reset() {
     this.colors.clear();
-    this.drumOrder = [];
+    this.drumLanes = [];
   }
 
   colorFor(sound: string): string {
@@ -110,12 +127,14 @@ export class PianoRollRenderer {
       const v = (typeof hap.value === 'object' && hap.value !== null ? hap.value : { value: hap.value }) as Record<string, unknown>;
       const midi = valueToMidi(hap.value);
       const sound = typeof v.s === 'string' ? v.s : midi !== null ? 'triangle' : 'event';
-      const key = `${begin}|${end}|${midi}|${sound}`;
+      const part = this.opts.partOf?.(hap) ?? null;
+      const lane = part?.row ?? sound;
+      const key = `${begin}|${end}|${midi}|${sound}|${part?.id}`;
       if (seen.has(key)) continue;
       seen.add(key);
       const color = this.opts.colorOf?.(hap, sound) ?? (typeof v.color === 'string' ? v.color : this.colorFor(sound));
       const gain = typeof v.gain === 'number' ? Math.max(0.15, Math.min(1, v.gain)) : 1;
-      out.push({ begin, end, midi, sound, color, gain, hap });
+      out.push({ begin, end, midi, sound, part, lane, color, gain, hap });
     }
     return out;
   }
@@ -151,9 +170,11 @@ export class PianoRollRenderer {
     this.fitRange(notes);
 
     for (const n of notes) {
-      if (n.midi === null && !this.drumOrder.includes(n.sound)) this.drumOrder.push(n.sound);
+      if (n.midi !== null || this.drumLanes.some((l) => l.id === n.lane)) continue;
+      this.drumLanes.push({ id: n.lane, sound: n.sound, part: n.part });
+      this.drumLanes.sort((a, b) => (a.part?.order === b.part?.order ? 0 : (a.part?.order ?? 0) - (b.part?.order ?? 0)));
     }
-    const visibleDrums = this.drumOrder.filter((s) => notes.some((n) => n.midi === null && n.sound === s));
+    const visibleDrums = this.drumLanes.filter((l) => notes.some((n) => n.midi === null && n.lane === l.id));
     const hasPitched = notes.some((n) => n.midi !== null);
 
     const kw = opts.keyboardWidth;
@@ -216,7 +237,7 @@ export class PianoRollRenderer {
     const activeKeys = new Map<number, string>();
     const activeDrums = new Set<string>();
     const laneColor = new Map<string, string>();
-    for (const n of notes) if (n.midi === null && !laneColor.has(n.sound)) laneColor.set(n.sound, n.color);
+    for (const n of notes) if (n.midi === null && !laneColor.has(n.lane)) laneColor.set(n.lane, n.color);
 
     ctx.save();
     ctx.beginPath();
@@ -233,7 +254,7 @@ export class PianoRollRenderer {
         y = yOf(n.midi) + 1;
         h = Math.max(2, rowH - 2);
       } else {
-        const lane = visibleDrums.indexOf(n.sound);
+        const lane = visibleDrums.findIndex((l) => l.id === n.lane);
         y = pitchH + lane * laneH + 3;
         h = Math.max(2, laneH - 6);
       }
@@ -248,7 +269,7 @@ export class PianoRollRenderer {
           ctx.shadowBlur = 14;
         }
         if (n.midi !== null) activeKeys.set(Math.round(n.midi), n.color);
-        else activeDrums.add(n.sound);
+        else activeDrums.add(n.lane);
       }
       roundRect(ctx, x0, y, w, h, Math.min(3, h / 2));
       ctx.fill();
@@ -276,14 +297,18 @@ export class PianoRollRenderer {
     ctx.restore();
 
     this.drawKeyboard(ctx, pitchH, rowH, yOf, activeKeys);
-    visibleDrums.forEach((s, i) => {
+    visibleDrums.forEach(({ id, sound, part }, i) => {
       const y = pitchH + i * laneH;
-      const on = activeDrums.has(s);
-      ctx.fillStyle = on ? laneColor.get(s) ?? this.colorFor(s) : '#1d1f2a';
+      const on = activeDrums.has(id);
+      ctx.fillStyle = on ? laneColor.get(id) ?? this.colorFor(sound) : '#1d1f2a';
       ctx.fillRect(0, y, kw - 1, laneH - 1);
       ctx.fillStyle = on ? '#000' : '#aaa';
       ctx.font = '10px ui-monospace, monospace';
-      ctx.fillText(s.slice(0, 6), 4, y + laneH / 2 + 3);
+      ctx.fillText(sound.slice(0, 6), 6, y + laneH / 2 + 3);
+      if (part) {
+        ctx.fillStyle = part.color;
+        ctx.fillRect(0, y, 3, laneH - 1);
+      }
     });
 
     ctx.fillStyle = '#fff';
@@ -339,22 +364,26 @@ export class PianoRollRenderer {
   }
 
   private drawLegend(ctx: CanvasRenderingContext2D, W: number, notes: NoteEvent[]) {
-    const sounds = new Map<string, string>();
-    for (const n of notes) if (!sounds.has(n.sound)) sounds.set(n.sound, n.color);
+    const parts = new Map<string, { name: string; color: string; order: number }>();
+    for (const { part, sound, color } of notes) {
+      const id = part?.id ?? sound;
+      if (!parts.has(id)) parts.set(id, part ?? { name: sound, color, order: 0 });
+    }
+    const shown = [...parts.values()].sort((a, b) => (a.order === b.order ? 0 : a.order - b.order));
     ctx.font = '11px system-ui, sans-serif';
     let x = W - 8;
-    for (const [s, c] of [...sounds].reverse()) {
-      const tw = ctx.measureText(s).width;
+    for (const { name, color } of shown.reverse()) {
+      const tw = ctx.measureText(name).width;
       x -= tw + 22;
       ctx.fillStyle = 'rgba(0,0,0,0.55)';
       roundRect(ctx, x, 6, tw + 18, 18, 9);
       ctx.fill();
-      ctx.fillStyle = c;
+      ctx.fillStyle = color;
       ctx.beginPath();
       ctx.arc(x + 9, 15, 4, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#ddd';
-      ctx.fillText(s, x + 16, 19);
+      ctx.fillText(name, x + 16, 19);
     }
   }
 }

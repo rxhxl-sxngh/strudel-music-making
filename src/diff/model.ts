@@ -15,13 +15,19 @@ export interface Note {
   key: string;
   at: number;
   name: string;
+  /** What it is matched and grouped by. Unlike the name, two layers never share it. */
+  lane: string;
   midi: number | null;
   /** Everything else that shapes the note, for spotting altered ones. */
   props: Record<string, string | number>;
   hap: Hap;
 }
 
-export type Identify = (hap: Hap) => { name: string; midi: number | null };
+/**
+ * What a note is called and which lane it is on; without a lane, the name is it.
+ * `sound` is for lanes that don't stand for one sound: it is then a setting like any other.
+ */
+export type Identify = (hap: Hap) => { name: string; lane?: string; midi: number | null; sound?: string };
 
 export interface Altered {
   note: Note;
@@ -48,13 +54,14 @@ const IDENTITY = new Set(['s', 'sound', 'bank', 'note', 'freq', 'color']);
 const TYPED_AS: Record<string, string> = { cutoff: 'lpf', resonance: 'lpq', hcutoff: 'hpf', hresonance: 'hpq', bandf: 'bpf', bandq: 'bpq' };
 
 export function noteKey(hap: Hap, identify: Identify): string {
-  const { name, midi } = identify(hap);
-  return `${round(hap.whole!.begin.valueOf()).toFixed(4)}|${name}|${midi === null ? '' : round(midi)}`;
+  const { name, lane = name, midi } = identify(hap);
+  return `${round(hap.whole!.begin.valueOf()).toFixed(4)}|${lane}|${midi === null ? '' : round(midi)}`;
 }
 
-function propsOf(hap: Hap, midi: number | null): Note['props'] {
+function propsOf(hap: Hap, midi: number | null, sound?: string): Note['props'] {
   const { begin, end } = hap.whole!;
   const props: Note['props'] = { length: round(end.valueOf() - begin.valueOf()) };
+  if (sound !== undefined) props.sound = sound;
   if (hap.value && typeof hap.value === 'object') {
     for (const [k, v] of Object.entries(hap.value)) {
       // For synths `n` is already the pitch; for samples it picks the variant.
@@ -73,8 +80,8 @@ export function notesOf(pattern: { queryArc(a: number, b: number): Hap[] }, from
     .queryArc(from, to)
     .filter((h) => h.whole && h.hasOnset())
     .map((hap) => {
-      const { name, midi } = identify(hap);
-      return { key: noteKey(hap, identify), at: hap.whole!.begin.valueOf(), name, midi, props: propsOf(hap, midi), hap };
+      const { name, lane = name, midi, sound } = identify(hap);
+      return { key: noteKey(hap, identify), at: hap.whole!.begin.valueOf(), name, lane, midi, props: propsOf(hap, midi, sound), hap };
     });
 }
 
@@ -154,11 +161,11 @@ export interface Row {
 
 const show = (v: string | number | undefined) => (v === undefined ? 'unset' : String(v));
 
-/** One line per sound, like the lines of a `git diff`. */
+/** One line per lane, like the lines of a `git diff`. */
 export function summarize(diff: Diff, pitchName: (midi: number) => string): Row[] {
   const rows = new Map<string, Row & { pitches: Set<string>; details: Set<string> }>();
   const row = (kind: Row['kind'], n: Note) => {
-    const id = `${kind}|${n.name}`;
+    const id = `${kind}|${n.lane}`;
     let r = rows.get(id);
     if (!r) rows.set(id, (r = { kind, name: n.name, count: 0, detail: '', pitches: new Set(), details: new Set() }));
     r.count++;

@@ -120,6 +120,8 @@ interface HapLike {
 export interface SoundColorsHost {
   /** The colour the stage gives an event. */
   colorOf(hap: { value: any }): string;
+  /** The colour of a sound that hasn't been played yet; null when the code around it doesn't tell the sound. */
+  guessColor(guess: SoundGuess | null, code: string, at: number): string | null;
   /** Eval-time "start:end" id of the token now at this range, if it was in the code that last ran. */
   idAt(from: number, to: number): string | undefined;
 }
@@ -149,8 +151,7 @@ export class SoundColors {
     const token = code.slice(from, to);
     const hap = this.played(token, from, to, cycle);
     if (hap) return this.host.colorOf(hap);
-    const guess = guessSound(code, quote, token);
-    return guess && this.host.colorOf({ value: guess });
+    return this.host.guessColor(guessSound(code, quote, token), code, quote);
   }
 
   private played(token: string, from: number, to: number, cycle: number): HapLike | undefined {

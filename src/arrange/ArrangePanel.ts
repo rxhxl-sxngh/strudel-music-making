@@ -36,6 +36,8 @@ export interface ArrangeHost {
   getCode(): string;
   setCode(code: string): void;
   evaluate(): void;
+  /** The colour the rest of the app gives the block that this event came from. */
+  blockColor(hap: Hap): string | undefined;
 }
 
 const mod = (a: number, n: number) => ((a % n) + n) % n;
@@ -59,6 +61,9 @@ export class ArrangePanel {
   private state: Saved;
   private layers: Layer[] = [];
   private pending: Layer[] = [];
+  /** Colour of each row, by layer key. */
+  private colors = new Map<string, string>();
+  private samples = new Map<string, Hap>();
   private segments: Segment[] = [{ from: 0, bar: 0, lo: 0, hi: 1 }];
   private loopSection: number | null = null;
   private grid = el('div', 'arr-grid');
@@ -90,6 +95,7 @@ export class ArrangePanel {
     // Wrap Strudel's own .p once, not the wrapper from the previous evaluation.
     const original = (originalP ??= Pattern.prototype.p);
     const pending: Layer[] = (this.pending = []);
+    this.samples.clear();
     const seen = new Map<string, number>();
     const self = this;
     Pattern.prototype.p = function (this: any, id: unknown) {
@@ -106,6 +112,7 @@ export class ArrangePanel {
       seen.set(base, n);
       const key = n > 1 ? `${base} ${n}` : base;
       pending.push({ key, label: key, role: guessRole(base, haps), density: haps.length / 4 });
+      if (haps.length) self.samples.set(key, haps[0]);
       const masked = this.filterHaps((h: Hap) => self.plays(key, (h.whole ?? h.part).begin.valueOf()));
       return original.call(masked, id);
     };
@@ -113,6 +120,11 @@ export class ArrangePanel {
 
   afterEval = () => {
     this.layers = this.pending;
+    this.colors.clear();
+    for (const [key, hap] of this.samples) {
+      const color = this.host.blockColor(hap);
+      if (color) this.colors.set(key, color);
+    }
     for (const layer of this.layers) if (!this.state.cells[layer.key]) this.fillFromTemplate(layer);
     this.save();
     this.render();
@@ -339,13 +351,17 @@ export class ArrangePanel {
     }
     for (const layer of this.layers) {
       const head = el('div', 'arr-rowhead');
-      head.append(el('span', 'arr-layer', layer.label), el('span', `role role-${layer.role}`, roleLabels[layer.role]));
+      const role = el('span', `role role-${layer.role}`, roleLabels[layer.role]);
+      const color = this.colors.get(layer.key);
+      if (color) role.style.setProperty('--role', color);
+      head.append(el('span', 'arr-layer', layer.label), role);
       this.grid.append(head);
       const row = cells[layer.key] ?? [];
       sections.forEach((_, i) => {
         const on = row[i] ?? true;
         const cell = el('button', `arr-cell role-${layer.role}`);
         cell.classList.toggle('on', on);
+        if (color) cell.style.setProperty('--role', color);
         cell.setAttribute('aria-pressed', String(on));
         cell.title = `${layer.label} in ${sections[i].name}: ${on ? 'playing' : 'silent'}`;
         cell.addEventListener('click', () => {

@@ -33,6 +33,8 @@ export interface EditDiffOptions {
   container: HTMLElement;
   hits: HitList;
   identify: Identify;
+  /** Width of the names at the left edge of the view, which the card must not cover. */
+  labelsWidth: () => number;
   pitchName: (midi: number) => string;
   /** The ghosts are gone, so lanes that only they used can go too. */
   onGhostsGone: () => void;
@@ -57,6 +59,7 @@ export class EditDiff {
   private marks = new Map<string, 'added' | 'altered'>();
   /** When lanes only removed notes used can go: once the last of the old version has scrolled away. */
   private dropLanesAfter: number | null = null;
+  private labels = 0;
   private keys = new WeakMap<Hap, string>();
 
   constructor(private opts: EditDiffOptions) {
@@ -109,8 +112,8 @@ export class EditDiff {
     this.ghosts = new Set(diff.removed.map((n) => n.hap));
     for (const a of diff.altered) this.marks.set(a.note.key, 'altered');
     for (const n of diff.added) this.marks.set(n.key, 'added');
-    const playing = new Set(notesOf(pattern, this.from, until, identify).map((n) => n.name));
-    if (diff.removed.some((n) => !playing.has(n.name))) this.dropLanesAfter = this.from;
+    const playing = new Set(notesOf(pattern, this.from, until, identify).map((n) => n.lane));
+    if (diff.removed.some((n) => !playing.has(n.lane))) this.dropLanesAfter = this.from;
     this.renderCard(diff, b.cps, host.cps());
   }
 
@@ -122,6 +125,7 @@ export class EditDiff {
   /** Adds ghosts and marks to a view. */
   wrap(paint: Painter): Painter {
     return (ctx, time, haps, drawTime) => {
+      this.clearOfLabels();
       if (this.dropLanesAfter !== null && time > this.dropLanesAfter + Math.abs(drawTime[0]) + 1) {
         this.dropLanesAfter = null;
         this.opts.onGhostsGone();
@@ -142,6 +146,14 @@ export class EditDiff {
       // A ghost has no code behind it any more, so it can't be hovered or clicked.
       if (ghosts.length) this.opts.hits.remove((hap) => this.ghosts.has(hap));
     };
+  }
+
+  /** Keeps the card beside the lane names of whatever view is showing. */
+  private clearOfLabels() {
+    const width = Math.ceil(this.opts.labelsWidth());
+    if (width === this.labels) return;
+    this.labels = width;
+    this.card.style.setProperty('--labels', `${width}px`);
   }
 
   private clear() {
@@ -239,7 +251,7 @@ export class EditDiff {
       if (r.detail) li.append(el('span', 'detail', r.detail));
       list.append(li);
     }
-    if (rows.length > MAX_ROWS) list.append(el('li', 'more', `and ${rows.length - MAX_ROWS} more sounds`));
+    if (rows.length > MAX_ROWS) list.append(el('li', 'more', `and ${rows.length - MAX_ROWS} more`));
     const tempo = Math.abs(cpsAfter - cpsBefore) > 1e-6;
     if (tempo) {
       const perMin = (cps: number) => Math.round(cps * 600) / 10;
@@ -258,7 +270,8 @@ export class EditDiff {
     else if (diff.to - diff.from > 1) note = `You will hear it ${wait <= 0 ? 'later in this loop' : wait === 1 ? 'in the next loop' : `${wait} loops from now`}.`;
     this.card.replaceChildren(head, list, el('p', 'edit-diff-note', note));
     // On a phone the stage is too small for the whole list; a tap opens it.
-    this.card.classList.toggle('folded', this.opts.container.clientHeight < 220);
+    const { clientWidth, clientHeight } = this.opts.container;
+    this.card.classList.toggle('folded', clientHeight < 220 || clientWidth < 480);
     this.card.hidden = false;
   }
 }

@@ -25,6 +25,8 @@ export interface TakesHost {
   setCode(code: string): void;
   evaluate(): void;
   isPlaying(): boolean;
+  /** The row and colour an event has on the stage. */
+  look(hap: Hap): { row: string; color: string };
 }
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
@@ -33,12 +35,6 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
   if (text !== undefined) e.textContent = text;
   return e;
 };
-
-function hue(name: string): number {
-  let h = 0;
-  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
-  return (h * 137.508) % 360;
-}
 
 /** Lines added and removed between two versions, ignoring order. */
 export function lineDiff(before: string, after: string): { added: number; removed: number } {
@@ -56,8 +52,8 @@ export function lineDiff(before: string, after: string): { added: number; remove
   return { added, removed };
 }
 
-/** A tiny punchcard of the first two bars: one row per sound. */
-function thumbnail(pattern: any): string {
+/** A tiny punchcard of the first two bars, with the rows and colours of the stage. */
+function thumbnail(pattern: any, look: TakesHost['look']): string {
   const c = document.createElement('canvas');
   c.width = 160;
   c.height = 44;
@@ -70,19 +66,19 @@ function thumbnail(pattern: any): string {
   } catch {
     return c.toDataURL();
   }
-  const name = (h: Hap) => String(h.value?.s ?? (h.value?.note !== undefined ? 'note' : 'x'));
-  const rows = [...new Set(haps.map(name))];
+  const looks = haps.map(look);
+  const rows = [...new Set(looks.map((l) => l.row))];
   const rowH = c.height / Math.max(rows.length, 1);
   ctx.fillStyle = 'rgba(255,255,255,0.12)';
   ctx.fillRect(c.width / 2, 0, 1, c.height);
-  for (const h of haps) {
+  haps.forEach((h, i) => {
     const span = h.whole ?? h.part;
     const x0 = (span.begin.valueOf() / 2) * c.width;
     const x1 = (span.end.valueOf() / 2) * c.width;
-    const r = rows.indexOf(name(h));
-    ctx.fillStyle = typeof h.value?.color === 'string' ? h.value.color : `hsl(${hue(name(h))} 85% 62%)`;
+    const r = rows.indexOf(looks[i].row);
+    ctx.fillStyle = looks[i].color;
     ctx.fillRect(x0 + 0.5, r * rowH + rowH * 0.15, Math.max(x1 - x0 - 1, 1.5), Math.max(rowH * 0.7, 1));
-  }
+  });
   return c.toDataURL();
 }
 
@@ -138,7 +134,7 @@ export class TakesPanel {
     const isCode = (l: string) => l.trim() && !l.trim().startsWith('//');
     const lines = code.split('\n');
     const summary = (lines.find((l) => isCode(l) && !before.has(l.trim())) ?? lines.find(isCode) ?? '').trim();
-    this.takes.unshift({ id: Date.now(), time: Date.now(), code, thumb: thumbnail(pattern), added, removed, summary });
+    this.takes.unshift({ id: Date.now(), time: Date.now(), code, thumb: thumbnail(pattern, this.host.look), added, removed, summary });
     this.trim();
     this.save();
     this.render();

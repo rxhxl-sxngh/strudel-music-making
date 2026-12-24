@@ -69,3 +69,12 @@ test('settings are listed under the name people type', () => {
   const d = compare(s(m('bd')).lpf(600), s(m('bd')).lpf(1200));
   assert.deepEqual(d.altered[0].changes, { lpf: [600, 1200] });
 });
+
+test('a layer that swaps its synth keeps its notes, and same-named layers stay apart', () => {
+  const inLane = (lane: string) => (hap: any) => ({ name: 'melody', lane, midi: hap.value.note, sound: hap.value.s });
+  const notes = (sound: string, lane: string) => notesOf(note(m('60 62')).s(sound), 0, LOOKAHEAD, inLane(lane));
+  const swapped = diffNotes(notes('sawtooth', 'a'), notes('square', 'a'), 0);
+  assert.equal(swapped.added.length + swapped.removed.length, 0);
+  assert.deepEqual(summarize(swapped, String), [{ kind: 'altered', name: 'melody', count: 2, detail: 'sound sawtooth → square' }]);
+  assert.equal(diffNotes(notes('square', 'a'), notes('square', 'b'), 0).kept, 0);
+});

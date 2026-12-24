@@ -38,12 +38,16 @@ and `panel.editPattern(pattern)` from yours instead.
 ## How it works and its limits
 
 - Strudel tags every event with the source offsets of the mini-notation strings
-  that made it. The panel maps those offsets to the part they fall in. Events
-  with no mini-notation string at all (e.g. `note(60)` with no `.s("...")`)
-  can't be traced and are grouped under an **other** row.
+  that made it. The panel maps those offsets to the part they fall in.
+- Labelled blocks are also tagged directly: call `panel.tagLabels(Pattern.prototype)`
+  in `beforeEval` after `prepare`. Then `$: riff.fast(2)` is traced even though its
+  string is somewhere else. Without that, and for parts of a `stack(...)`, events with
+  no string in their part (e.g. `note(60)`) are grouped under an **other** row.
+- `trackOf(hap)` gives an event's track: the lane and colour every view uses. A track
+  outlives edits. It is matched by label or name, else by how alike the code is.
 - Mute/solo filters events in `editPattern`, so the editor's highlighting also
   stops for silenced parts.
 - Parts muted in code (`_name:`) are shown greyed out; Strudel already drops them.
 - Code that is neither `$:` blocks nor a top-level `stack(...)` shows no layers.
 
-Tests: `node --test src/layers/parseLayers.test.ts` (Node 22.18+).
+Tests: `node --test src/layers/*.test.ts` (Node 22.18+).
