@@ -8,6 +8,8 @@ import { planMove } from '../chords/insert.ts';
 import { keyOfCode } from '../key/songKey.ts';
 import { questCode, quests } from '../quests/quests.ts';
 import { applyPlan } from '../sounds/insert.ts';
+import { applyChanges, applyForm } from '../songmap/edit.ts';
+import { forms } from '../songmap/forms.ts';
 import { starterCode, starters } from '../starters/starters.ts';
 import { cardFor } from './cards.ts';
 import { layerHelp, layerSpots } from './layerHelp.ts';
@@ -75,6 +77,18 @@ test('an added call goes before the mask that lays the song out', () => {
   const code = starterCode(starters[0]).replace('.gain(.7)', '.gain(.7)\n  .mask("<0!8 1!8>")');
   const out = applyPlan(code, helpFor(code, 'drums').tries[0].plan);
   assert.match(out, /\.swing\(4\)\n {2}\.mask\("<0!8 1!8>"\)\n/);
+});
+
+test('a starter keeps its help once the timeline has laid it out', () => {
+  for (const s of starters) {
+    const code = starterCode(s);
+    const laidOut = applyChanges(code, applyForm(code, forms[0])!);
+    for (const { label } of s.layers) {
+      const [before, after] = [helpFor(code, label), helpFor(laidOut, label)];
+      assert.ok(before.tries.length);
+      assert.deepEqual([after.notes, after.tries.length], [before.notes, before.tries.length]);
+    }
+  }
 });
 
 test('a song of your own gets the general part', () => {

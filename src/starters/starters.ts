@@ -391,6 +391,7 @@ export const isStarterCode = (code: string) => starters.some((s) => starterCode(
 
 /** The starter a song began as, going by its first line, which survives edits, a new key and a shared link. */
 export function starterOf(code: string): Starter | undefined {
-  const name = /^\s*\/\/ (.+?) starter\b/.exec(code)?.[1];
+  // The timeline puts its line with the sections first.
+  const name = /^\s*(?:\/\/ song:.*\s*)?\/\/ (.+?) starter\b/.exec(code)?.[1];
   return starters.find((s) => s.name === name);
 }
