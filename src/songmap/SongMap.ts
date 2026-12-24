@@ -108,6 +108,7 @@ export class SongMap {
   private unmark: number | undefined;
   private editTimer: number | undefined;
   private onBar = false;
+  private barShown = -1;
 
   private toggle = el('button', 'sm-toggle');
   private where = el('span', 'sm-where');
@@ -500,10 +501,10 @@ export class SongMap {
 
   private arrowKeys(e: KeyboardEvent, row: HTMLElement) {
     const by = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-    if (!by) return;
+    if (!by && e.key !== 'Home' && e.key !== 'End') return;
     const all = [...row.querySelectorAll<HTMLElement>('.sm-block')];
     const i = all.indexOf(document.activeElement as HTMLElement);
-    const next = all[i + by];
+    const next = e.key === 'Home' ? all[0] : e.key === 'End' ? all[all.length - 1] : all[i + by];
     if (i < 0 || !next) return;
     e.preventDefault();
     next.focus();
@@ -578,11 +579,21 @@ export class SongMap {
     ruler.addEventListener('pointerleave', () => this.hoverLine.classList.remove('show'));
     ruler.addEventListener('click', (e) => this.jump(barAt(e)));
     ruler.addEventListener('keydown', (e) => {
-      const by = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-      if (!by || !this.song) return;
+      if (!this.song) return;
+      const { bars } = this.song;
+      const at = Math.floor(this.position());
+      const to = { ArrowRight: at + 1, ArrowUp: at + 1, ArrowLeft: at - 1, ArrowDown: at - 1, Home: 0, End: bars - 1 }[e.key];
+      if (to === undefined) return;
       e.preventDefault();
-      this.jump((Math.floor(this.position()) + by + this.song.bars) % this.song.bars);
+      const bar = (to + bars) % bars;
+      this.showBar(bar);
+      this.jump(bar);
     });
+  }
+
+  private showBar(bar: number) {
+    this.ruler.setAttribute('aria-valuenow', String(bar + 1));
+    this.ruler.setAttribute('aria-valuetext', `bar ${bar + 1} of ${this.song?.bars}`);
   }
 
   private jump(bar: number) {
@@ -592,6 +603,7 @@ export class SongMap {
   private fillRuler(song: Song) {
     this.ruler.replaceChildren();
     this.ruler.setAttribute('aria-valuemax', String(song.bars));
+    this.showBar(Math.floor(this.position()));
     let last = -Infinity;
     for (const s of song.sections) {
       // Leave out numbers that would run into each other.
@@ -645,7 +657,8 @@ export class SongMap {
         song.form === 'song'
           ? `${section.name} · bar ${bar - Math.floor(section.from) + 1} of ${Math.ceil(section.to - section.from)}`
           : `Bar ${bar + 1} of ${song.bars}`;
-      this.ruler.setAttribute('aria-valuenow', String(bar + 1));
+      // While it has the focus, a screen reader would call out every bar that goes by.
+      if (bar !== this.barShown && document.activeElement !== this.ruler) this.showBar((this.barShown = bar));
     }
     if (this.where.textContent !== where) this.where.textContent = where;
     const length = this.lengthText(song);

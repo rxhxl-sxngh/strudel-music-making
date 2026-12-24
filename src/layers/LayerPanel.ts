@@ -82,6 +82,7 @@ export class LayerPanel {
   ) {
     this.root = document.createElement('section');
     this.root.className = 'layer-panel';
+    this.root.setAttribute('aria-label', 'Layers of the song');
     this.root.innerHTML = `
       <header class="layer-panel__header">
         <h2>Layers</h2>
@@ -268,7 +269,11 @@ export class LayerPanel {
     for (const k of [...this.soloed]) if (!keys.has(k)) this.soloed.delete(k);
     this.rows = this.layers.map((layer, i) => this.makeRow(layer.key, layer, trackColor(this.tracks[i])));
     if (this.layers.length) this.rows.push(this.makeRow(OTHER_KEY, null, trackColor(otherTrack)));
+    // Playing changed code makes the rows anew; stay on the button that was in use.
+    const buttons = () => [...this.listEl.querySelectorAll<HTMLElement>('button')];
+    const at = buttons().indexOf(document.activeElement as HTMLElement);
     this.listEl.replaceChildren(...this.rows.map((r) => r.el));
+    if (at >= 0) buttons()[at]?.focus({ preventScroll: true });
     this.emptyEl.hidden = this.layers.length > 0;
     this.refreshButtons();
   }
@@ -280,7 +285,7 @@ export class LayerPanel {
     el.style.setProperty('--layer-color', color);
     el.innerHTML = `
       <span class="layer-panel__swatch"></span>
-      <span class="layer-panel__name"></span>
+      <button type="button" class="layer-panel__name"></button>
       <button type="button" class="layer-panel__btn layer-panel__mute" title="Mute">M</button>
       <button type="button" class="layer-panel__btn layer-panel__solo" title="Solo">S</button>
       <span class="layer-panel__meter"><span class="layer-panel__meter-fill"></span></span>`;
@@ -296,12 +301,17 @@ export class LayerPanel {
       }
     } else {
       nameEl.textContent = 'other';
+      // There is no code to go to.
+      nameEl.setAttribute('disabled', '');
       nameEl.title = 'Events with no mini-notation string, so they cannot be traced to a layer (e.g. note(60))';
       el.classList.add('is-other');
       el.hidden = !this.sawOther;
     }
     const muteBtn = el.querySelector<HTMLButtonElement>('.layer-panel__mute')!;
     const soloBtn = el.querySelector<HTMLButtonElement>('.layer-panel__solo')!;
+    const name = nameEl.textContent;
+    muteBtn.setAttribute('aria-label', `Mute ${name}`);
+    soloBtn.setAttribute('aria-label', `Hear ${name} alone`);
     muteBtn.addEventListener('click', () => this.toggleMute(key));
     soloBtn.addEventListener('click', () => this.toggleSolo(key));
     return {

@@ -1,3 +1,4 @@
+import { calm } from '../access/motion';
 import { HitList, StageHover, type CodeLink, type LinkHap } from '../codelink';
 import { bindHarmonyButton, harmonyLegend, type Harmony } from '../harmony';
 import { shortName, trackColor, type HapLike, type LayerPanel } from '../layers';
@@ -109,12 +110,18 @@ export class StageMode implements FilmSource {
   private roles: Record<Role, number> = { drums: 0, bass: 0, chords: 0, melody: 0, texture: 0 };
   private chips: Chip[] = [];
   private pointedLayer: string | null = null;
-  private calm = matchMedia('(prefers-reduced-motion: reduce)');
+  private calm = calm;
+  private opener: HTMLElement | null = null;
 
   constructor(private opts: StageModeOptions) {
     this.root.className = 'stage-mode';
     this.root.hidden = true;
+    this.root.setAttribute('role', 'region');
+    this.root.setAttribute('aria-label', 'Stage');
+    this.root.tabIndex = -1;
     this.canvas.className = 'stage-mode-canvas';
+    this.canvas.setAttribute('role', 'img');
+    this.canvas.setAttribute('aria-label', 'The song, drawn as it plays');
     this.chipsEl.className = 'sm-chips';
     this.hintEl.className = 'sm-hint';
     this.errorEl.className = 'sm-error';
@@ -165,7 +172,9 @@ export class StageMode implements FilmSource {
   enter() {
     if (this.open) return;
     this.open = true;
+    this.opener = document.activeElement as HTMLElement | null;
     this.root.hidden = false;
+    this.root.focus({ preventScroll: true });
     document.body.classList.add('stage-mode-on');
     this.showCode(this.codeShown);
     this.buildChips();
@@ -195,6 +204,10 @@ export class StageMode implements FilmSource {
     this.root.hidden = true;
     this.root.classList.remove('is-idle');
     document.body.classList.remove('stage-mode-on', 'stage-mode-code');
+    // The button is back on the page, unless it is in the More menu, which has closed.
+    const back = [this.opener, document.getElementById('more')].find((b) => b?.offsetParent);
+    back?.focus({ preventScroll: true });
+    this.opener = null;
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
   }
 

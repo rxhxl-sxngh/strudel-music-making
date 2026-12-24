@@ -176,7 +176,7 @@ export class ChordPanel {
       this.scaleRow,
       this.cards,
       this.about,
-      el('h4', 'chd-head', 'A progression is a loop over chords. Start from one of these, or add chords with +'),
+      el('h3', 'chd-head', 'A progression is a loop over chords. Start from one of these, or add chords with +'),
       this.presets,
       this.loopRow,
       options,

@@ -1,3 +1,4 @@
+import { calm } from '../access/motion';
 import { evaluate } from '@strudel/core';
 import { transpiler } from '@strudel/transpiler';
 import { starters, starterCode, type Starter, type StarterRole } from './starters';
@@ -99,6 +100,7 @@ class Preview {
   }
 
   play() {
+    if (calm.matches) return;
     cancelAnimationFrame(this.raf);
     this.start = performance.now();
     const secondsPerBar = (60 / this.s.bpm) * 4;

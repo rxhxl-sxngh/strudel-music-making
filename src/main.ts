@@ -19,6 +19,11 @@ import {
   webaudioOutput,
 } from '@strudel/webaudio';
 import './touch.css';
+import './access/access.css';
+import './access/announce';
+import { calm } from './access/motion';
+import { describeEditor } from './access/editor';
+import { arrowTabs } from './access/tabs';
 import { ensureMaster, setOrbitLevel, unlockAudioOnGesture } from './audio/output';
 import { preloadCode, preloadHaps, soundsIn } from './audio/preload';
 import { GapFiller } from './drawGaps';
@@ -49,7 +54,7 @@ import { CodeLink, StageHover, type LinkHap } from './codelink';
 import { valueToMidi, midiToName } from './pianoroll/pitch';
 import { LayerPanel, shortName, trackColor } from './layers';
 import { QuestPanel } from './quests/QuestPanel';
-import { Harmony, bindHarmonyButton, harmonyLegend } from './harmony';
+import { Harmony, bindHarmonyButton, drawToneMarks, harmonyLegend } from './harmony';
 import type { StageMode } from './stagemode';
 import { previewHaps } from './stagemode/preview';
 import { loadLater } from './loadLater';
@@ -123,8 +128,10 @@ resizeCanvas();
 
 // ---- visual mode
 
-let visualMode = (localStorage.getItem(STORAGE_VISUAL) as VisualMode) || 'tracks';
-if (!visualModes.some((m) => m.id === visualMode)) visualMode = 'tracks';
+// In Orbit the notes stand still and only the hand moves, for people who asked their device for less motion.
+const firstVisual: VisualMode = calm.matches ? 'orbit' : 'tracks';
+let visualMode = (localStorage.getItem(STORAGE_VISUAL) as VisualMode) || firstVisual;
+if (!visualModes.some((m) => m.id === visualMode)) visualMode = firstVisual;
 for (const mode of visualModes) visualSelect.add(new Option(mode.label, mode.id, false, mode.id === visualMode));
 visualSelect.addEventListener('change', () => {
   visualMode = visualSelect.value as VisualMode;
@@ -134,7 +141,8 @@ visualSelect.addEventListener('change', () => {
 // ---- status
 
 function setStatus(text: string, kind: 'idle' | 'playing' | 'error' = 'idle') {
-  statusEl.textContent = text;
+  // Writing the same text again would make screen readers say it again.
+  if (statusEl.textContent !== text) statusEl.textContent = text;
   statusEl.className = `status ${kind === 'idle' ? '' : kind}`;
 }
 
@@ -439,7 +447,11 @@ const editDiff = new EditDiff({
   pitchName: midiToName,
   onGhostsGone: () => resetVisualState(),
 });
-const defaultPainter = editDiff.wrap(createDefaultPainter(() => visualMode));
+const paintSong = createDefaultPainter(() => visualMode);
+const defaultPainter = editDiff.wrap((ctx, time, haps, drawTime) => {
+  paintSong(ctx, time, haps, drawTime);
+  if (harmony.enabled) drawToneMarks(ctx, stageHits.shapes(), (hap) => harmony.toneOf(hap)?.tone, labelColumn.width * (window.devicePixelRatio || 1));
+});
 
 /** For panels that write into the code at the cursor. */
 const insertHost = {
@@ -597,9 +609,12 @@ if (opened && 'song' in opened) {
   quests.songReplaced(true);
   songKey.songReplaced();
 }
+// Narrow screens, and pages zoomed in to read them: wrap long lines instead of making people scroll sideways.
+const wrapLines = () => editor.changeSetting('isLineWrappingEnabled', isTouch || !!phoneLayout?.matches);
+wrapLines();
+phoneLayout?.addEventListener('change', wrapLines);
+describeEditor(editor.editor);
 if (isTouch) {
-  // Phone screens are narrow: wrap long lines instead of making people scroll sideways.
-  editor.changeSetting('isLineWrappingEnabled', true);
   editor.changeSetting('fontSize', 16);
   $('stage-hint-text').textContent = 'Tap ▶ Play to start';
 }
@@ -744,12 +759,14 @@ const allTools = $<HTMLButtonElement>('all-tools');
 const extraTabs = tabs.filter((t) => 'extra' in t.dataset);
 const extraTools = extraTabs.map((t) => t.dataset.tab!);
 const savedTools = localStorage.getItem(STORAGE_TOOLS)?.split(' ') ?? (returning ? extraTools : []);
+const tabsChanged = arrowTabs(tabs);
 function showTools(names: string[]) {
   for (const t of extraTabs) t.hidden = !names.includes(t.dataset.tab!);
   const all = extraTabs.every((t) => !t.hidden);
   allTools.textContent = all ? 'Fewer' : 'All tools';
   allTools.title = all ? 'Keep only the tools you need to begin with' : 'Show every tool this app has';
   localStorage.setItem(STORAGE_TOOLS, names.join(' '));
+  tabsChanged();
 }
 const shownTools = () => extraTabs.filter((t) => !t.hidden).map((t) => t.dataset.tab!);
 allTools.addEventListener('click', () => {
@@ -773,6 +790,7 @@ function collapseDock() {
   dockEl.classList.add('collapsed');
   dockBody.replaceChildren();
   for (const t of tabs) t.setAttribute('aria-selected', 'false');
+  tabsChanged();
   updateQuestState();
 }
 function closeTool() {
@@ -789,6 +807,8 @@ function showTab(name: string) {
   dockBody.replaceChildren(panels[name]);
   fillPanel.get(panels[name])?.();
   for (const t of tabs) t.setAttribute('aria-selected', String(t.dataset.tab === name));
+  dockBody.setAttribute('aria-labelledby', tabs.find((t) => t.dataset.tab === name)!.id);
+  tabsChanged();
   updateQuestState();
 }
 for (const t of tabs) {

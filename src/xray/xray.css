@@ -41,6 +41,9 @@
   background: none;
   color: var(--ui-muted);
   cursor: pointer;
+  min-width: 24px;
+  min-height: 24px;
+  margin: -4px 0 -4px -6px;
   padding: 0 2px;
   font-size: 12px;
 }

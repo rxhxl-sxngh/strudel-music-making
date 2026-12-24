@@ -138,6 +138,7 @@
 }
 
 .chd-card .chd-add {
+  min-height: 24px;
   padding: 1px 0 3px;
   border-top: 1px solid var(--ui-border);
   font-size: 14px;

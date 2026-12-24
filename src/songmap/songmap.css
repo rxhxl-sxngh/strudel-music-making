@@ -112,7 +112,9 @@ button.sm-label::before {
 
 .sm-ruler {
   position: relative;
-  height: 15px;
+  height: 24px;
+  margin-top: -5px;
+  padding-top: 7px;
   cursor: pointer;
   color: var(--ui-muted);
   font-size: 10px;

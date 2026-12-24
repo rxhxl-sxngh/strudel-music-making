@@ -27,8 +27,13 @@ export interface Track {
 
 type Hsl = [number, number, number];
 
-/** Checked for colour-blind separation between neighbours on the stage's dark background. */
-const PALETTE: Hsl[] = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'].map(hexToHsl);
+/**
+ * They differ in lightness as well as in hue, so that with colour-blind eyes, too,
+ * any two can be told apart. tracks.test.ts measures that; the first five, which
+ * most songs get by with, are the furthest apart.
+ */
+export const COLORS = ['#338ced', '#cb5a1d', '#12d6aa', '#dfa20a', '#ec418c', '#7be04a', '#b0a8f5', '#f07a78'];
+const PALETTE: Hsl[] = COLORS.map(hexToHsl);
 
 /** Track for events that no layer claims, in code that does have layers. */
 export const otherTrack: Track = { id: -1, name: 'other', nameGuessed: true, order: 1e6, slot: -1, mixed: false, key: '', text: '' };

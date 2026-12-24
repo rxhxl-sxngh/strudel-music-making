@@ -1,3 +1,4 @@
+import { announce } from '../access/announce';
 import type { HitList } from '../codelink';
 import { diffNotes, isEdit, noteKey, notesOf, summarize, LOOKAHEAD, type Diff, type Identify, type Note } from './model';
 import './diff.css';
@@ -138,6 +139,7 @@ export class EditDiff {
         this.ghosts.clear();
         this.marks.clear();
         this.card.classList.add('folded');
+        this.card.querySelector('.edit-diff-head')?.setAttribute('aria-expanded', 'false');
         return paint(ctx, time, haps, drawTime);
       }
       const ghosts = diff.removed.filter((n) => n.at < time + drawTime[1]).map((n) => n.hap);
@@ -242,7 +244,16 @@ export class EditDiff {
       const n = diff[kind].length;
       if (n) head.append(el('b', kind, `${SIGNS[kind]}${n}`));
     }
-    head.addEventListener('click', () => this.card.classList.toggle('folded'));
+    const fold = (folded: boolean) => {
+      this.card.classList.toggle('folded', folded);
+      head.setAttribute('aria-expanded', String(!folded));
+    };
+    head.addEventListener('click', () => fold(!this.card.classList.contains('folded')));
+    const words = { added: 'new', removed: 'gone', altered: 'changed' };
+    const counts = (['added', 'removed', 'altered'] as const).filter((k) => diff[k].length).map((k) => `${diff[k].length} ${words[k]}`);
+    const said = `Your edit: ${counts.length ? `notes ${counts.join(', ')}` : 'no change to the notes'}`;
+    head.setAttribute('aria-label', said);
+    announce('edit', `${said}.`);
 
     const list = el('ul', 'edit-diff-rows');
     for (const r of rows.slice(0, MAX_ROWS)) {
@@ -271,7 +282,7 @@ export class EditDiff {
     this.card.replaceChildren(head, list, el('p', 'edit-diff-note', note));
     // On a phone the stage is too small for the whole list; a tap opens it.
     const { clientWidth, clientHeight } = this.opts.container;
-    this.card.classList.toggle('folded', clientHeight < 220 || clientWidth < 480);
+    fold(clientHeight < 220 || clientWidth < 480);
     this.card.hidden = false;
   }
 }

@@ -42,7 +42,7 @@
   display: flex;
   align-items: center;
   gap: 1px;
-  padding: 1px 2px 3px 6px;
+  padding: 0 1px 2px 6px;
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.045);
   transition: opacity 0.2s;
@@ -59,20 +59,31 @@
 }
 .layer-panel__name {
   max-width: 11em;
+  min-height: 0;
   margin-right: 2px;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: none;
+  color: inherit;
+  font: inherit;
   overflow: hidden;
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
 }
+.layer-panel__name:disabled {
+  opacity: 1;
+  cursor: default;
+}
 .layer-panel__name.is-guessed {
   font-style: italic;
   opacity: 0.85;
 }
 .layer-panel__btn {
-  width: 18px;
-  height: 18px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: 1px solid transparent;
   border-radius: 4px;
@@ -119,12 +130,15 @@
   transform: scaleX(0);
 }
 .layer-panel__row.is-silenced {
-  opacity: 0.35;
+  opacity: 0.6;
 }
 .layer-panel__row.is-silenced :is(.layer-panel__meter-fill, .layer-panel__swatch) {
   filter: grayscale(1);
 }
-.layer-panel__row.is-resting .layer-panel__name {
+.layer-panel__row.is-silenced .layer-panel__name {
+  text-decoration: line-through;
+}
+.layer-panel__row.is-resting:not(.is-silenced) .layer-panel__name {
   opacity: 0.6;
 }
 .layer-panel__empty {

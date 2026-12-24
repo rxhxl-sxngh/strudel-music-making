@@ -94,7 +94,10 @@ export class RhythmXray {
     toggle.addEventListener('click', () => {
       const collapsed = root.classList.toggle('collapsed');
       localStorage.setItem(STORAGE, collapsed ? 'collapsed' : 'open');
+      toggle.setAttribute('aria-expanded', String(!collapsed));
     });
+    toggle.setAttribute('aria-label', 'Rhythm x-ray');
+    toggle.setAttribute('aria-expanded', String(!root.classList.contains('collapsed')));
     const title = el('span', 'xray-title', 'Rhythm x-ray');
     title.title = 'How the "quoted pattern" at your cursor splits one bar';
     this.head.append(toggle, title, this.srcEl, this.metaEl, this.loopsEl);

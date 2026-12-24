@@ -259,6 +259,9 @@ Code layout:
   event (`hap.context.locations`), keeps them mapped through edits in a CodeMirror field, and
   takes over the editor's highlight hook. Painters report where they drew each event to its
   `HitList` so the stage can find the event under the pointer.
+- `src/access/` is for people who don't use a mouse, can't see the page or asked for less motion. `announce()` says a
+  change out loud that everybody else sees happen. Nothing may be told by colour alone, layer colours must pass the
+  colour-blindness test in `tracks.test.ts`, and `e2e/access.spec.ts` checks each part of the page for known barriers.
 - `src/harmony/` finds the key and sorts notes into home, settled, passing and tense (`tones.ts`
   is the pure rule). It recolours pitched notes through `hapColor` in `src/visuals.ts`.
 - `src/stagemode/` is Stage mode: `roles.ts` picks an instrument for each layer, `Scene.ts` draws

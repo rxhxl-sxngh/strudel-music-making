@@ -11,7 +11,7 @@
 }
 
 .shp p,
-.shp h4 {
+.shp h3 {
   margin: 0;
 }
 
@@ -111,6 +111,10 @@
   background: color-mix(in srgb, var(--tone) 22%, #222733);
 }
 
+.shp-step[aria-pressed='true'] small {
+  color: #c3cad8;
+}
+
 .shp-step b {
   font-weight: 600;
   white-space: nowrap;
@@ -125,7 +129,7 @@
   white-space: nowrap;
 }
 
-.shp-about h4 {
+.shp-about h3 {
   float: left;
   margin-right: 8px;
   font-size: 13px;

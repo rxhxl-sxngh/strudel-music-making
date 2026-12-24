@@ -19,6 +19,7 @@ export class Popover {
   ) {
     this.root.setAttribute('role', 'dialog');
     this.root.setAttribute('aria-label', label);
+    this.root.tabIndex = -1;
     this.root.hidden = true;
     document.body.append(this.root);
     addEventListener('resize', () => this.isOpen && this.place());
@@ -30,7 +31,6 @@ export class Popover {
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape' || !this.isOpen) return;
       this.close();
-      this.anchor.focus();
     });
   }
 
@@ -45,10 +45,16 @@ export class Popover {
     if (anchor) this.anchor = anchor;
     this.root.hidden = false;
     this.place();
+    // It sits at the end of the page, far from its button. But never take the focus from somebody typing.
+    const { activeElement } = document;
+    if (!activeElement || activeElement === document.body || this.anchor.contains(activeElement)) this.root.focus({ preventScroll: true });
   }
 
   close() {
+    const inside = this.root.contains(document.activeElement);
     this.root.hidden = true;
+    // Hiding what has the focus would send the keyboard back to the top of the page.
+    if (inside) (this.anchor.offsetParent ? this.anchor : this.more)?.focus({ preventScroll: true });
   }
 
   private place() {
