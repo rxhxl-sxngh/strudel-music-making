@@ -43,6 +43,7 @@ import { LayerPanel } from './layers';
 import { QuestPanel } from './quests/QuestPanel';
 import { Harmony, bindHarmonyButton, harmonyLegend } from './harmony';
 import { StageMode, previewHaps } from './stagemode';
+import { SongMap, seekTo } from './songmap';
 import { NumberScrub } from './scrub';
 import { SoundBrowser, loadSoundPacks } from './sounds';
 import { StarterPicker } from './starters/StarterPicker';
@@ -271,6 +272,7 @@ const editor = new StrudelMirror({
   editPattern: (pattern) => {
     editDiff.beforeSwap();
     const preview = previewHaps(pattern);
+    songMap.setPattern(pattern);
     // Mute/solo filters events but keeps painters, which travel in the query state.
     pattern = layerPanel.editPattern(pattern);
     resetVisualState(preview);
@@ -288,6 +290,7 @@ const editor = new StrudelMirror({
   beforeEval: (bag) => {
     ensureMaster();
     layerPanel.prepare(bag.code);
+    songMap.prepare(bag.code);
     arrange.beforeEval();
     quests.beforeEval();
   },
@@ -347,6 +350,31 @@ const stageHover: StageHover = new StageHover({
   labelOf: hapLabel,
   colorOf: (hap) => hapColor(hap as unknown as Hap),
 });
+
+// ---- song map: the sections written in the code, over time
+
+const songMap: SongMap = new SongMap(editor.editor, {
+  now: host.now,
+  cps: host.cps,
+  isPlaying: host.isPlaying,
+  getCode: () => editor.editor.state.doc.toString(),
+  colorOf: (hap) => hapColor(hap),
+  nameOf: trackName,
+  isSongMode: () => arrange.isOn,
+  openArrange: () => showTab('arrange'),
+  playFrom: (bar) => {
+    const { scheduler } = editor.repl as any;
+    const started = scheduler.started;
+    if (!started && share?.isUnplayed) return;
+    seekTo(scheduler, editor.drawer as any, bar);
+    if (started) return;
+    void editor.evaluate().finally(() => {
+      // Code that doesn't run must not leave the next Play starting mid-song.
+      if (!scheduler.started) seekTo(scheduler, editor.drawer as any, 0);
+    });
+  },
+});
+$('layers').before(songMap.root);
 
 // ---- stage mode: a fullscreen view where every layer plays its own visual
 

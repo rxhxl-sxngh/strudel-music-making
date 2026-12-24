@@ -15,6 +15,10 @@ sound in your pattern gets its own lane or ring, and hits light up as you hear t
   - **Tracks**: one lane per sound, scrolling past a playhead.
   - **Orbit**: one revolution per cycle, one ring per sound.
   - **Piano roll**: notes by pitch over time (Strudel's own piano roll).
+  - **Punchcard**: the current bar as a grid of sixteen slots, one row per sound, like a drum machine.
+  - **Spiral**: one turn is one loop, so the same moment of every loop lies on the same spoke. What
+    repeats lines up; what changes breaks the line.
+  - **Oscilloscope**: the sound wave itself, with the sounding notes below it.
   - **Off**.
 - If your code calls `.pianoroll()`, `.punchcard()`, `.scope()` and similar, the code
   takes over the canvas. Underscore versions such as `._punchcard()` draw inline in the editor.
@@ -57,11 +61,25 @@ to see the code behind it. Esc leaves.
 
 The key comes from the `.scale()` in your code, or is guessed from the notes if there is none.
 
+### The song map
+
+The strip under the visuals shows the whole song as blocks over time, read out of the code:
+`arrange(...)`, `"<verse!8 drop!8>".pick({...})`, `cat(...)`, `.mask("<0!8 1!8>")` and plain
+`<a b c d>` steps. The stripes in a block are the parts that play there.
+
+- Click a block to go to its code. Pointing at it outlines the code of every part involved.
+- Click the bar numbers to play from there. The beat carries on.
+- Open **Song map** to see each part on its own line, with what it plays in every step.
+- Sections take their names from the code (`arrange([8, verse], ...)`, or a comment after an entry),
+  or from a line like `// song: Intro 16, Build 8, Drop 16`, which Arrange adds when it writes into
+  the code. Without names they get letters, and the same letter means the same parts.
+- While stopped the map follows your typing. While playing it shows what you hear.
+
 ### Which code made that sound?
 
 - While music plays, the exact characters that made each sound glow in that sound's colour,
   the same colour it has on the stage, and pop on every hit.
-- Hover a note on the stage (Tracks, Orbit or Piano roll) to outline the code that made it.
+- Hover a note on the stage (in any view) to outline the code that made it.
   Click it to jump there.
 - Click a word inside a string in the code, like `sd` in `s("bd sd")`, to spotlight only the
   notes it makes. Press Esc, type, or click the stage to clear.
@@ -126,6 +144,9 @@ Code layout:
 - `src/touch.ts` says whether the device is touch-first. Phone layout rules are at the end of
   `src/style.css`.
 - `src/visuals.ts` holds the built-in visuals. Each is a painter `(ctx, time, haps, drawTime)`.
+  The newer ones live in `src/views/`, and draw with the shared lanes, colours and hit shapes (`kit.ts`).
+- `src/songmap/` is the song map. `model.ts` reads the structure from the code without running it, and
+  its tests compare that with what Strudel plays. `seek.ts` moves playback.
 - `src/examples.ts` holds the starter songs.
 - `src/arrange/` is the Arrange panel. It wraps Strudel's `.p()` during evaluation so each
   block can be filtered by song section without re-evaluating.

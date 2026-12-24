@@ -1,12 +1,21 @@
 import { PianoRollRenderer } from './pianoroll';
+import { midiToName, valueToMidi } from './pianoroll/pitch';
+import { ensureMaster } from './audio/output';
+import { createPunchcard } from './views/punchcard';
+import { createScope } from './views/scope';
+import { drawSpiral } from './views/spiral';
+import type { ViewKit } from './views/kit';
 import { HitList, type Emphasis, type LinkHap } from './codelink';
 
-export type VisualMode = 'tracks' | 'orbit' | 'pianoroll' | 'off';
+export type VisualMode = 'tracks' | 'orbit' | 'pianoroll' | 'punchcard' | 'spiral' | 'scope' | 'off';
 
 export const visualModes: { id: VisualMode; label: string }[] = [
   { id: 'tracks', label: 'Tracks' },
   { id: 'orbit', label: 'Orbit' },
   { id: 'pianoroll', label: 'Piano roll' },
+  { id: 'punchcard', label: 'Punchcard' },
+  { id: 'spiral', label: 'Spiral' },
+  { id: 'scope', label: 'Oscilloscope' },
   { id: 'off', label: 'Off' },
 ];
 
@@ -107,6 +116,7 @@ function spotlight(ctx: CanvasRenderingContext2D, dpr: number, stroke: () => voi
 export function resetVisualState(haps?: Hap[]) {
   tracks.reset(haps && [...new Set(haps.map(trackName))]);
   roll.reset();
+  punchcard.reset();
 }
 
 function background(ctx: CanvasRenderingContext2D) {
@@ -322,6 +332,23 @@ function drawRoll(ctx: CanvasRenderingContext2D, time: number, haps: Hap[], draw
   ctx.restore();
 }
 
+// The views in src/views share the lanes, colours and spotlight of the ones above.
+const kit: ViewKit = {
+  laneOf: (hap) => tracks.index(trackName(hap)),
+  laneNames: () => tracks.names(),
+  colorOf: hapColor,
+  emphasisOf,
+  spotlight,
+  midiOf: (hap) => valueToMidi(hap.value),
+  labelOf: (hap) => {
+    const midi = valueToMidi(hap.value);
+    return midi === null ? trackName(hap) : `${trackName(hap)} ${midiToName(Math.round(midi))}`;
+  },
+  hits: stageHits,
+};
+const punchcard = createPunchcard(kit);
+const scope = createScope(kit, ensureMaster);
+
 /**
  * Builds the painter the app adds to patterns that don't draw anything
  * themselves. It reads the mode on every frame, so switching modes is instant.
@@ -330,13 +357,21 @@ export function createDefaultPainter(getMode: () => VisualMode): Painter {
   return (ctx, time, haps, drawTime) => {
     background(ctx);
     stageHits.clear();
-    switch (getMode()) {
+    const mode = getMode();
+    if (mode !== 'scope') scope.rest();
+    switch (mode) {
       case 'tracks':
         return drawTracks(ctx, time, haps, drawTime);
       case 'orbit':
         return drawOrbit(ctx, time, haps);
       case 'pianoroll':
         return drawRoll(ctx, time, haps, drawTime);
+      case 'punchcard':
+        return punchcard.draw(ctx, time, haps);
+      case 'spiral':
+        return drawSpiral(ctx, time, haps, drawTime, kit);
+      case 'scope':
+        return scope.draw(ctx, time, haps);
       case 'off':
         return;
     }
