@@ -153,6 +153,11 @@ noodle over the loop until a melody sticks; keep versions and compare them.
   and whether it feels like home, away, or a pull back home. Start from a common progression or build your own, try it over the
   playing song, then swap it into your chord part (the bass can follow) or add it as a new layer. Picking another key
   offers to move the whole song there: the indexes stay and the array underneath changes.
+- **Shape** shows why a layer sounds the way it does. The sound goes through a pipeline (volume shape, filter, grit,
+  left/right, echo, reverb), and each step is a picture with handles to drag: the volume as a function of time, the filter as
+  a curve over frequencies, the echo as a loop that gets quieter. Or pick a word, like *plucky*, *dark* or *far away*, and see
+  which step makes it so. It all reads from and writes to the layer's own calls, `.decay(.15).sustain(0)`, and a pattern of
+  values such as `lpf(sine.range(500, 2000))` moves as a whole. **Hear it without this step** plays the difference.
 - **Jam** plays notes from the song's scale on the A to ; keys in time with your loop. Nothing is
   recorded until you press **Capture to code**, which turns the last bars you played into an
   `n("...").scale(...)` block.

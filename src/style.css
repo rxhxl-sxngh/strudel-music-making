@@ -1079,8 +1079,17 @@ button.primary.small {
     padding: 6px;
   }
 
+  /* Tabs that don't fit scroll sideways under the button that hides the panel. */
+  .dock-tabs {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
   .dock-tabs .dock-collapse {
+    position: sticky;
+    right: 0;
     flex: 0 0 36px;
+    background: var(--ui-panel);
   }
 
   .layers-dock .layer-panel__row {
@@ -1178,7 +1187,7 @@ button.primary.small {
   }
 
   .dock-tabs button {
-    padding: 6px 4px;
+    padding: 6px 2px;
     font-size: 13px;
   }
 }
