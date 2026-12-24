@@ -12,10 +12,6 @@ export interface StarterHost {
   /** Play the code now (also starts playback if stopped). */
   evaluate(): void;
   isPlaying(): boolean;
-  /** Point the Arrange panel at a song form by id. */
-  useForm(id: string): void;
-  /** Name of an Arrange form, for the card's "pairs with" line. */
-  formName(id: string): string | undefined;
   /** Resolves once Strudel's functions are in scope, so previews can be built. */
   ready: Promise<void>;
   /** Open the quests at the one the player is on, for people who would rather build a song up step by step. */
@@ -25,7 +21,6 @@ export interface StarterHost {
   earlierSongs(): ShelvedSong[];
 }
 
-/** Same colours as the Arrange panel's roles. */
 const roleColor: Record<StarterRole, string> = {
   drums: '#ff8a5b',
   bass: '#b388ff',
@@ -171,8 +166,7 @@ class Preview {
 
 /**
  * "New song": a dialog of genre starters. Picking one replaces the code with
- * a four-layer song that plays straight away and points Arrange at a song
- * form that suits the genre.
+ * a four-layer song that plays straight away.
  */
 export class StarterPicker {
   private dialog = el('dialog', 'starter-dialog');
@@ -285,7 +279,6 @@ export class StarterPicker {
     card.style.setProperty('--accent', s.color);
     const preview = new Preview(s);
     this.previews.push(preview);
-    const form = this.host.formName(s.form);
     card.append(
       el('span', 'starter-name', s.name),
       el('span', 'starter-meta', `${s.bpm} BPM · ${s.key}`),
@@ -293,7 +286,6 @@ export class StarterPicker {
       preview.canvas,
       el('span', 'starter-go', '▶ Play and edit'),
     );
-    if (form) card.title = `Arrange gets the “${form}” song form, which suits this genre`;
     card.addEventListener('mouseenter', () => preview.play());
     card.addEventListener('focus', () => preview.play());
     card.addEventListener('mouseleave', () => preview.stop());
@@ -305,7 +297,6 @@ export class StarterPicker {
   private pick(s: Starter) {
     this.dialog.close();
     this.host.setCode(starterCode(s, isTouch));
-    this.host.useForm(s.form);
     this.host.evaluate();
   }
 }

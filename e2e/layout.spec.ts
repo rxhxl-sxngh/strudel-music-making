@@ -7,7 +7,7 @@ chords: chord("<Cm Cm Ab Bb>").voicing().s("triangle").mask("<0!4 1!4>")
 lead: note("c4 eb4 g4").s("triangle")
 perc: s("~ rim")
 `;
-const TOOLS = ['quests', 'arrange', 'chords', 'jam', 'takes', 'sounds'];
+const TOOLS = ['quests', 'chords', 'jam', 'takes', 'sounds'];
 const box = async (page: Page, css: string) => (await page.locator(css).boundingBox())!;
 
 for (const [width, height] of [[1024, 768], [1280, 680], [1366, 768], [1920, 1080]]) {
@@ -83,17 +83,14 @@ test('the dividers move by mouse and keyboard, are remembered, and reset', async
   expect((await box(page, '#dock')).height).toBeCloseTo(start.tool, 0);
 });
 
-test('the layer chips mute and solo, and open into full rows', async ({ app, page }) => {
+test('the layer chips mute and solo', async ({ app, page }) => {
   await app.open({ song: SONG });
   await app.play();
   const bass = page.locator('.layer-panel__row').nth(1);
-  await expect(bass.locator('.layer-panel__strip')).toBeHidden();
   await bass.locator('.layer-panel__mute').click();
   await expect(bass).toHaveClass(/is-silenced/);
   await page.locator('.layer-panel__clear').click();
   await expect(bass).not.toHaveClass(/is-silenced/);
-  await page.locator('.layer-panel__toggle').click();
-  await expect(bass.locator('.layer-panel__strip')).toBeVisible();
 });
 
 test('the empty stage leads a beginner to the first quest, with the next step in view', async ({ app, page }) => {
@@ -105,27 +102,9 @@ test('the empty stage leads a beginner to the first quest, with the next step in
   await expect(page.locator('.quest-hint')).toBeInViewport({ ratio: 1 });
 });
 
-test('with Arrange steering, the closed song map says so instead of showing sections', async ({ app, page }) => {
-  await app.open({ song: SONG });
-  await app.play();
-  await app.openTab('arrange');
-  await page.locator('.arr .switch input').check();
-  await expect(page.locator('.sm-note')).toBeVisible();
-  await expect(page.locator('.sm-grid')).toBeHidden();
-});
-
 test('the picture in Shape is in view on a laptop', async ({ app, page }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await app.open();
   await app.openTab('shape');
   await expect(page.locator('.shp-plot').first()).toBeInViewport({ ratio: 1 });
-});
-
-test('a part that comes in late keeps its colour in Arrange', async ({ app, page }) => {
-  await app.open({ song: 'drums: s("bd*4")\nlead: note("c4*4").s("square")\n  .mask("<0!16 1!16>")' });
-  await app.openTab('arrange');
-  await app.play();
-  const colour = await page.locator('.layer-panel__row', { hasText: 'lead' }).locator('.layer-panel__swatch').evaluate((e) => getComputedStyle(e).backgroundColor);
-  const cell = page.locator('.arr-rowhead', { hasText: 'lead' }).locator('.role');
-  await expect.poll(() => cell.evaluate((e) => { const d = document.createElement('i'); d.style.color = getComputedStyle(e).getPropertyValue('--role'); document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; })).toBe(colour);
 });

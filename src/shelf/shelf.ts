@@ -51,7 +51,7 @@ export class Shelf {
 /** What to call a song that has no name: its first comment, or else its first line. */
 export function songTitle(code: string): string {
   const lines = code.split('\n').map((l) => l.trim());
-  const comment = lines.find((l) => /^\/\/.*\w/.test(l));
+  const comment = lines.find((l) => /^\/\/(?!\s*song:).*\w/.test(l));
   const title = comment ? comment.replace(/^\/+\s*/, '') : (lines.find(Boolean) ?? 'Empty song');
   return title.length > 60 ? `${title.slice(0, 59)}…` : title;
 }

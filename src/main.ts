@@ -25,7 +25,6 @@ import { GapFiller } from './drawGaps';
 import { focusUnlessTouch, isTouch, phoneLayout, playKey } from './touch';
 import { fitAboveKeyboard, MoreMenu, SymbolKeys } from './phone';
 import { examples } from './examples';
-import { ArrangePanel } from './arrange/ArrangePanel';
 import { Shelf } from './shelf/shelf';
 import { JamPanel } from './jam/JamPanel';
 import { TakesPanel } from './takes/TakesPanel';
@@ -55,6 +54,7 @@ import type { StageMode } from './stagemode';
 import { previewHaps } from './stagemode/preview';
 import { loadLater } from './loadLater';
 import { SongMap, seekTo } from './songmap';
+import { rescueArrangement } from './songmap/oldArrange';
 import { Splitter } from './layout/Splitter';
 import { NumberScrub } from './scrub';
 import { loadSoundPacks, machineMap } from './sounds/packs';
@@ -65,7 +65,6 @@ import { KeyStore } from './key';
 import { Guide } from './guide';
 import { StarterPicker } from './starters/StarterPicker';
 import { isStarterCode } from './starters/starters';
-import { templates as arrangeForms } from './arrange/model';
 import { EditDiff } from './diff/EditDiff';
 import { Share, setAside, takeSharedSong } from './share';
 import { Recorder } from './record/Recorder';
@@ -241,8 +240,6 @@ const prebake = async () => {
 // ---- layer panel: one row per $: block or stack() part, with mute/solo and activity
 
 const layerPanel = new LayerPanel($('layers'), {
-  // The stage already draws every layer. A phone's page scrolls, so there the rows cost nothing.
-  startOpen: !!phoneLayout?.matches,
   getTime: () => (editor.repl.scheduler.started ? editor.repl.scheduler.now() : null),
   onSelectLayer: (layer) => {
     editor.editor.dispatch({ selection: { anchor: layer.start, head: layer.end }, scrollIntoView: true });
@@ -286,6 +283,31 @@ const host = {
 const isKnownCode = (code: string) => isStarterCode(code) || examples.some((ex) => ex.code === code);
 const shelf = new Shelf(localStorage, isKnownCode);
 
+/** Arrangements used to be kept outside the code. Moves one that is still there into its song. */
+function rescueOldArrangement(): string {
+  const read = (key: string) => {
+    try {
+      return JSON.parse(localStorage.getItem(key) ?? 'null') ?? {};
+    } catch {
+      return {};
+    }
+  };
+  const code = localStorage.getItem(STORAGE_CODE) ?? examples[0].code;
+  const [quest, shared] = [read('smm:quests'), read('smm:shared')];
+  // The song in the editor may be a quest's or somebody else's, with the visitor's own waiting behind it.
+  const own = !quest.active && shared.shared !== code;
+  const waiting = [quest.stash, shared.own, ...shelf.songs().map((s) => s.code)].filter((c) => typeof c === 'string');
+  const found = rescueArrangement(localStorage.getItem('smm:arrange'), own ? code : null, waiting);
+  if (!found) return '';
+  shelf.keep(found.keep);
+  if (found.code !== null) localStorage.setItem(STORAGE_CODE, found.code);
+  localStorage.removeItem('smm:arrange');
+  return found.code === null
+    ? 'The arrangement you made earlier is saved with its song, under ✦ New song, Earlier songs.'
+    : 'Your arrangement is part of the code now: each part has a .mask() that says when it plays. Change it here or there.';
+}
+const rescued = rescueOldArrangement();
+
 /** Put a different song in the editor. The one that was there goes on the shelf, so it can't be lost. */
 function openSong(code: string, shared = false) {
   const old = host.getCode();
@@ -316,15 +338,14 @@ const rerun = () => {
 };
 const editHost = { ...host, evaluate: rerun };
 
-const arrange = new ArrangePanel({ ...editHost, blockColor: (hap) => layerPanel.blockColor(hap) });
 const jam = new JamPanel(editHost, songKey);
 const takes = new TakesPanel({ ...songHost, look: (hap) => ({ row: placeOf(hap).row, color: layerColor(hap) }) });
 const guide = new Guide(
   {
     getCode: host.getCode,
     apply: (plan) => insertHost.apply(plan),
-    isSongMode: () => arrange.isOn,
     openTab: (tab) => showTab(tab),
+    openTimeline: () => songMap.begin(),
     show: (from, to) => {
       const view = editorRef?.editor;
       view?.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true });
@@ -512,14 +533,12 @@ const editor = new StrudelMirror({
     ensureMaster();
     layerPanel.prepare(bag.code);
     songMap.prepare(bag.code);
-    arrange.beforeEval();
     layerPanel.tagLabels(core.Pattern.prototype);
     quests.beforeEval();
   },
   afterEval: (bag) => {
     codeLink.setLocations(bag.meta?.miniLocations);
     soundColors.setPattern(bag.code, bag.pattern);
-    arrange.afterEval();
     // Mid-drag values aren't takes; the value you let go on is.
     if (!scrub?.active) takes.afterEval(bag);
     void quests.afterEval(bag);
@@ -529,7 +548,6 @@ const editor = new StrudelMirror({
   },
   onToggle: (started) => {
     if (!started) codeLink.clearPlaying();
-    arrange.onToggle(started);
     recorder.onToggle(started);
     quests.onToggle(started);
   },
@@ -589,8 +607,9 @@ const stageHover: StageHover = new StageHover({
   colorOf: (hap) => hapColor(hap as unknown as Hap),
 });
 
-// ---- song map: the sections written in the code, over time
+// ---- timeline: the sections written in the code, to see and to change
 
+let timelineRun: number | undefined;
 const songMap: SongMap = new SongMap(editor.editor, {
   now: host.now,
   cps: host.cps,
@@ -602,8 +621,13 @@ const songMap: SongMap = new SongMap(editor.editor, {
     const track = layerPanel.trackAt(code, offset);
     return track && trackColor(track);
   },
-  isSongMode: () => arrange.isOn,
-  openArrange: () => showTab('arrange'),
+  apply: (changes) => {
+    editor.editor.dispatch({ changes, userEvent: 'input.timeline' });
+    localStorage.setItem(STORAGE_CODE, host.getCode());
+    // Several cells are often switched in a row; play them together, as one take.
+    clearTimeout(timelineRun);
+    timelineRun = window.setTimeout(rerun, 400);
+  },
   playFrom: (bar) => {
     const { scheduler } = editor.repl as any;
     const started = scheduler.started;
@@ -617,6 +641,7 @@ const songMap: SongMap = new SongMap(editor.editor, {
   },
 });
 $('layers').before(songMap.root);
+if (rescued) songMap.say(rescued);
 
 // ---- stage mode: a fullscreen view where every layer plays its own visual
 
@@ -671,7 +696,6 @@ function later(load: () => Promise<{ root: HTMLElement }>): HTMLElement {
 }
 const panels: Record<string, HTMLElement> = {
   quests: quests.root,
-  arrange: arrange.root,
   chords: later(chords),
   shape: later(shape),
   jam: jam.root,
@@ -727,7 +751,7 @@ $('dock-collapse').addEventListener('click', () => {
   tab?.focus();
 });
 const lastTool = localStorage.getItem(STORAGE_TAB) ?? (phoneLayout?.matches ? 'quests' : '');
-if (lastTool) showTab(lastTool);
+if (panels[lastTool]) showTab(lastTool);
 else collapseDock();
 
 // ---- dividers: how much room the code and the open tool get
@@ -858,8 +882,6 @@ share = new Share(
       visualSelect.value = view;
       visualSelect.dispatchEvent(new Event('change'));
     },
-    isSongMode: () => arrange.isOn,
-    leaveSongMode: () => arrange.turnOff(),
   },
   $<HTMLButtonElement>('share'),
   document.querySelector<HTMLElement>('.editor-pane')!,
@@ -879,8 +901,6 @@ const recorder = new Recorder(
 
 const starterPicker = new StarterPicker({
   ...songHost,
-  useForm: (id) => arrange.useForm(id),
-  formName: (id) => arrangeForms.find((f) => f.id === id)?.name,
   ready: scopeReady,
   startQuests: () => {
     showTab('quests');

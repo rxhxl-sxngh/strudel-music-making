@@ -342,7 +342,7 @@ const WIDE = 58;
 const TOGETHER = 10;
 /** Calls that draw or route the finished layer and read best last. */
 const LAST = /^(_.*|pianoroll|punchcard|wordfall|scope|tscope|fscope|spectrum|spiral|pitchwheel|markcss|color|p|play|hush|log)$/;
-/** So does the mask that says in which sections the layer plays. Arrange and the guide look for it at the end. */
+/** So does the mask that says in which sections the layer plays. The timeline and the guide look for it at the end. */
 const SECTIONS = /^<[01](?:!\d+)?(?: [01](?:!\d+)?)*>$/;
 const comesLast = ({ name, args }: Call) => LAST.test(name) || (name === 'mask' && args.length === 1 && args[0].type === 'Literal' && SECTIONS.test(String(args[0].value)));
 

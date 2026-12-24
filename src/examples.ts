@@ -18,10 +18,10 @@ $: note("<c2 eb2 f2 g2>*2")
 `,
   },
   {
-    name: 'Song sketch (try Arrange)',
+    name: 'Song sketch (try the Timeline)',
     code: `// A full loop with every part playing. Producers build this first,
-// then open Arrange, turn on Song mode and take parts away per section.
-// Naming each block (drums:, bass:, ...) names its row in Arrange.
+// then open the Timeline, pick a form and take parts away per section.
+// Naming each block (drums:, bass:, ...) names its row there.
 setcpm(122/4)
 
 drums: s("bd*4, [- cp]*2").gain(.7)

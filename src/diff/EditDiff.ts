@@ -69,7 +69,7 @@ export class EditDiff {
     opts.container.append(this.card);
   }
 
-  /** Call before the new pattern replaces the old one, while mute, solo and song mode still describe the old one. */
+  /** Call before the new pattern replaces the old one, while mute and solo still describe the old one. */
   beforeSwap() {
     const { host, identify } = this.opts;
     this.from = host.isPlaying() ? Math.max(host.now(), 0) : 0;

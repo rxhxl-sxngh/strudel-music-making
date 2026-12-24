@@ -20,9 +20,6 @@ export interface ShareHost {
   stop(): void;
   getView(): string;
   setView(view: string): void;
-  /** Arrange's song mode is kept outside the code: a link can't carry it, and the visitor's own must not mute a shared song. */
-  isSongMode(): boolean;
-  leaveSongMode(): void;
 }
 
 /** The visitor's own song, set aside when a link was opened. */
@@ -136,7 +133,6 @@ export class Share {
     const { name, view } = opened.song;
     this.name.value = name;
     if (view) this.host.setView(view);
-    this.host.leaveSongMode();
     this.unplayed = true;
     this.showBanner(name);
   }
@@ -242,7 +238,6 @@ export class Share {
     this.url.value = `${location.origin}${location.pathname}#${hash}`;
     const notes = ['The link holds the song itself. Nothing is uploaded, and later edits need a new link.'];
     if (this.url.value.length > 2000) notes.push(`It is ${this.url.value.length.toLocaleString()} characters long, which some chat apps cut off.`);
-    if (this.host.isSongMode()) notes.push('Song mode is not part of the code. Press "Write into code" in Arrange first to share the arrangement.');
     this.note.textContent = notes.join(' ');
   }
 }

@@ -18,8 +18,9 @@ export interface GuideHost {
   getCode(): string;
   /** Apply the plan's edits as one undoable step, and play them if the song is playing. */
   apply(plan: Plan): void;
-  isSongMode(): boolean;
   openTab(tab: Tab): void;
+  /** Open the timeline, where parts are switched on and off by section. */
+  openTimeline(): void;
   /** Select a stretch of code and bring it into view. */
   show(from: number, to: number): void;
   newSong(): void;
@@ -94,7 +95,7 @@ export class Guide {
   private refresh() {
     if (!this.active) return this.host.onNews(false);
     const code = this.host.getCode();
-    const input = `${this.host.isSongMode()}${this.key.key.root}${this.key.key.mode}\0${code}`;
+    const input = `${this.key.key.root}${this.key.key.mode}\0${code}`;
     if (input !== this.lastInput) {
       this.lastInput = input;
       // Halfway through typing the code doesn't parse; the last reading stays until it does.
@@ -112,7 +113,7 @@ export class Guide {
     this.saved.code = reading.code;
     if (this.saved.skipped.length) this.save();
 
-    this.steps = stepsFor(reading, { key: this.key.key, songMode: this.host.isSongMode() });
+    this.steps = stepsFor(reading, { key: this.key.key });
     const before = this.current;
     if (before && before.id !== 'finish' && !this.steps.some((s) => s.id === before.id)) this.won = before.won;
     this.draw();
@@ -155,12 +156,13 @@ export class Guide {
     switch (action.kind) {
       case 'open':
         return this.host.openTab(action.tab);
+      case 'timeline':
+        return this.host.openTimeline();
       case 'show':
         return this.host.show(action.from, action.to);
       case 'edit':
         this.host.apply(action.plan);
         this.refresh();
-        if (action.then) this.host.openTab(action.then);
         return;
       case 'share':
         return this.host.share();
