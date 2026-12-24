@@ -1,5 +1,6 @@
 import { parse } from 'acorn';
 import { layerAt, parseLayers, type Layer } from '../layers/parseLayers.ts';
+import { keyOfCode, tonic, withoutComments, type Key } from '../key/songKey.ts';
 import { drumParts, type Machine, type Role, type Sound } from './catalog.ts';
 
 /**
@@ -46,13 +47,6 @@ interface SoundCall {
   /** Offset just after the call's closing paren. */
   callEnd: number;
   text: string;
-}
-
-/** Blank out comments, keeping offsets, so commented-out calls aren't found. */
-function withoutComments(code: string): string {
-  return code.replace(/("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (m, str) =>
-    str ? m : m.replace(/[^\n]/g, ' '),
-  );
 }
 
 function soundCalls(code: string, from = 0, to = code.length): SoundCall[] {
@@ -121,7 +115,7 @@ const LABELS: Record<Role, string> = {
   noise: 'noise',
 };
 
-function freeLabel(code: string, base: string): string {
+export function freeLabel(code: string, base: string): string {
   // `break` is a reserved word, so it can't be a label.
   if (base === 'break') base = 'breaks';
   let name = base;
@@ -129,17 +123,19 @@ function freeLabel(code: string, base: string): string {
   return name;
 }
 
-/** The first scale used in the code, so a new melody lands in the song's key. */
-function songScale(code: string): { root: string; mode: string } {
+/** The first scale used in the code, or else the song's key, so a new melody fits in. */
+function songScale(code: string, picked?: Key): { root: string; mode: string } {
   const m = /\.scale\(\s*["'`]([A-Ga-g][b#]?)\d?:([a-z:]+)["'`]/.exec(withoutComments(code));
-  return m ? { root: m[1], mode: m[2] } : { root: 'C', mode: 'minor:pentatonic' };
+  if (m) return { root: m[1], mode: m[2] };
+  const key = picked ?? keyOfCode(code)?.key;
+  return key ? { root: tonic(key), mode: key.mode === 'major' ? 'major:pentatonic' : 'minor:pentatonic' } : { root: 'C', mode: 'minor:pentatonic' };
 }
 
 /** A new layer's expression, and where the sound's name sits in it. */
-function layerCode(code: string, sound: Sound, ref: string): string {
+function layerCode(code: string, sound: Sound, ref: string, key?: Key): string {
   const s = sound.bank ? `${sound.part}${ref.slice(sound.name.length)}` : ref;
   const bank = sound.bank ? `.bank("${sound.bank}")` : '';
-  const { root, mode } = songScale(code);
+  const { root, mode } = songScale(code, key);
   if (sound.role === 'bass' || sound.role === 'melodic' || sound.role === 'pad') {
     // Plain sample folders treat C2 as "as recorded"; everything else is a real pitch.
     const recorded = !sound.pitched;
@@ -179,15 +175,15 @@ function labelBareCode(code: string): Change[] {
   }
 }
 
-function newLayer(code: string, label: string, body: string, selectText: string, buttonLabel: string, note?: string): Plan {
+export function newLayer(code: string, label: string, body: string, selectText: string, buttonLabel: string, note?: string, comment?: string): Plan {
   const end = code.replace(/\s+$/, '').length;
-  const lead = end ? '\n\n' : '';
+  const lead = (end ? '\n\n' : '') + (comment ? `${comment}\n` : '');
   const changes = [...labelBareCode(code), { from: end, to: code.length, insert: `${lead}${label}: ${body}\n` }];
   const at = changes[changes.length - 1].insert.indexOf(selectText, lead.length + label.length);
   return finish({ kind: 'layer', changes, label: buttonLabel, note }, changes.length - 1, at, selectText.length);
 }
 
-export function planSound(code: string, caret: number, sound: Sound, variation = 0): Plan {
+export function planSound(code: string, caret: number, sound: Sound, variation = 0, key?: Key): Plan {
   const suffix = variation ? `:${variation}` : '';
   const full = sound.name + suffix;
   const { layers } = parseLayers(code);
@@ -234,7 +230,7 @@ export function planSound(code: string, caret: number, sound: Sound, variation =
   }
 
   const label = freeLabel(code, LABELS[sound.role]);
-  const body = layerCode(code, sound, full);
+  const body = layerCode(code, sound, full, key);
   const shown = sound.bank ? sound.part + suffix : full;
   return newLayer(code, label, body, shown, `Add as a new layer: ${label}`);
 }

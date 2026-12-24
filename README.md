@@ -96,7 +96,12 @@ noodle over the loop until a melody sticks; keep versions and compare them.
   common form (club track, pop song, beat tape, slow bloom) and its usual energy curve. Click a
   section name to jump there, ⟲ to loop it while you work, and **Write into code** to bake the
   arrangement into `.mask("<1!16 0!8 ...>")` calls. One cycle counts as one bar.
-- **Jam** plays notes from a scale on the A to ; keys in time with your loop. Nothing is
+- **Chords** sets the song's key and helps you find chords that fit it. A scale is an array, a chord takes every other
+  item starting at one index, and a progression is a loop over chords. Click a chord to hear it, see which items it uses
+  and whether it feels like home, away, or a pull back home. Start from a common progression or build your own, try it over the
+  playing song, then swap it into your chord part (the bass can follow) or add it as a new layer. Picking another key
+  offers to move the whole song there: the indexes stay and the array underneath changes.
+- **Jam** plays notes from the song's scale on the A to ; keys in time with your loop. Nothing is
   recorded until you press **Capture to code**, which turns the last bars you played into an
   `n("...").scale(...)` block.
 - **Takes** keeps every version you ran, with a thumbnail and a line diff. Star the keepers,
@@ -133,6 +138,12 @@ Code layout:
   its target comes from the `solution` code), `check.ts` compares a pattern's events with the
   target's, and `quests.test.ts` checks that every quest starts out failing and can be solved.
 - `src/jam/` is the Jam panel, `src/takes/` the Takes panel.
+- `src/key/` holds the song's one key. `songKey.ts` reads it from the code and moves a song to another key; `KeyStore.ts`
+  shares it with Chords, Jam, Sounds and the harmony colors.
+- `src/chords/` is the Chords panel. `theory.ts` builds chords and holds the progressions (add one by adding an entry),
+  `insert.ts` writes the code. The tests ask Strudel for the notes of every chord in every key and compare them with
+  what the panel says.
+- `src/audio/playEvents.ts` plays a snippet's events outside the song, for concept cards and chord previews.
 - `src/concepts/` holds the concept cards. `cards.ts` is the text and the before/after snippets,
   `spots.ts` finds names and symbols in the code, and `picture.ts` draws what the snippets
   actually produce. The tests run every snippet, so a card can't show code that doesn't work.

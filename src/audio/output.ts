@@ -40,6 +40,14 @@ export function ensureMaster(): AudioNode {
   return safety;
 }
 
+/** Turn one Strudel orbit (a mixer channel) up or down without a click, tails and held notes included. */
+export function setOrbitLevel(orbit: number, level: 0 | 1) {
+  const now = getAudioContext().currentTime;
+  const { gain } = (getSuperdoughAudioController() as any).getOrbit(orbit, [0, 1]).output as GainNode;
+  gain.cancelScheduledValues(now);
+  gain.setTargetAtTime(level, now, level ? 0.001 : 0.03);
+}
+
 let worklets = false;
 
 /** Start (or restart) audio. Browsers only allow this during a tap, click or key press. */
