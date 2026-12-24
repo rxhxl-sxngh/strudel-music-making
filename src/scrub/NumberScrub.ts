@@ -2,6 +2,7 @@ import './scrub.css';
 import { Prec, StateEffect, StateField, type Range } from '@codemirror/state';
 import { Decoration, EditorView, keymap, type DecorationSet } from '@codemirror/view';
 import { layerAt, parseLayers } from '../layers/parseLayers';
+import { announce } from '../access/announce';
 import { LiveEdit, type LiveEditHost } from './LiveEdit';
 import { findNumbers, formatLike, nudge, scrubValue, type ScrubNumber } from './numbers';
 
@@ -80,7 +81,6 @@ export class NumberScrub {
   ) {
     this.live = new LiveEdit(view, host);
     this.bubble.className = 'scrub-bubble';
-    this.bubble.setAttribute('role', 'status');
     this.bubble.hidden = true;
     document.body.append(this.bubble);
 
@@ -270,6 +270,7 @@ export class NumberScrub {
   private step(direction: 1 | -1): boolean {
     const num = this.numberAt(this.view.state.selection.main.head);
     if (!num) return false;
+    const { label, unit } = num.spec;
     const text = formatLike(nudge(num.value, num.spec, direction), num.text);
     if (text !== num.text) {
       this.view.dispatch({ changes: { from: num.from, to: num.to, insert: text }, selection: { anchor: num.from }, userEvent: 'scrub' });
@@ -277,6 +278,7 @@ export class NumberScrub {
       this.commitTimer = window.setTimeout(() => this.host.commit(), 200);
     }
     this.showBubble(num, text);
+    announce('number', [label || num.fn, text, unit].filter(Boolean).join(' '));
     this.bubbleTimer = window.setTimeout(() => (this.bubble.hidden = true), 1200);
     return true;
   }

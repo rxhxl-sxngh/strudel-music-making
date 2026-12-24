@@ -1,3 +1,4 @@
+import { focusUnlessTouch } from '../touch';
 import { StateEffect, StateField, type ChangeDesc, type EditorState, type Range } from '@codemirror/state';
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view';
 import { review } from './check';
@@ -89,6 +90,7 @@ class NoteWidget extends WidgetType {
     root.dataset.test = 'mistake';
     root.setAttribute('role', 'note');
     const text = document.createElement('p');
+    text.id = `mistake-${id}`;
     text.append(...inWords(mistake.text));
     const button = (label: string, cls: string, test: string, run: () => void) => {
       const b = document.createElement('button');
@@ -96,6 +98,8 @@ class NoteWidget extends WidgetType {
       b.className = cls;
       b.textContent = label;
       b.dataset.test = test;
+      // On its own, a label like "hh" doesn't say what it repairs.
+      b.setAttribute('aria-describedby', text.id);
       // Pressing a button in here must not move the cursor or bring up a phone's keyboard.
       b.addEventListener('mousedown', (e) => e.preventDefault());
       b.addEventListener('click', run);
@@ -215,6 +219,7 @@ export class Mistakes {
     const note = this.notes.find((n) => n.id === id);
     const fix = note?.mistake.fixes[index];
     if (!fix) return;
+    this.keepFocus();
     this.view.dispatch({
       changes: fix.changes,
       effects: dropNotes.of((n) => n.id === id),
@@ -226,8 +231,14 @@ export class Mistakes {
   dismiss(id: number) {
     const note = this.notes.find((n) => n.id === id);
     if (!note) return;
+    this.keepFocus();
     if (!note.mistake.stops) this.closed.add(identity(note.mistake, this.view.state));
     this.view.dispatch({ effects: dropNotes.of((n) => n.id === id) });
+  }
+
+  /** The note goes away with the button that was pressed in it. */
+  private keepFocus() {
+    if (document.activeElement?.closest('.mk-note')) focusUnlessTouch(this.view);
   }
 
   private get notes(): Note[] {

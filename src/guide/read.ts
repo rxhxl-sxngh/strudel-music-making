@@ -1,7 +1,7 @@
 import { tempoOf } from '../chords/insert.ts';
 import { examples } from '../examples.ts';
 import { withoutComments } from '../key/songKey.ts';
-import { parseLayers } from '../layers/parseLayers.ts';
+import { parseLayers, type ParseResult } from '../layers/parseLayers.ts';
 import { usedIn, variablesIn, type Range } from '../layers/variables.ts';
 import { quests } from '../quests/quests.ts';
 import { miniSteps, readSong, type Song } from '../songmap/model.ts';
@@ -35,7 +35,7 @@ export interface Part {
 export interface Reading {
   code: string;
   /** How the parts are written. */
-  kind: 'labels' | 'stack' | 'none';
+  kind: ParseResult['kind'];
   /** The parts that play; ones muted in the code are left out. */
   parts: Part[];
   /** Null when there is nothing in the code that could play. */

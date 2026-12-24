@@ -226,28 +226,7 @@
   height: 20px;
 }
 
-.quest-gauge /* A target drawn over the player's own hit has to stand out from it. */
-.quest-mark.extra + .quest-mark.missing {
-  border: 1.5px dashed #fff;
-  background: none;
-}
-
-/* A bar in which the player may do anything. */
-.quest-free {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  background: #0c0e12;
-  color: var(--ui-muted);
-  font-size: 10px;
-  font-style: normal;
-  line-height: 24px;
-  text-align: center;
-  white-space: nowrap;
-  overflow: hidden;
-}
-
-.quest-mark.hit {
+.quest-gauge .quest-mark.hit {
   opacity: 0.45;
 }
 

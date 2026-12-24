@@ -8,7 +8,7 @@ import * as tonal from '@strudel/tonal';
 import * as webaudio from '@strudel/webaudio';
 import { StrudelMirror, type ReplState } from '@strudel/codemirror';
 import { getDrawContext } from '@strudel/draw';
-import { transpiler } from '@strudel/transpiler';
+import { registerTranspilerPlugin, transpiler } from '@strudel/transpiler';
 import {
   getAudioContext,
   initAudio,
@@ -19,6 +19,11 @@ import {
   webaudioOutput,
 } from '@strudel/webaudio';
 import './touch.css';
+import './access/access.css';
+import './access/announce';
+import { calm } from './access/motion';
+import { describeEditor } from './access/editor';
+import { arrowTabs } from './access/tabs';
 import { ensureMaster, setOrbitLevel, unlockAudioOnGesture } from './audio/output';
 import { preloadCode, preloadHaps, soundsIn } from './audio/preload';
 import { GapFiller } from './drawGaps';
@@ -47,9 +52,9 @@ import {
 } from './visuals';
 import { CodeLink, StageHover, type LinkHap } from './codelink';
 import { valueToMidi, midiToName } from './pianoroll/pitch';
-import { LayerPanel, shortName, trackColor } from './layers';
+import { LayerPanel, shortName, TAG, taggingPlugin, trackColor } from './layers';
 import { QuestPanel } from './quests/QuestPanel';
-import { Harmony, bindHarmonyButton, harmonyLegend } from './harmony';
+import { Harmony, bindHarmonyButton, drawToneMarks, harmonyLegend } from './harmony';
 import type { StageMode } from './stagemode';
 import { previewHaps } from './stagemode/preview';
 import { loadLater } from './loadLater';
@@ -123,8 +128,10 @@ resizeCanvas();
 
 // ---- visual mode
 
-let visualMode = (localStorage.getItem(STORAGE_VISUAL) as VisualMode) || 'tracks';
-if (!visualModes.some((m) => m.id === visualMode)) visualMode = 'tracks';
+// In Orbit the notes stand still and only the hand moves, for people who asked their device for less motion.
+const firstVisual: VisualMode = calm.matches ? 'orbit' : 'tracks';
+let visualMode = (localStorage.getItem(STORAGE_VISUAL) as VisualMode) || firstVisual;
+if (!visualModes.some((m) => m.id === visualMode)) visualMode = firstVisual;
 for (const mode of visualModes) visualSelect.add(new Option(mode.label, mode.id, false, mode.id === visualMode));
 visualSelect.addEventListener('change', () => {
   visualMode = visualSelect.value as VisualMode;
@@ -134,7 +141,8 @@ visualSelect.addEventListener('change', () => {
 // ---- status
 
 function setStatus(text: string, kind: 'idle' | 'playing' | 'error' = 'idle') {
-  statusEl.textContent = text;
+  // Writing the same text again would make screen readers say it again.
+  if (statusEl.textContent !== text) statusEl.textContent = text;
   statusEl.className = `status ${kind === 'idle' ? '' : kind}`;
 }
 
@@ -238,7 +246,7 @@ async function loadPacks(): Promise<boolean> {
 const prebake = async () => {
   // Everything these modules export becomes available to code in the editor.
   const modules = core.evalScope(core, draw, mini, tonal, webaudio).then(() => markScopeReady());
-  // GUESS: these sample packs are a sensible default set; swap or add more as the project grows.
+  // The recorded sounds every song can use without loading anything itself.
   // index.html starts these downloads early; keep the addresses there in step.
   const packs = loadPacks();
   const [havePacks] = await Promise.all([
@@ -260,15 +268,16 @@ const prebake = async () => {
 
 const layerPanel = new LayerPanel($('layers'), {
   getTime: () => (editor.repl.scheduler.started ? editor.repl.scheduler.now() : null),
-  onSelectLayer: (layer) => {
-    editor.editor.dispatch({ selection: { anchor: layer.start, head: layer.end }, scrollIntoView: true });
-    focusUnlessTouch(editor.editor);
-  },
+  onSelectLayer: (layer) => selectCode(layer.start, layer.end),
   // Without this, events of a part you just muted stay drawn for the next couple of cycles.
   onAudibilityChange: () => {
     if (editor.repl.scheduler.started) editor.drawer.invalidate(editor.repl.scheduler);
   },
 });
+
+// Tags every event with its layer while the code runs.
+(globalThis as any)[TAG] = layerPanel.tag;
+registerTranspilerPlugin(taggingPlugin(() => layerPanel.running));
 
 // Every view takes its lanes and colours from the layers.
 connectTracks((hap) => layerPanel.trackOf(hap));
@@ -298,6 +307,14 @@ const host = {
   },
   evaluate: () => void editorRef?.evaluate(),
 };
+
+/** Selects a stretch of the code and brings it into view. */
+function selectCode(from: number, to: number) {
+  const view = editorRef?.editor;
+  if (!view) return;
+  view.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true });
+  focusUnlessTouch(view);
+}
 
 const isKnownCode = (code: string) => isStarterCode(code) || examples.some((ex) => ex.code === code);
 const shelf = new Shelf(localStorage, isKnownCode);
@@ -372,11 +389,7 @@ const guide = new Guide(
     apply: (plan) => insertHost.apply(plan),
     openTab: (tab) => showTab(tab),
     openTimeline: () => songMap.begin(),
-    show: (from, to) => {
-      const view = editorRef?.editor;
-      view?.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true });
-      if (view) focusUnlessTouch(view);
-    },
+    show: selectCode,
     newSong: () => starterPicker.open(),
     share: () => $('share').click(),
     record: () => $('record').click(),
@@ -439,7 +452,11 @@ const editDiff = new EditDiff({
   pitchName: midiToName,
   onGhostsGone: () => resetVisualState(),
 });
-const defaultPainter = editDiff.wrap(createDefaultPainter(() => visualMode));
+const paintSong = createDefaultPainter(() => visualMode);
+const defaultPainter = editDiff.wrap((ctx, time, haps, drawTime) => {
+  paintSong(ctx, time, haps, drawTime);
+  if (harmony.enabled) drawToneMarks(ctx, stageHits.shapes(), (hap) => harmony.toneOf(hap)?.tone, labelColumn.width * (window.devicePixelRatio || 1));
+});
 
 /** For panels that write into the code at the cursor. */
 const insertHost = {
@@ -499,10 +516,7 @@ const shape = loadLater(async () => {
     // The tab can only be opened once the editor and its number dragging exist.
     live: scrub!.live,
     mark: (pos) => scrub!.mark(pos),
-    select: (from, to) => {
-      editor.editor.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true });
-      focusUnlessTouch(editor.editor);
-    },
+    select: selectCode,
     mayPlay: () => !share?.isUnplayed,
     colorAt: (code, offset) => {
       const track = layerPanel.trackAt(code, offset);
@@ -510,7 +524,7 @@ const shape = loadLater(async () => {
     },
     soundType: (name) => soundMap.get()[name.toLowerCase()]?.data?.type,
     events: () => lastPreview,
-    layerKeyOf: (hap) => layerPanel.trackOf(hap)?.key,
+    layerKeyOf: (hap) => layerPanel.codeKeyOf(hap),
     load: loadSoundsOf,
     setLevel: setOrbitLevel,
     quiet: (keys) => layerPanel.hush(keys),
@@ -560,7 +574,6 @@ const editor = new StrudelMirror({
     ensureMaster();
     layerPanel.prepare(bag.code);
     songMap.prepare(bag.code);
-    layerPanel.tagLabels(core.Pattern.prototype);
     quests.beforeEval();
   },
   afterEval: (bag) => {
@@ -597,9 +610,12 @@ if (opened && 'song' in opened) {
   quests.songReplaced(true);
   songKey.songReplaced();
 }
+// Narrow screens, and pages zoomed in to read them: wrap long lines instead of making people scroll sideways.
+const wrapLines = () => editor.changeSetting('isLineWrappingEnabled', isTouch || !!phoneLayout?.matches);
+wrapLines();
+phoneLayout?.addEventListener('change', wrapLines);
+describeEditor(editor.editor);
 if (isTouch) {
-  // Phone screens are narrow: wrap long lines instead of making people scroll sideways.
-  editor.changeSetting('isLineWrappingEnabled', true);
   editor.changeSetting('fontSize', 16);
   $('stage-hint-text').textContent = 'Tap ▶ Play to start';
 }
@@ -744,12 +760,14 @@ const allTools = $<HTMLButtonElement>('all-tools');
 const extraTabs = tabs.filter((t) => 'extra' in t.dataset);
 const extraTools = extraTabs.map((t) => t.dataset.tab!);
 const savedTools = localStorage.getItem(STORAGE_TOOLS)?.split(' ') ?? (returning ? extraTools : []);
+const tabsChanged = arrowTabs(tabs);
 function showTools(names: string[]) {
   for (const t of extraTabs) t.hidden = !names.includes(t.dataset.tab!);
   const all = extraTabs.every((t) => !t.hidden);
   allTools.textContent = all ? 'Fewer' : 'All tools';
   allTools.title = all ? 'Keep only the tools you need to begin with' : 'Show every tool this app has';
   localStorage.setItem(STORAGE_TOOLS, names.join(' '));
+  tabsChanged();
 }
 const shownTools = () => extraTabs.filter((t) => !t.hidden).map((t) => t.dataset.tab!);
 allTools.addEventListener('click', () => {
@@ -773,6 +791,7 @@ function collapseDock() {
   dockEl.classList.add('collapsed');
   dockBody.replaceChildren();
   for (const t of tabs) t.setAttribute('aria-selected', 'false');
+  tabsChanged();
   updateQuestState();
 }
 function closeTool() {
@@ -789,6 +808,8 @@ function showTab(name: string) {
   dockBody.replaceChildren(panels[name]);
   fillPanel.get(panels[name])?.();
   for (const t of tabs) t.setAttribute('aria-selected', String(t.dataset.tab === name));
+  dockBody.setAttribute('aria-labelledby', tabs.find((t) => t.dataset.tab === name)!.id);
+  tabsChanged();
   updateQuestState();
 }
 for (const t of tabs) {
@@ -850,10 +871,7 @@ new RhythmXray($('xray'), {
   now: () => editor.repl.scheduler.now(),
   cps: () => editor.repl.scheduler.cps,
   isPlaying: () => editor.repl.scheduler.started,
-  onSelectRange: (from, to) => {
-    editor.editor.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true });
-    focusUnlessTouch(editor.editor);
-  },
+  onSelectRange: selectCode,
 });
 
 // ---- concept cards: hover or tap a function to see it as code you know

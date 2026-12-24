@@ -27,8 +27,13 @@ export interface Track {
 
 type Hsl = [number, number, number];
 
-/** Checked for colour-blind separation between neighbours on the stage's dark background. */
-const PALETTE: Hsl[] = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'].map(hexToHsl);
+/**
+ * They differ in lightness as well as in hue, so that with colour-blind eyes, too,
+ * any two can be told apart. tracks.test.ts measures that; the first five, which
+ * most songs get by with, are the furthest apart.
+ */
+export const COLORS = ['#338ced', '#cb5a1d', '#12d6aa', '#dfa20a', '#ec418c', '#7be04a', '#b0a8f5', '#f07a78'];
+const PALETTE: Hsl[] = COLORS.map(hexToHsl);
 
 /** Track for events that no layer claims, in code that does have layers. */
 export const otherTrack: Track = { id: -1, name: 'other', nameGuessed: true, order: 1e6, slot: -1, mixed: false, key: '', text: '' };
@@ -83,7 +88,8 @@ export function nameSound(track: Track | null, sound: string): string {
   return `${shortName(track)} · ${sound}`;
 }
 
-const baseKey = (key: string) => key.replace(/#\d+$/, '');
+/** The key without what tells layers of one name, or of one loop, apart. */
+const baseKey = (key: string) => key.replace(/×.*$/, '').replace(/#\d+$/, '');
 
 export class TrackList {
   private tracks: Track[] = [];
@@ -102,6 +108,7 @@ export class TrackList {
         const t = [...free].find((x) => same(x, l));
         if (t) free.delete((found[i] = t));
       });
+    claim((t, l) => t.text === l.text && t.key === l.key && !!l.group);
     claim((t, l) => t.text === l.text && baseKey(t.key) === baseKey(l.key));
     claim((t, l) => t.key === l.key);
     // What is left was renamed, edited so that its guessed name changed, or is new.

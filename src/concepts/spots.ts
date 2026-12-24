@@ -1,3 +1,4 @@
+import { OPAQUE } from '../codeText.ts';
 import { cardFor } from './cards.ts';
 
 /** A piece of the code that has a concept card. */
@@ -12,8 +13,6 @@ export interface Spot {
   layer?: number;
 }
 
-// Comments and strings, in one pass so that quotes in comments and slashes in strings don't confuse it.
-const OPAQUE = /\/\/.*|\/\*[\s\S]*?(?:\*\/|$)|'(?:\\.|[^'\\\n])*'?|"(?:\\.|[^"\\\n])*"?|`(?:\\[\s\S]|[^`\\])*`?/g;
 /** Values that are useful without being called, as in `gain(sine)` or `jux(rev)`. */
 const BARE = new Set(['sine', 'cosine', 'saw', 'isaw', 'tri', 'square', 'rand', 'perlin', 'silence', 'rev', 'palindrome', 'degrade']);
 const PAIRS: Record<string, string> = { '[': '[]', ']': '[]', '<': '<>', '>': '<>', '{': '{}', '}': '{}', '(': '()', ')': '()' };

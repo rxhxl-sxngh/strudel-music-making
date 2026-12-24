@@ -1,5 +1,7 @@
+import { announce } from '../access/announce';
 import { decodeSong, encodeSong, hasSong, MAX_NAME, type SharedSong } from './link';
-import { el, Popover } from './popover';
+import { el } from '../dom';
+import { Popover } from './popover';
 import { focusUnlessTouch, isTouch } from '../touch';
 
 /*
@@ -162,6 +164,7 @@ export class Share {
 
   private fillBanner(parts: HTMLElement[]) {
     const close = el('button', 'tiny', '✕');
+    close.setAttribute('aria-label', 'Hide this');
     close.title = 'Hide this. Your own song stays available under Share';
     close.addEventListener('click', () => {
       this.banner.hidden = true;
@@ -169,6 +172,7 @@ export class Share {
       if (a) localStorage.setItem(STORAGE, JSON.stringify({ ...a, hidden: true }));
     });
     this.banner.replaceChildren(...parts, close);
+    announce('banner', parts[0].textContent ?? '');
     this.banner.hidden = false;
   }
 
@@ -218,6 +222,7 @@ export class Share {
       try {
         await navigator.clipboard.writeText(this.url.value);
         this.copy.textContent = 'Copied ✓';
+        announce('copy', 'Link copied.');
         setTimeout(() => (this.copy.textContent = 'Copy link'), 1600);
       } catch {
         this.url.focus();

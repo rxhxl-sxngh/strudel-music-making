@@ -8,11 +8,15 @@
  * If the code has exactly one labelled block and that block is a `stack(...)`,
  * the stack's arguments are used instead, since that is where the layers are.
  *
+ * Songs put together like programs, with arrange(), lists and loops, are read
+ * from the syntax tree instead (structure.ts).
+ *
  * Ranges are character offsets into the code. Strudel tags each event with the
  * offsets of the mini-notation strings that produced it, so an offset that falls
  * inside a layer's range tells us which layer an event came from.
  */
 
+import { CodeReader, programOf, type FoundPart, type Structure } from './structure.ts';
 import { usedIn, variablesIn, type Range } from './variables.ts';
 
 export interface Layer {
@@ -37,11 +41,27 @@ export interface Layer {
   uses?: Range[];
   /** The layer's code together with that of its variables. */
   source?: string;
+  /** The expressions that evaluate to this layer, when that isn't just its own code. */
+  sites?: Range[];
+  /** Made in a loop: running it can give several layers, and they share this code. */
+  copies?: boolean;
+  /** Its code gives a list of layers instead of one. */
+  list?: boolean;
+  copyNames?: string[];
+  /** Offsets of the sections it plays in, for kind 'arranged'. */
+  sections?: number[];
+  /** For one of the copies: the key of the layer as it is in the code. */
+  group?: string;
+  /** Something to know about it that its code doesn't show. */
+  note?: string;
 }
 
 export interface ParseResult {
   layers: Layer[];
-  kind: 'labels' | 'stack' | 'none';
+  /** 'arranged' is a song made of sections, as with arrange(), whose parts are in variables or in the sections. */
+  kind: 'labels' | 'stack' | 'arranged' | 'none';
+  /** For 'arranged': the expression that puts the sections together. */
+  song?: Range;
 }
 
 interface Token {
@@ -268,33 +288,71 @@ function assignKeys(layers: Layer[]): Layer[] {
   return layers;
 }
 
+/** A layer for something the syntax tree showed. */
+function layerOf(code: string, variables: Map<string, Range>, part: FoundPart, index: number, end = part.own[1]): Layer {
+  const label = part.label;
+  const anchor = label !== undefined ? code.lastIndexOf('\n', part.own[0] - 1) + 1 : undefined;
+  const layer = makeLayer(code, variables, part.own[0], end, index, label, anchor);
+  layer.sites = part.sites;
+  if (part.sections.length) layer.sections = part.sections;
+  if (part.variable && !part.copies) {
+    layer.name = layer.variable = part.variable;
+    layer.nameGuessed = false;
+  }
+  if (part.copies) {
+    Object.assign(layer, { copies: true, list: part.list, copyNames: part.copyNames });
+    if (layer.nameGuessed && /^layer \d+$/.test(layer.name)) layer.name = 'loop';
+  }
+  // Code outside its own that belongs to it: the places that use its variable, and what they use.
+  const outside = part.sites.filter(([start]) => start < layer.start || start >= layer.end);
+  layer.uses = [...outside, ...outside.flatMap((site) => usedIn(code, site, variables)), ...(layer.uses ?? [])].filter(
+    ([start], i, all) => start !== layer.start && all.findIndex((r) => r[0] === start) === i,
+  );
+  layer.source = [layer.text, ...layer.uses.map(([from, to]) => code.slice(from, to))].join('\n');
+  return layer;
+}
+
 export function parseLayers(code: string): ParseResult {
-  const labels = findLabels(code);
   const variables = variablesIn(code);
-  if (labels.length) {
-    if (labels.length === 1) {
-      const st = findStack(code, labels[0].bodyStart, code.length, 0);
-      if (st) {
-        return {
-          kind: 'stack',
-          layers: assignKeys(st.args.map(([a, b], i) => makeLayer(code, variables, a, b, i)).filter((l) => l.text)),
-        };
-      }
+  const program = programOf(code);
+  const reader = program && new CodeReader(code, program);
+  // `outer: for (...)` is a label too, but not Strudel's.
+  const labels = findLabels(code).filter((l) => reader?.labelled(l.bodyStart - 1) !== null);
+  const registered: FoundPart[] = reader?.registrations ?? [];
+  const fromStack = (from: number): ParseResult | null => {
+    const st = findStack(code, from, code.length, 0);
+    return st && { kind: 'stack', layers: assignKeys(st.args.map(([a, b], i) => makeLayer(code, variables, a, b, i)).filter((l) => l.text)) };
+  };
+  const fromTree = ({ kind, parts }: Structure, root: { start: number; end: number }): ParseResult => ({
+    kind,
+    layers: assignKeys(parts.map((p, i) => layerOf(code, variables, p, i))),
+    ...(kind === 'arranged' && { song: [root.start, root.end] }),
+  });
+
+  if (labels.length === 1 && !registered.length) {
+    const stack = fromStack(labels[0].bodyStart);
+    if (stack) return stack;
+    const root = reader?.labelled(labels[0].bodyStart - 1);
+    // `drums: cat(a, b)` is one part with variations, and says so.
+    if (root && (/^[_S]?\$_?$/.test(labels[0].label) || reader!.hasStacks(root))) {
+      const structure = reader!.read(root);
+      if (structure) return fromTree(structure, root);
     }
-    const layers = labels.map((l, i) => {
-      const end = i + 1 < labels.length ? labels[i + 1].lineStart : code.length;
-      return makeLayer(code, variables, l.bodyStart, end, i, l.label, l.lineStart);
-    });
-    return { kind: 'labels', layers: assignKeys(layers) };
   }
-  const st = findStack(code, 0, code.length, 0);
-  if (st) {
-    return {
-      kind: 'stack',
-      layers: assignKeys(st.args.map(([a, b], i) => makeLayer(code, variables, a, b, i)).filter((l) => l.text)),
-    };
+  if (labels.length || registered.length) {
+    const starts = [...labels.map((l) => l.lineStart), ...registered.map((r) => r.statement!)].sort((a, b) => a - b);
+    const nextAfter = (at: number) => starts.find((s) => s > at) ?? code.length;
+    const all = [
+      ...labels.map((l) => ({ at: l.bodyStart, make: (i: number) => makeLayer(code, variables, l.bodyStart, nextAfter(l.lineStart), i, l.label, l.lineStart) })),
+      ...registered.map((r) => ({ at: r.own[0], make: (i: number) => layerOf(code, variables, r, i) })),
+    ].sort((a, b) => a.at - b.at);
+    return { kind: 'labels', layers: assignKeys(all.map((l, i) => l.make(i))) };
   }
-  return { kind: 'none', layers: [] };
+  const root = reader?.last;
+  const stack = root && reader!.isPiledUp(root) ? null : fromStack(0);
+  if (stack) return stack;
+  const structure = root && reader!.read(root);
+  return structure ? fromTree(structure, root) : { kind: 'none', layers: [] };
 }
 
 /** Index of the layer that one of these offsets belongs to, or -1. A layer's own code counts before the variables it uses. */

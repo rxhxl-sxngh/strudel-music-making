@@ -1,7 +1,9 @@
+import { calm } from '../access/motion';
 import { evaluate } from '@strudel/core';
 import { transpiler } from '@strudel/transpiler';
 import { starters, starterCode, type Starter, type StarterRole } from './starters';
 import { examples } from '../examples';
+import { el } from '../dom';
 import { isTouch } from '../touch';
 import { songTitle, type ShelvedSong } from '../shelf/shelf';
 import './starters.css';
@@ -37,13 +39,6 @@ interface Dot {
   end: number;
   /** 0 (low) to 1 (high) within the lane, or -1 for unpitched sounds. */
   y: number;
-}
-
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text?: string) {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;
-  return e;
 }
 
 /** Ask each layer's pattern for its events over the four-bar loop. No audio involved. */
@@ -99,6 +94,7 @@ class Preview {
   }
 
   play() {
+    if (calm.matches) return;
     cancelAnimationFrame(this.raf);
     this.start = performance.now();
     const secondsPerBar = (60 / this.s.bpm) * 4;

@@ -11,8 +11,10 @@ test('a recording is a WAV file with the song in it', async ({ app, page }) => {
   const record = await app.topBarControl('#record');
   await record.click();
   await app.isPlaying();
-  await page.waitForTimeout(1500);
-  await (await app.topBarControl('#record')).click();
+  // By the recording's own clock, since a busy machine plays slower than real time.
+  await expect(record).toHaveText(/0:0[2-9]/, { timeout: 15_000 });
+  // Held down as long as a person does: Safari drops the click if the button's text is replaced meanwhile.
+  await (await app.topBarControl('#record')).click({ delay: 250 });
   const [download] = await Promise.all([page.waitForEvent('download'), page.locator('.rec-download').click()]);
   expect(download.suggestedFilename()).toMatch(/\.wav$/);
   const wav = await readFile(await download.path());
@@ -30,6 +32,17 @@ test('a performance on the stage becomes a video, or a sound file where the brow
   await app.isPlaying();
   // Going fullscreen changes the size of the window, and a click in the middle of that misses. Not every browser does it.
   await page.waitForFunction(() => document.fullscreenElement, null, { timeout: 2000 }).catch(() => {});
+  // Firefox falls back out of fullscreen when it is clicked while still getting there, so let the size settle.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        let timer = setTimeout(resolve, 1000);
+        addEventListener('resize', () => {
+          clearTimeout(timer);
+          timer = setTimeout(resolve, 1000);
+        });
+      }),
+  );
   const record = page.locator('[data-test="stage-record"]');
   await record.click();
   await expect(record).toHaveClass(/recording/);

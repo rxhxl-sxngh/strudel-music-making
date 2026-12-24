@@ -1,4 +1,6 @@
+import { announce } from '../access/announce';
 import { getAudioContext, superdough } from '@strudel/webaudio';
+import { el } from '../dom';
 import type { KeyStore, Mode } from '../key';
 import { modeOfSteps } from '../key/songKey';
 import { isTouch } from '../touch';
@@ -94,13 +96,6 @@ export function toMini(notes: Played[], startBar: number, bars: number, grid: nu
   const parts = steps.map(barStr);
   return parts.length === 1 ? parts[0].replace(/^\[(.*)\]$/, '$1') : `<${parts.join(' ')}>`;
 }
-
-const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;
-  return e;
-};
 
 export class JamPanel {
   readonly root = el('div', 'jam');
@@ -240,6 +235,7 @@ export class JamPanel {
         e.preventDefault();
         this.octaveShift = Math.max(-2, Math.min(2, this.octaveShift + (k === 'z' ? -1 : 1)));
         this.renderPads();
+        announce('octave', `Keys from ${this.pads[0].querySelector('span')!.textContent} to ${this.pads[KEYS.length - 1].querySelector('span')!.textContent}`);
       }
     });
     keyboard.addEventListener('focus', () => this.root.classList.add('armed'));
@@ -256,6 +252,7 @@ export class JamPanel {
     });
     actions.append(capture, clear, this.msg);
 
+    this.msg.setAttribute('role', 'status');
     this.strip.className = 'jam-strip';
     this.root.append(bar, keyboard, this.strip, actions);
     this.renderPads();

@@ -50,6 +50,8 @@ test('a quest links to the cards that explain it', async ({ app, page }) => {
   await app.open();
   await app.openTab('quests');
   await page.locator('[data-test="quests-start"]').click();
+  // Opening a quest plays it, and its first test results draw the panel anew.
+  await expect(page.locator('.quest-lane-name .fail').first()).toBeVisible();
   await page.locator('.quest-idea [data-card]').first().click();
   await expect(page.locator('.cc-card')).toBeVisible();
 });

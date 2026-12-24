@@ -12,6 +12,10 @@
   font-size: 13px;
 }
 
+.popover:focus {
+  outline: none;
+}
+
 .popover[hidden],
 .popover [hidden],
 .shared-banner[hidden] {

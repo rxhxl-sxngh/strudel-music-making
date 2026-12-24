@@ -1,9 +1,11 @@
 import { withoutComments } from '../key/songKey.ts';
-import type { Change } from '../sounds/insert.ts';
+import type { Change } from '../codeText.ts';
 import type { Form } from './forms.ts';
 import { isOnAt, readSong, stepAt, type Lane, type Section, type Song } from './model.ts';
 import { roleOf } from './roles.ts';
 import { songLineChange } from './songLine.ts';
+
+export { applyChanges } from '../codeText.ts';
 
 /*
  * What the timeline writes. The code is the only place an arrangement lives:
@@ -31,9 +33,6 @@ export function barsToMini(bars: boolean[]): string {
   }
   return `<${runs.map(([v, n]) => (n > 1 ? `${v}!${n}` : v)).join(' ')}>`;
 }
-
-export const applyChanges = (code: string, changes: Change[]) =>
-  changes.reduceRight((out, c) => out.slice(0, c.from) + c.insert + out.slice(c.to), code);
 
 const spans = (song: Song): Span[] => song.sections.map((s) => ({ name: s.name, bars: s.to - s.from }));
 

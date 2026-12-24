@@ -20,13 +20,13 @@
     <header class="topbar">
       <div class="brand">
         <span class="logo" aria-hidden="true"></span>
-        <span>Strudel Music Making</span>
+        <h1>Strudel Music Making</h1>
       </div>
       <div class="controls">
         <button id="play" class="primary" title="Play / update (Ctrl+Enter)">▶ Play</button>
         <button id="stop" title="Stop (Ctrl+.)" aria-label="Stop">■<span class="word"> Stop</span></button>
         <button id="new-song" title="Start from a genre skeleton: four layers that already play">✦ New song</button>
-        <button id="more" aria-haspopup="true" aria-expanded="false" aria-controls="more-menu" aria-label="More">⋯<span class="word"> More</span></button>
+        <button id="more" aria-expanded="false" aria-controls="more-menu" aria-label="More">⋯<span class="word"> More</span></button>
         <!-- Part of the bar on wide screens, a menu behind "More" on phones. -->
         <div id="more-menu" class="more-menu">
           <label class="field">
@@ -48,32 +48,34 @@
       </section>
       <section class="pane stage-pane" aria-label="Visuals">
         <div class="stage">
-          <canvas id="test-canvas"></canvas>
+          <canvas id="test-canvas" role="img" aria-label="The song, drawn as it plays"></canvas>
           <div id="stage-hint" class="stage-hint">
-            <p id="stage-hint-text">Press ▶ Play or Ctrl+Enter to start, then drag any number in the code</p>
+            <p id="stage-hint-text">Press ▶ Play or Ctrl+Enter to start, then drag any number in the code, or press Alt and = or − on it</p>
             <p id="stage-hint-quests" hidden>New to making music? <button class="small" data-test="hint-quests">Start with one kick drum</button></p>
           </div>
         </div>
-        <div id="layers" class="layers-dock" aria-label="Song layers"></div>
+        <div id="layers" class="layers-dock"></div>
         <div id="dock" class="dock">
-          <div class="dock-tabs" role="tablist">
-            <!-- The ones with data-extra stay out of the way until something opens them, or "All tools" is pressed. -->
-            <button role="tab" data-tab="quests" id="guide-tab" title="The next step for your song, and small challenges that build one from a single kick">Guide</button>
-            <button role="tab" data-tab="sounds" title="Hear every drum machine, sample and synth, and add one to your song">Sounds</button>
-            <button role="tab" data-tab="shape" title="See why a layer sounds the way it does, and drag its volume, filter, echo and reverb">Shape</button>
-            <button role="tab" data-tab="chords" data-extra title="Pick the song's key, hear the chords that fit it, and loop them">Chords</button>
-            <button role="tab" data-tab="jam" data-extra title="Play notes on your keyboard and capture them as code">Jam</button>
-            <button role="tab" data-tab="takes" data-extra title="Every version you played, with A/B compare">Takes</button>
+          <div class="dock-tabs">
+            <div class="tab-list" role="tablist" aria-label="Tools">
+              <!-- The ones with data-extra stay out of the way until something opens them, or "All tools" is pressed. -->
+              <button role="tab" data-tab="quests" id="guide-tab" title="The next step for your song, and small challenges that build one from a single kick">Guide</button>
+              <button role="tab" data-tab="sounds" id="sounds-tab" title="Hear every drum machine, sample and synth, and add one to your song">Sounds</button>
+              <button role="tab" data-tab="shape" id="shape-tab" title="See why a layer sounds the way it does, and drag its volume, filter, echo and reverb">Shape</button>
+              <button role="tab" data-tab="chords" id="chords-tab" data-extra title="Pick the song's key, hear the chords that fit it, and loop them">Chords</button>
+              <button role="tab" data-tab="jam" id="jam-tab" data-extra title="Play notes on your keyboard and capture them as code">Jam</button>
+              <button role="tab" data-tab="takes" id="takes-tab" data-extra title="Every version you played, with A/B compare">Takes</button>
+            </div>
             <button id="all-tools" class="all-tools"></button>
             <button class="dock-collapse" id="dock-collapse" title="Hide the panel" aria-label="Hide the panel">✕</button>
           </div>
-          <div class="dock-body" id="dock-body"></div>
+          <div class="dock-body" id="dock-body" role="tabpanel"></div>
         </div>
       </section>
     </main>
     <div id="symbols" class="symbols" role="toolbar" aria-label="Pattern symbols" hidden></div>
     <footer class="statusbar">
-      <span id="status" class="status">Loading sounds…</span>
+      <span id="status" class="status" role="status">Loading sounds…</span>
       <span class="credits">
         Built on <a href="https://strudel.cc" target="_blank" rel="noopener">Strudel</a> ·
         <a href="https://github.com/rxhxl-sxngh/strudel-music-making" target="_blank" rel="noopener">Source (AGPL-3.0)</a>

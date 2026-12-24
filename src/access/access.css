@@ -1,0 +1,35 @@
+/* On the page for screen readers only. */
+.for-screen-readers {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The themes' line numbers all but vanish on this background. */
+#editor .cm-gutters {
+  color: #7d8597 !important;
+}
+
+/* Windows' high contrast mode drops backgrounds, which is where these keep their state and meaning. */
+@media (forced-colors: active) {
+  button[aria-pressed='true'],
+  [aria-selected='true'],
+  .quest-step[aria-current] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .layer-panel__swatch,
+  .layer-panel__meter-fill,
+  .harmony-tone::before,
+  .quest-mark,
+  .quest-playhead,
+  .sm-playhead,
+  .xray-body {
+    forced-color-adjust: none;
+  }
+}

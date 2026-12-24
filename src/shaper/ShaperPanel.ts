@@ -3,6 +3,7 @@ import { cardById } from '../concepts/cards.ts';
 import { playEvents, type EventPlayer, type Preview } from '../audio/playEvents';
 import { tempoOf } from '../chords/insert';
 import { type LiveEdit } from '../scrub';
+import { el } from '../dom';
 import { tidy } from '../scrub/numbers';
 import { isTouch } from '../touch';
 import { definitionsIn, dotOf, paramSpec, partAt, partsOf, playable, readSound, removeParams, setParam, write, type Param, type Part, type Sound } from './chain';
@@ -116,13 +117,6 @@ const STAGES: Stage[] = [
   },
 ];
 
-const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;
-  return e;
-};
-
 interface Knob {
   root: HTMLElement;
   input: HTMLInputElement;
@@ -157,7 +151,7 @@ export class ShaperPanel {
   private layers = el('div', 'shp-layers');
   private words = el('div', 'shp-words');
   private pipe = el('div', 'shp-pipe');
-  private title = el('h4');
+  private title = el('h3');
   private idea = el('p', 'shp-idea');
   private asCode = el('code', 'shp-as');
   private plots = el('div', 'shp-plots');
@@ -312,7 +306,9 @@ export class ShaperPanel {
     this.renderPipe();
     const stage = STAGES.find((s) => s.id === this.stage)!;
     this.title.textContent = stage.title;
-    this.idea.textContent = this.message || cardById.get(stage.card)!.text;
+    // Only when it changed: a screen reader would read it again with every step of a slider.
+    const idea = this.message || cardById.get(stage.card)!.text;
+    if (this.idea.textContent !== idea) this.idea.textContent = idea;
     this.idea.classList.toggle('shp-said', !!this.message);
     this.asCode.textContent = stage.asCode(sound, source, cps);
     this.renderKnobs();
@@ -463,6 +459,8 @@ export class ShaperPanel {
     input.type = 'range';
     input.step = spec.log ? '0.05' : String(spec.step);
     input.dataset.param = p;
+    // The label around it also holds the value, which is read out anyway.
+    input.setAttribute('aria-label', `${p}, ${spec.label}`);
     const name = el('span', 'shp-name');
     name.append(el('code', '', p), document.createTextNode(` ${spec.label}`));
     const out = el('output');

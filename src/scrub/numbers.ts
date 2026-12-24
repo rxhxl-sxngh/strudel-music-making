@@ -1,3 +1,5 @@
+import { opaqueAt } from '../codeText.ts';
+
 /**
  * The pure half of number scrubbing: find every number in the code that makes
  * sense to drag, and decide from its surroundings how it should behave (which
@@ -186,19 +188,13 @@ export function findNumbers(code: string): ScrubNumber[] {
 
   while (i < code.length) {
     const c = code[i];
-    if (c === '/' && code[i + 1] === '/') {
-      const nl = code.indexOf('\n', i);
-      i = nl < 0 ? code.length : nl;
-    } else if (c === '/' && code[i + 1] === '*') {
-      const close = code.indexOf('*/', i + 2);
-      i = close < 0 ? code.length : close + 2;
-    } else if (c === '"' || c === "'" || c === '`') {
-      let j = i + 1;
-      while (j < code.length && code[j] !== c && !(c !== '`' && code[j] === '\n')) j += code[j] === '\\' ? 2 : 1;
-      const end = Math.min(j, code.length);
+    const opaque = opaqueAt(code, i);
+    if (opaque?.kind === 'comment') {
+      i = opaque.end;
+    } else if (opaque) {
       // Single quotes are plain strings in Strudel, not patterns.
-      if (c !== "'") scanMini(code, i + 1, end, owner(stack), push);
-      i = end + 1;
+      if (c !== "'") scanMini(code, i + 1, opaque.end, owner(stack), push);
+      i = opaque.end + 1;
     } else if (isDigit(c) || (c === '.' && isDigit(code[i + 1]) && !isWord(code[i - 1]) && code[i - 1] !== ')')) {
       const len = numberLength(code, i);
       if (!len) {

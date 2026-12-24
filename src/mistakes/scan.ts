@@ -1,4 +1,5 @@
 import { parse } from 'acorn';
+import { opaqueAt } from '../codeText.ts';
 
 /*
  * Two ways of reading a program: acorn's tree when the code is whole, and a
@@ -70,21 +71,14 @@ export function scan(code: string, end = code.length): Scan {
   let i = 0;
   while (i < end) {
     const c = code[i];
-    if (c === '/' && code[i + 1] === '/') {
-      const nl = code.indexOf('\n', i);
-      i = nl < 0 ? end : nl;
+    const opaque = opaqueAt(code, i);
+    if (opaque?.kind === 'comment') {
+      i = opaque.end;
       continue;
     }
-    if (c === '/' && code[i + 1] === '*') {
-      const close = code.indexOf('*/', i + 2);
-      i = close < 0 ? end : close + 2;
-      continue;
-    }
-    if (c === '"' || c === "'" || c === '`') {
-      let j = i + 1;
-      while (j < code.length && code[j] !== c && (c === '`' || code[j] !== '\n')) j += code[j] === '\\' ? 2 : 1;
-      out.strings.push({ from: i, to: Math.min(code.length, j + 1) });
-      i = j + 1;
+    if (opaque) {
+      out.strings.push({ from: i, to: Math.min(code.length, opaque.end + 1) });
+      i = opaque.end + 1;
       out.lastEnd = Math.min(i, end);
       continue;
     }

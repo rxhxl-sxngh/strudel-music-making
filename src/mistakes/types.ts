@@ -1,11 +1,11 @@
+import type { Change } from '../codeText.ts';
+
+export { applyChanges, type Change } from '../codeText.ts';
+
 /** A stretch of the code, as character offsets. */
 export interface Spot {
   from: number;
   to: number;
-}
-
-export interface Change extends Spot {
-  insert: string;
 }
 
 /** An edit that would solve it. Only ever made when the person presses its button. */
@@ -46,10 +46,4 @@ export interface Known {
   isScale(name: string): boolean;
   scales(): string[];
   isChord(name: string): boolean;
-}
-
-export function applyChanges(code: string, changes: Change[]): string {
-  let out = code;
-  for (const c of [...changes].sort((a, b) => b.from - a.from)) out = out.slice(0, c.from) + c.insert + out.slice(c.to);
-  return out;
 }

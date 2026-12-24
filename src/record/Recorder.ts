@@ -1,4 +1,5 @@
-import { el, Popover } from '../share/popover';
+import { el, relabel } from '../dom';
+import { Popover } from '../share/popover';
 import { isTouch } from '../touch';
 import { Capture } from './capture';
 import { videoFormat, VideoTake, type FilmSource } from './VideoTake';
@@ -218,14 +219,14 @@ export class Recorder {
       b.setAttribute('aria-pressed', String(live));
       if (live) {
         b.title = 'Finish the recording';
-        b.textContent = `■ Rec ${clock(this.capture!.seconds)}`;
+        relabel(b, `■ Rec ${clock(this.capture!.seconds)}`);
         b.style.setProperty('--level', String(Math.min(this.capture!.level, 1)));
         continue;
       }
       b.title = films ? 'Make a video of the stage, with its sound and your code' : 'Record what you hear into a WAV file';
-      if (waiting) b.textContent = this.host.mustWaitForPlay() ? '● Press Play to begin' : '● Starting…';
-      else if (this.state === 'saving' && this.video) b.textContent = 'Saving…';
-      else b.textContent = films ? '● Record video' : b === this.stageButton ? '● Record sound' : '● Record';
+      if (waiting) relabel(b, this.host.mustWaitForPlay() ? '● Press Play to begin' : '● Starting…');
+      else if (this.state === 'saving' && this.video) relabel(b, 'Saving…');
+      else relabel(b, films ? '● Record video' : b === this.stageButton ? '● Record sound' : '● Record');
     }
   }
 

@@ -1,5 +1,6 @@
 import './sounds.css';
 import { soundMap } from '@strudel/webaudio';
+import { el } from '../dom';
 import { buildMachines, buildSounds, categories, matches, type CategoryId, type Machine, type Sound } from './catalog';
 import type { Key } from '../key';
 import { planKit, planSound, type Plan } from './insert';
@@ -26,13 +27,6 @@ export interface SoundBrowserHost {
 }
 
 type Picked = { kind: 'sound'; sound: Sound; variation: number } | { kind: 'kit'; machine: Machine };
-
-const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;
-  return e;
-};
 
 export class SoundBrowser {
   readonly root = el('div', 'snd');

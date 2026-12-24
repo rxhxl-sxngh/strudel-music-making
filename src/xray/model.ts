@@ -1,4 +1,5 @@
 import { m, mini2ast } from '@strudel/mini';
+import { opaqueAt } from '../codeText.ts';
 import { badNumber, explainMini } from '../mistakes/mini.ts';
 
 /**
@@ -27,20 +28,12 @@ export function findMiniStrings(code: string): MiniString[] {
   const out: MiniString[] = [];
   let i = 0;
   while (i < code.length) {
-    const c = code[i];
-    const next = code[i + 1];
-    if (c === '/' && next === '/') {
-      const nl = code.indexOf('\n', i);
-      i = nl < 0 ? code.length : nl + 1;
-    } else if (c === '/' && next === '*') {
-      const close = code.indexOf('*/', i + 2);
-      i = close < 0 ? code.length : close + 2;
-    } else if (c === '"' || c === '`' || c === "'") {
-      let j = i + 1;
-      while (j < code.length && code[j] !== c && !(c !== '`' && code[j] === '\n')) j += code[j] === '\\' ? 2 : 1;
-      const end = Math.min(j, code.length);
-      if (c !== "'") out.push({ start: i, end, content: code.slice(i + 1, end) });
-      i = end + 1;
+    const opaque = opaqueAt(code, i);
+    if (opaque?.kind === 'comment') {
+      i = opaque.end;
+    } else if (opaque) {
+      if (code[i] !== "'") out.push({ start: i, end: opaque.end, content: code.slice(i + 1, opaque.end) });
+      i = opaque.end + 1;
     } else {
       i++;
     }
