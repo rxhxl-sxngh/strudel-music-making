@@ -54,6 +54,8 @@ try {
     shoot('mistake', laptop, { ...known, 'smm:code': 'drums: s("bd*4, [~ cp]*2")\nbass: note("c2 eb2 g2 bb1").s("sawtooth").volume(.5)\n' }, async (page) => {
       await page.locator('#play').click();
       await page.locator('.mk-note').waitFor();
+      // The editor flashes when code runs.
+      await page.waitForTimeout(1000);
     }, { x: 0, y: 54, width: 640, height: 160 }),
     shoot('phone', devices['iPhone 15'], { ...known, 'smm:tool': 'shape' }, play),
   ]);

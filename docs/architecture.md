@@ -25,6 +25,9 @@ Strudel (`@strudel/*`) runs the code, schedules the sound and gives us the edito
 4. `afterEval`: code linking gets the new offsets; takes, quests, the edit diff and the mistake checker look at the result.
 5. While playing, `onDraw` calls the current view (or stage mode) on every frame with the events around now.
 
+Order matters in two more places: `editDiff.beforeSwap()` comes first in `editPattern`, because it reads the old pattern while
+mute and solo still describe it, and `quests.beforeEval()` comes last in `beforeEval`, so quests see what was written.
+
 If step 2 fails, the version before keeps playing and `onUpdateState` hands the error to the mistake checker.
 
 Sound goes through `src/audio/output.ts`: it starts audio on the first tap or key and puts a limiter before the speakers.
