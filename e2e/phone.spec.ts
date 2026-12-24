@@ -162,3 +162,15 @@ test('the timeline can be laid out and changed with a finger', async ({ app, pag
   await expect(cell).toHaveAttribute('aria-pressed', 'true');
   expect(await app.code()).toContain('drums: s("bd*4")\n  .mask("<1!36 0!4>")');
 });
+
+test('the guide brings the timeline on screen, above the open guide', async ({ app, page }) => {
+  await app.open({
+    song: 'setcpm(30)\ndrums: s("bd*4")\nbass: note("<c2 g1>*4").s("sawtooth")\nchords: chord("<Cm Ab>").voicing().s("triangle")\nmelody: n("<0 2 4>*4").scale("C4:minor").s("square")\n',
+  });
+  await app.openTab('quests');
+  await page.locator('#dock [data-action="timeline"]').tap();
+  const form = (await page.locator('.sm-form').boundingBox())!;
+  const dock = (await page.locator('#dock').boundingBox())!;
+  expect(form.y).toBeGreaterThan(0);
+  expect(form.y + form.height).toBeLessThan(dock.y);
+});

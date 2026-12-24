@@ -142,8 +142,9 @@ export class SongMap {
   /** Open it where a loop becomes a song. */
   begin() {
     this.setOpen(true);
-    this.root.scrollIntoView({ block: 'nearest' });
-    (this.form.hidden ? this.toggle : this.form).focus();
+    // On a phone the open tool that led here covers the lower half of the page.
+    this.root.scrollIntoView({ block: phoneLayout?.matches ? 'start' : 'nearest' });
+    (this.form.hidden ? this.toggle : this.form).focus({ preventScroll: true });
   }
 
   say(text: string) {
