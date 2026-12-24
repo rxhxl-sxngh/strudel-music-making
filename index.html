@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="description" content="Make songs with Strudel in the browser and watch them as they play." />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <title>Strudel Music Making</title>
@@ -25,7 +25,10 @@
           <span>Visual</span>
           <select id="visual"></select>
         </label>
-        <button id="share" title="Copy a link to this code">Share</button>
+        <button id="harmony" class="harmony-toggle">Harmony colors</button>
+        <button id="stage-mode" title="Fullscreen: every layer of your code plays its own visual">⛶ Stage</button>
+        <button id="record">● Record</button>
+        <button id="share" title="Get a link that opens this song">Share</button>
       </div>
     </header>
     <main class="workspace">
@@ -36,14 +39,16 @@
       <section class="pane stage-pane" aria-label="Visuals">
         <div class="stage">
           <canvas id="test-canvas"></canvas>
-          <div id="stage-hint" class="stage-hint">Press ▶ Play or Ctrl+Enter to start</div>
+          <div id="stage-hint" class="stage-hint">Press ▶ Play or Ctrl+Enter to start, then drag any number in the code</div>
         </div>
         <div id="layers" class="layers-dock" aria-label="Song layers"></div>
         <div id="dock" class="dock">
           <div class="dock-tabs" role="tablist">
+            <button role="tab" data-tab="quests" title="Go from one kick to a full song in twelve small challenges">Quests</button>
             <button role="tab" data-tab="arrange" title="Lay your loop out as a song">Arrange</button>
             <button role="tab" data-tab="jam" title="Play notes on your keyboard and capture them as code">Jam</button>
             <button role="tab" data-tab="takes" title="Every version you played, with A/B compare">Takes</button>
+            <button role="tab" data-tab="sounds" title="Hear every drum machine, sample and synth, and add one to your song">Sounds</button>
             <button class="dock-collapse" id="dock-collapse" title="Hide the panel">▾</button>
           </div>
           <div class="dock-body" id="dock-body"></div>

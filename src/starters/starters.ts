@@ -52,7 +52,7 @@ export const starters: Starter[] = [
         what: 'Three rhythms stacked with commas: kick, snare, hats. Each string is one bar cut into equal slots; ~ is a rest.',
         tryThis: 'add .swing(4) at the end for a lazy shuffle, or change "hh*8" to "hh*16".',
         code: `s("bd ~ [~ bd] ~, ~ sn ~ sn, [hh hh:1]*4")
-  .lpf(3500).gain(.8)`,
+  .lpf(3500).gain(.7)`,
       },
       {
         label: 'bass',
@@ -60,7 +60,7 @@ export const starters: Starter[] = [
         what: '<a b c d> picks one note per bar, like an iterator. struct() sets the rhythm: x plays, ~ rests.',
         tryThis: 'change the struct to "x ~ x ~" or lower lpf(500) to make it rounder.',
         code: `note("<d2 g1 c2 a1>").struct("x ~ [~ x] ~")
-  .s("sawtooth").lpf(500).decay(.4).sustain(.3)`,
+  .s("sawtooth").lpf(500).decay(.4).sustain(.3).gain(1.3)`,
       },
       {
         label: 'chords',
@@ -96,7 +96,7 @@ export const starters: Starter[] = [
         what: 'bd*4 is a kick on every beat (the "four on the floor"). Claps land on beats 2 and 4, open hats between kicks.',
         tryThis: 'change "[~ hh]*4" to "hh*16" for a busier groove, or remove the claps.',
         code: `s("bd*4, ~ cp ~ cp, [~ hh]*4")
-  .gain(.85)`,
+  .gain(.6)`,
       },
       {
         label: 'bass',
@@ -104,7 +104,7 @@ export const starters: Starter[] = [
         what: 'struct("[~ x]*4") plays only between the kicks, so bass and kick take turns. That bounce is house.',
         tryThis: 'change lpf(600) to lpf(1500) to open the filter and hear it get brighter.',
         code: `note("<a1 a1 f1 g1>").struct("[~ x]*4")
-  .s("sawtooth").lpf(600).decay(.15).sustain(0)`,
+  .s("sawtooth").lpf(600).decay(.15).sustain(0).gain(1.7)`,
       },
       {
         label: 'chords',
@@ -185,7 +185,7 @@ export const starters: Starter[] = [
         what: 'Kick on 1 and 3, snare on 2 and 4: the backbeat. [bd bd] squeezes two kicks into one slot.',
         tryThis: 'change "hh*8" to "hh*16", or replace "[bd bd]" with just "bd".',
         code: `s("bd sd [bd bd] sd, hh*8")
-  .gain(.85)`,
+  .gain(.7)`,
       },
       {
         label: 'bass',
@@ -193,7 +193,7 @@ export const starters: Starter[] = [
         what: '*8 repeats each bar\'s note eight times. That steady pulse is what makes synthpop drive forward.',
         tryThis: 'change *8 to *16, or to "<a1 f1 c2 g1>*[8 4]" to change it up.',
         code: `note("<a1 f1 c2 g1>*8")
-  .s("sawtooth").lpf(800).decay(.12).sustain(.3)`,
+  .s("sawtooth").lpf(800).decay(.12).sustain(.3).gain(1.4)`,
       },
       {
         label: 'chords',
@@ -201,7 +201,7 @@ export const starters: Starter[] = [
         what: 'Am, F, C, G: the most reused chord loop in pop. Same chords as the bass notes, so they agree.',
         tryThis: 'reorder them to "<F G Am C>" and change the bass to "<f1 g1 a1 c2>*8" to match.',
         code: `chord("<Am F C G>").voicing()
-  .s("sawtooth").lpf(1400).attack(.05).release(.3).gain(.3).room(.5)`,
+  .s("sawtooth").lpf(1400).attack(.05).release(.3).gain(.2).room(.5)`,
       },
       {
         label: 'melody',
@@ -210,7 +210,7 @@ export const starters: Starter[] = [
         tryThis: 'add .jux(rev) at the end: the left ear plays it forwards, the right ear backwards.',
         code: `n("<[4 ~ 4 5] [4 ~ 2 ~] [2 ~ 2 4] [5 4 2 ~]>")
   .scale("A4:minor:pentatonic")
-  .s("square").lpf(1800).decay(.2).sustain(.3).gain(.4).delay(.25)`,
+  .s("square").lpf(1800).decay(.2).sustain(.3).gain(.5).delay(.25)`,
       },
     ],
   },
@@ -229,7 +229,7 @@ export const starters: Starter[] = [
         what: 'Just a soft heartbeat: one kick per bar and two quiet hats, drowned in reverb by room(.8).',
         tryThis: 'change "bd ~ ~ ~" to "bd ~ ~ [~ bd]", or room(.8) to room(.2) to hear it dry.',
         code: `s("bd ~ ~ ~, ~ hh:3 ~ hh:3")
-  .gain(.5).room(.8)`,
+  .gain(.6).room(.8)`,
       },
       {
         label: 'bass',
@@ -237,7 +237,7 @@ export const starters: Starter[] = [
         what: 'One long, soft note per bar. attack(.5) fades each note in over half a second.',
         tryThis: 'change attack(.5) to attack(0) to hear the difference attack makes.',
         code: `note("<e2 c2 g1 d2>")
-  .s("triangle").attack(.5).release(1).gain(.9)`,
+  .s("triangle").attack(.5).release(1).gain(.6)`,
       },
       {
         label: 'chords',
@@ -282,7 +282,7 @@ export function starterCode(s: Starter): string {
     `// ${s.name} starter · ${s.bpm} BPM · ${s.key}`,
     comment(s.vibe),
     comment(
-      'Four layers, each named by a label (drums:, bass:, ...). The layer panel lets you mute or solo each one. Change one thing, press Ctrl+Enter, listen.',
+      'Four layers, each named by a label (drums:, bass:, ...). The layer panel lets you mute or solo each one. Change one thing, press Play (or Ctrl+Enter), listen.',
     ),
     '',
     `// ${s.bpm} beats a minute, 4 beats a bar: one cycle = one bar`,

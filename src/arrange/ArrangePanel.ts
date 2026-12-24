@@ -163,6 +163,18 @@ export class ArrangePanel {
     this.segments = [...prev.slice(-2), ...this.segments];
   }
 
+  get isOn() {
+    return this.state.enabled;
+  }
+
+  /** Leave song mode, so a song that was just loaded plays as written. */
+  turnOff() {
+    if (!this.state.enabled) return;
+    this.state.enabled = false;
+    this.save();
+    this.render();
+  }
+
   plays(key: string, cycle: number): boolean {
     if (!this.state.enabled) return true;
     const row = this.state.cells[key];
@@ -269,7 +281,7 @@ export class ArrangePanel {
     this.templateSelect.value = this.state.templateId;
     this.tipEl.textContent = this.notice ?? this.template().blurb;
     this.grid.replaceChildren();
-    this.grid.style.gridTemplateColumns = `8.5rem ${sections.map((s) => `minmax(2.6rem, ${s.bars}fr)`).join(' ')}`;
+    this.grid.style.gridTemplateColumns = `var(--arr-head, 8.5rem) ${sections.map((s) => `minmax(var(--arr-col, 2.6rem), ${s.bars}fr)`).join(' ')}`;
 
     // energy row
     const legend = el('div', 'arr-rowhead arr-energy-label');

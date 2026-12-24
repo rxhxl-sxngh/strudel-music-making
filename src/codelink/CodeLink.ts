@@ -1,3 +1,4 @@
+import { focusUnlessTouch } from '../touch';
 import { StateEffect, StateField, type Extension, type Range } from '@codemirror/state';
 import { Decoration, EditorView, type DecorationSet } from '@codemirror/view';
 import { idsOf, type LinkHap } from './hapIds';
@@ -181,6 +182,13 @@ export class CodeLink {
     return out.sort((a, b) => a.from - b.from);
   }
 
+  /** The eval-time id of the token now at exactly this range, if the last run had it. */
+  idAt(from: number, to: number): string | undefined {
+    const it = this.view.state.field(locationsField).iter(from);
+    for (; it.value && it.from <= from; it.next()) if (it.from === from && it.to === to) return it.value.spec.id;
+    return undefined;
+  }
+
   /**
    * The code that made a hap, as text, e.g. `bd` or `c3` + `piano`. Modifier
    * arguments like the 4 in "bd*4" are left out: they shape the rhythm but
@@ -207,7 +215,7 @@ export class CodeLink {
     if (!ranges.length) return false;
     const { id, from, to } = ranges[0];
     this.view.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true });
-    this.view.focus();
+    focusUnlessTouch(this.view);
     this.setFocus(new Set([id]));
     return true;
   }

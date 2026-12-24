@@ -9,6 +9,8 @@ sound in your pattern gets its own lane or ring, and hits light up as you hear t
 
 - **Ctrl+Enter** (Cmd+Enter on Mac) plays or updates the music. **Ctrl+.** stops it.
 - **Example** loads a starter song.
+- **✦ New song** starts from a genre, and lists your **Earlier songs**. Whatever replaces the song in the
+  editor (a starter, an example, a shared link, a quest, a take), the old one is kept there.
 - **Visual** switches how the music is drawn:
   - **Tracks**: one lane per sound, scrolling past a playhead.
   - **Orbit**: one revolution per cycle, one ring per sound.
@@ -16,7 +18,44 @@ sound in your pattern gets its own lane or ring, and hits light up as you hear t
   - **Off**.
 - If your code calls `.pianoroll()`, `.punchcard()`, `.scope()` and similar, the code
   takes over the canvas. Underscore versions such as `._punchcard()` draw inline in the editor.
-- **Share** copies a link with your code in it. Your code is also saved in the browser as you type.
+- **Share** makes a link with the whole song inside it (nothing is uploaded). Opening a link only
+  loads the code; it runs when you press Play, and your own song is set aside so you can go back.
+- **Record** saves what you hear as a WAV file. If nothing is playing it starts the song, and if
+  you stop the music it lets the echoes ring out first.
+- Your code is also saved in the browser as you type.
+
+### What did my edit change?
+
+Change something while it plays and press Ctrl+Enter. For the next loop the stage shows the
+difference, like `git diff`: new notes are outlined in green, removed notes stay as struck-out
+ghosts, and notes that only sound different (louder, longer, filtered) get an amber edge. The card
+in the corner lists it per sound. If the edit is only heard later, as in `<a b c d>`, the marks wait
+for it.
+
+### Stage mode
+
+**⛶ Stage** fills the screen. The code shrinks to a live column on the left and every layer plays
+its own visual, so muting a layer (in the code, or with its chip) takes its visual away:
+
+- **Drums** are an eclipse. One lap of the rim is one cycle, and hits sit where they fall in it.
+- **Bass** is the floor. It rolls toward you, two cycles deep; each hill is a note, low notes left.
+- **Chords** are curtains of light in the sky, one per note, low notes left.
+- **Melody** is stars. Higher notes sit higher, and each one ignites when it plays.
+- Long unpitched samples drift by as dust.
+
+Click a chip or press 1 to 9 to mute, Shift+click to hear one part alone, and point at anything
+to see the code behind it. Esc leaves.
+
+### Harmony colors
+
+**Harmony colors** paints every note, on every visual and in the code, by how it sits in the key:
+
+- **Home**: the note the song rests on.
+- **Settled**: the rest of the home chord (steps 3 and 5 of the scale).
+- **Passing**: other notes of the key.
+- **Tense**: a semitone away from a home chord note, or outside the key. It wants to move.
+
+The key comes from the `.scale()` in your code, or is guessed from the notes if there is none.
 
 ### Which code made that sound?
 
@@ -27,11 +66,31 @@ sound in your pattern gets its own lane or ring, and hits light up as you hear t
 - Click a word inside a string in the code, like `sd` in `s("bd sd")`, to spotlight only the
   notes it makes. Press Esc, type, or click the stage to clear.
 
+### What does that function do?
+
+- Rest the mouse on an underlined function, like `struct` or `off`, or on a symbol inside a
+  pattern string, like `<` or `*`, for its concept card: the same idea as code you already know,
+  and a before/after picture of the loop. On a phone, tap the function; tap it again to edit.
+- **▶** on a card plays the before and after versions when your song is stopped.
+- **F1** opens the card at the cursor. **All cards** on any card lists every one.
+
+### Drag a number to hear it
+
+- Drag any number in the code left or right, like the 800 in `lpf(800)`, the `.4` in `room(.4)`, the
+  tempo or the 4 in `"hh*4"`, and hear it change as you drag. A bubble says what more and less sound like, and
+  the layer you are changing lights up. Hold Shift to move faster, Alt to move finer, Esc to cancel.
+- With the cursor on a number, Alt+= and Alt+- step it up and down.
+- One drag is one undo step and one entry in Takes. Dragging up or down still selects text.
+
 ### The workbench (under the visuals)
 
 These follow how producers actually work: build one full loop, then arrange it into a song;
 noodle over the loop until a melody sticks; keep versions and compare them.
 
+- **Quests** go from one kick drum to a full song in twelve short challenges. Each one draws its
+  target as a ghost pattern and runs a test per part every time you run your code, so a mistake
+  reads like a failed test: `clap: 1 of 2, missing at beat 2`. Any code that makes the right
+  events passes. Your own song is put aside and comes back when you leave.
 - **Arrange** turns a loop into a song. Each `$:` or named block (`drums: ...`) is a row, each
   song section a column. Turn on **Song mode** and parts come and go by section, starting from a
   common form (club track, pop song, beat tape, slow bloom) and its usual energy curve. Click a
@@ -42,6 +101,9 @@ noodle over the loop until a melody sticks; keep versions and compare them.
   `n("...").scale(...)` block.
 - **Takes** keeps every version you ran, with a thumbnail and a line diff. Star the keepers,
   and set any take as **B** to flip between it and your current code.
+- **Sounds** lists every drum machine, sample, synth and instrument. Click one to hear it (or walk through them with
+  the arrow keys), then press the blue button, which says what it will do at your cursor: swap the sound there, swap a
+  melody's instrument, put a whole drum machine on your drums with `.bank(...)`, or add a new layer.
 
 ## Developing
 
@@ -59,15 +121,42 @@ and `@strudel/soundfonts`.
 Code layout:
 
 - `src/main.ts` sets up the editor, sounds, controls and canvas.
+- `src/audio/output.ts` starts audio on the first tap or key press and puts a limiter between
+  Strudel's mix and the speakers, so loud songs don't clip.
+- `src/touch.ts` says whether the device is touch-first. Phone layout rules are at the end of
+  `src/style.css`.
 - `src/visuals.ts` holds the built-in visuals. Each is a painter `(ctx, time, haps, drawTime)`.
 - `src/examples.ts` holds the starter songs.
 - `src/arrange/` is the Arrange panel. It wraps Strudel's `.p()` during evaluation so each
   block can be filtered by song section without re-evaluating.
+- `src/quests/` is the Quests panel. `quests.ts` is the content (add a quest by adding an entry;
+  its target comes from the `solution` code), `check.ts` compares a pattern's events with the
+  target's, and `quests.test.ts` checks that every quest starts out failing and can be solved.
 - `src/jam/` is the Jam panel, `src/takes/` the Takes panel.
+- `src/concepts/` holds the concept cards. `cards.ts` is the text and the before/after snippets,
+  `spots.ts` finds names and symbols in the code, and `picture.ts` draws what the snippets
+  actually produce. The tests run every snippet, so a card can't show code that doesn't work.
 - `src/codelink/` links sounds to code. It reads the source offsets Strudel puts on every
   event (`hap.context.locations`), keeps them mapped through edits in a CodeMirror field, and
   takes over the editor's highlight hook. Painters report where they drew each event to its
   `HitList` so the stage can find the event under the pointer.
+- `src/harmony/` finds the key and sorts notes into home, settled, passing and tense (`tones.ts`
+  is the pure rule). It recolours pitched notes through `hapColor` in `src/visuals.ts`.
+- `src/stagemode/` is Stage mode: `roles.ts` picks an instrument for each layer, `Scene.ts` draws
+  one frame from the events around now, `StageMode.ts` handles the chips, controls and fullscreen.
+
+- `src/diff/` is the edit diff. `model.ts` compares the events of two versions; `EditDiff.ts`
+  feeds removed notes to the current view as ghosts and draws marks over the `HitList` shapes,
+  so it works with any view that reports its shapes.
+- `src/share/` makes and opens links (`link.ts` documents the format). `src/record/` copies the
+  final mix in an AudioWorklet and writes the WAV.
+- `src/shelf/` keeps the earlier songs. Code that swaps the whole song goes through `openSong` in `main.ts`,
+  and re-runs made on the user's behalf go through `rerun`, which never runs an unplayed shared song.
+- `src/scrub/` is number dragging. `numbers.ts` finds the numbers and decides range and step from the call around
+  them; add an entry to its table to teach it a new function.
+- `src/sounds/` is the Sounds panel. `catalog.ts` holds names and descriptions, `insert.ts` decides what inserting
+  does. Drum machines load from [dough-samples](https://github.com/felixroos/dough-samples) and
+  [tidal-drum-machines](https://github.com/ritchse/tidal-drum-machines).
 
 ## Deploying
 

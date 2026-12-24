@@ -1,4 +1,5 @@
 import { getAudioContext, superdough } from '@strudel/webaudio';
+import { isTouch } from '../touch';
 
 /**
  * Jam: play notes on the computer keyboard in time with the loop, then
@@ -224,7 +225,8 @@ export class JamPanel {
     this.strip.className = 'jam-strip';
     this.root.append(bar, keyboard, this.strip, actions);
     this.renderPads();
-    this.msg.textContent = 'Click the keys, then play with A S D F G H J K L ; (Z and X shift the octave). Play along with your loop; nothing is recorded until you press Capture.';
+    const how = isTouch ? 'Tap the pads to play.' : 'Click the keys, then play with A S D F G H J K L ; (Z and X shift the octave).';
+    this.msg.textContent = `${how} Play along with your loop; nothing is recorded until you press Capture.`;
   }
 
   private renderPads() {

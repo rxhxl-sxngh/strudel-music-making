@@ -1,0 +1,74 @@
+/* Share panel, shared-song banner, and the popover the recorder also uses. */
+
+.popover {
+  position: fixed;
+  z-index: 40;
+  width: min(340px, calc(100vw - 16px));
+  padding: 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: 10px;
+  background: var(--ui-panel);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+  font-size: 13px;
+}
+
+.popover[hidden],
+.popover [hidden],
+.shared-banner[hidden] {
+  display: none;
+}
+
+.popover input {
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  color: var(--ui-text);
+  background: var(--ui-bg);
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+
+.share-field {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 8px;
+  color: var(--ui-muted);
+}
+
+.popover .share-url {
+  color: var(--ui-muted);
+  font-family: ui-monospace, monospace;
+  font-size: 11px;
+}
+
+.share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.share-note {
+  margin: 10px 0 0;
+  color: var(--ui-muted);
+  font-size: 12px;
+}
+
+.shared-banner {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--ui-border);
+  background: linear-gradient(90deg, rgba(255, 209, 102, 0.14), transparent), var(--ui-panel);
+  font-size: 13px;
+}
+
+.shared-banner > span {
+  flex: 1 1 220px;
+  overflow-wrap: anywhere;
+}

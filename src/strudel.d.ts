@@ -44,7 +44,7 @@ declare module '@strudel/codemirror' {
     highlight(haps: Hap[], time: number): void;
     /** Collects the events the visuals draw; invalidate() re-queries upcoming ones. */
     drawer: { invalidate(scheduler?: unknown, t?: number): void };
-    repl: { scheduler: { started: boolean; cps: number; now(): number }; stop(): void };
+    repl: { scheduler: { started: boolean; cps: number; now(): number }; evaluate(code: string, autostart?: boolean): Promise<unknown>; stop(): void };
     evaluate(autostart?: boolean): Promise<void>;
     stop(): Promise<void>;
     toggle(): Promise<void>;
@@ -61,7 +61,8 @@ declare module '@strudel/draw' {
 declare module '@strudel/webaudio' {
   export function getAudioContext(): AudioContext;
   export const webaudioOutput: (...args: any[]) => unknown;
-  export function initAudioOnFirstClick(): Promise<void>;
+  export function initAudio(): Promise<void>;
+  export function getSuperdoughAudioController(): { output: { destinationGain: GainNode } };
   export function registerSynthSounds(): Promise<void>;
   export function samples(source: string | object, base?: string): Promise<void>;
 }

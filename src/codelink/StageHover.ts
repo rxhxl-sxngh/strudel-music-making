@@ -1,4 +1,5 @@
 import type { CodeLink } from './CodeLink';
+import { isTouch } from '../touch';
 import type { LinkHap } from './hapIds';
 
 /*
@@ -9,19 +10,25 @@ import type { LinkHap } from './hapIds';
 
 type HitTest = (x: number, y: number) => boolean;
 
+export type HitShape =
+  | { kind: 'rect'; x: number; y: number; w: number; h: number }
+  | { kind: 'arc'; cx: number; cy: number; r: number; thickness: number; a0: number; a1: number };
+
 /** Shapes drawn this frame, in canvas pixels. Later entries are on top. */
 export class HitList {
-  private items: { hap: LinkHap; test: HitTest }[] = [];
+  private items: { hap: LinkHap; shape: HitShape; test: HitTest }[] = [];
   clear() {
     this.items = [];
   }
   rect(hap: LinkHap, x: number, y: number, w: number, h: number) {
-    this.items.push({ hap, test: (px, py) => px >= x && px <= x + w && py >= y && py <= y + h });
+    const shape: HitShape = { kind: 'rect', x, y, w, h };
+    this.items.push({ hap, shape, test: (px, py) => px >= x && px <= x + w && py >= y && py <= y + h });
   }
   /** An arc band around (cx, cy), between angles a0..a1 (radians, canvas convention). */
   arc(hap: LinkHap, cx: number, cy: number, r: number, thickness: number, a0: number, a1: number) {
     this.items.push({
       hap,
+      shape: { kind: 'arc', cx, cy, r, thickness, a0, a1 },
       test: (px, py) => {
         const d = Math.hypot(px - cx, py - cy);
         if (Math.abs(d - r) > thickness / 2) return false;
@@ -32,6 +39,13 @@ export class HitList {
         return a <= a1;
       },
     });
+  }
+  /** Every shape drawn this frame, for painting on top of a view. */
+  shapes(): readonly { hap: LinkHap; shape: HitShape }[] {
+    return this.items;
+  }
+  remove(drop: (hap: LinkHap) => boolean) {
+    this.items = this.items.filter((i) => !drop(i.hap));
   }
   at(x: number, y: number): LinkHap | null {
     for (let i = this.items.length - 1; i >= 0; i--) if (this.items[i].test(x, y)) return this.items[i].hap;
@@ -79,7 +93,7 @@ export class StageHover {
     this.banner.replaceChildren(
       text('span', 'Showing notes from '),
       text('code', label.length > 40 ? label.slice(0, 39) + '…' : label),
-      text('span', ' · click the stage or press Esc to clear', 'cl-dim'),
+      text('span', ` · ${isTouch ? 'tap' : 'click'} the stage${isTouch ? '' : ' or press Esc'} to clear`, 'cl-dim'),
     );
     this.banner.classList.add('show');
   }

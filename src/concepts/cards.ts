@@ -1,0 +1,536 @@
+/**
+ * The concept cards: what each Strudel function means to someone who codes but
+ * doesn't know music. Pure data. The before/after snippets are real Strudel
+ * code; the pictures are drawn from the events they produce, and cards.test.ts
+ * runs every one of them.
+ */
+
+export type Group = 'Make sound' | 'Mini-notation' | 'Time' | 'Repeat and vary' | 'Layers' | 'Pitch' | 'Shape the sound' | 'Space and effects';
+
+/** Effects don't move events, so those cards get a drawing of the sound instead. */
+export type Art =
+  | { kind: 'spectrum'; filter?: 'low' | 'high' | 'band'; at?: number; q?: number }
+  | { kind: 'envelope'; a: number; d: number; s: number; r: number }
+  | { kind: 'echo'; gap: number; feedback: number; wet: number }
+  | { kind: 'reverb'; wet: number; size: number }
+  | { kind: 'wave'; shape: 'sine' | 'sawtooth'; crush?: number; hold?: number; drive?: number; vib?: number; fm?: number; freq?: number }
+  | { kind: 'tempo'; beats: number };
+
+export interface Card {
+  id: string;
+  /** Function names (or mini-notation symbols) that open this card. */
+  names: string[];
+  group: Group;
+  /** What it does, in a few plain words. */
+  title: string;
+  /** The same idea as code you already know. */
+  analogy: string;
+  /** What that means for the music. */
+  text: string;
+  before: string;
+  after: string;
+  /** Loops to draw; more than one for things that change from loop to loop. */
+  cycles?: number;
+  /** Rows: by pitch or sound (default), or by left and right ear. */
+  rows?: 'ears';
+  /** Drawings to use instead of events, before and after. */
+  art?: [Art, Art];
+  /** Code to play instead of the shown code, when running it would touch the user's song. */
+  play?: [string, string];
+  see?: string[];
+}
+
+const saw = 'note("c2 c2 g2 eb2").s("sawtooth")';
+const pluck = 'note("c4 eb4 g4 ~")';
+const pluckArt: Art = { kind: 'envelope', a: 0.01, d: 0.05, s: 0.6, r: 0.02 };
+
+export const cards: Card[] = [
+  // ---- make sound
+  {
+    id: 's', names: ['s', 'sound'], group: 'Make sound', title: 'Which sound to play',
+    analogy: "play(sounds['bd'])",
+    text: 'Looks a sound up by name. "bd" is a bass drum (kick), "sd" a snare, "hh" a hi-hat, "cp" a clap. Names like "sawtooth" and "sine" are synths that can play any note.',
+    before: 's("bd")', after: 's("bd hh sd hh")', see: ['note', 'bank', 'steps'],
+  },
+  {
+    id: 'note', names: ['note'], group: 'Make sound', title: 'Which pitch to play',
+    analogy: "freq = 440 * 2 ** ((note - 69) / 12)",
+    text: 'Letters are note names and the digit is the octave. Going up one octave doubles the frequency, so c4 sounds like a higher copy of c3. Plain numbers work too: 60 is c4.',
+    before: 'note("c3")', after: 'note("c3 e3 g3 c4")', see: ['n', 'scale', 'chord'],
+  },
+  {
+    id: 'n', names: ['n'], group: 'Make sound', title: 'Pick by number',
+    analogy: 'scale[n]   // or samples[n]',
+    text: 'An index. With .scale() it picks a note from the scale, so every number fits the key. With a drum sound it picks which recording of that drum to use.',
+    before: 'n("0").scale("C4:minor:pentatonic")', after: 'n("0 2 4 7").scale("C4:minor:pentatonic")', see: ['scale', 'note'],
+  },
+  {
+    id: 'chord', names: ['chord'], group: 'Make sound', title: 'Several notes at once',
+    analogy: "chords['Cm7'].forEach(play)   // [0, 3, 7, 10]",
+    text: 'A chord name stands for a list of notes played together. The letter is the home note, m means minor (darker) and 7 adds a fourth note. Follow it with .voicing() to get actual notes.',
+    before: 'note("c4")', after: 'chord("Cm7").voicing()', see: ['voicing', 'arp', 'alternate'],
+  },
+  {
+    id: 'bank', names: ['bank'], group: 'Make sound', title: 'Which drum machine',
+    analogy: 'import { bd, sd } from "RolandTR909"',
+    text: 'Same names, different kit. The bank is put in front of each sound name, so "bd" becomes the kick of that machine.',
+    before: 's("bd sd")', after: 's("bd sd").bank("RolandTR909")', see: ['s'],
+  },
+  {
+    id: 'setcpm', names: ['setcpm', 'setcps', 'cpm'], group: 'Make sound', title: 'How fast the song runs',
+    analogy: 'setInterval(playLoop, 60_000 / cpm)',
+    text: 'Cycles (loops) per minute. Musicians count beats per minute, and a loop usually holds 4 beats, so setcpm(120/4) is 120 BPM. House sits near 124, hip-hop near 90. setcps counts per second instead.',
+    before: 'setcpm(60/4)', after: 'setcpm(120/4)',
+    art: [{ kind: 'tempo', beats: 4 }, { kind: 'tempo', beats: 8 }], play: ['s("bd hh sd hh")', 's("bd hh sd hh").fast(2)'], see: ['fast'],
+  },
+  {
+    id: 'signal', names: ['sine', 'cosine', 'saw', 'tri', 'square', 'rand', 'perlin', 'isaw'], group: 'Make sound', title: 'A value that moves by itself',
+    analogy: 'value = t => (Math.sin(2 * Math.PI * t) + 1) / 2',
+    text: 'A function of time that glides between 0 and 1 once per loop, for turning a knob automatically. saw ramps up, tri goes up and down, rand jumps about, perlin wanders. Scale it with .range().',
+    before: 's("hh*16")', after: 's("hh*16").gain(sine)', see: ['range', 'segment', 'gain'],
+  },
+  {
+    id: 'silence', names: ['silence', 'hush'], group: 'Make sound', title: 'Nothing at all',
+    analogy: 'return []',
+    text: 'An empty pattern. Handy as the "off" value when you swap parts in and out.',
+    before: 's("bd sd")', after: 'cat(s("bd sd"), silence)', cycles: 2, see: ['rest', 'mask'],
+  },
+
+  // ---- mini-notation
+  {
+    id: 'steps', names: ['[]'], group: 'Mini-notation', title: 'Squeeze several into one step',
+    analogy: "['bd', ['sd', 'sd'], 'hh']   // nested array",
+    text: 'Items in a string share the loop equally. Square brackets nest: everything inside shares one step, so it plays faster. This is how you get quick double hits.',
+    before: 's("bd sd hh")', after: 's("bd [sd sd] hh")', see: ['repeat', 'rest', 'layers'],
+  },
+  {
+    id: 'alternate', names: ['<>'], group: 'Mini-notation', title: 'Take turns, one per loop',
+    analogy: 'items[loop % items.length]',
+    text: 'A round-robin iterator: each loop plays the next item. Use it for chord changes, bass lines that move, or a different ending every few loops.',
+    before: 'note("c3")', after: 'note("<c3 eb3 g3 f3>")', cycles: 4, see: ['cat', 'every'],
+  },
+  {
+    id: 'repeat', names: ['*'], group: 'Mini-notation', title: 'Repeat inside the step',
+    analogy: 'for (let i = 0; i < 4; i++) play(hh)',
+    text: 'Plays the item that many times in the same amount of time. bd*4 is the "four on the floor" kick of house music.',
+    before: 's("hh")', after: 's("hh*4")', see: ['fast', 'ply', 'replicate'],
+  },
+  {
+    id: 'slowdown', names: ['/'], group: 'Mini-notation', title: 'Stretch over several loops',
+    analogy: 'playPart(items, loop % 2, 2)',
+    text: 'The opposite of *. [a b c d]/2 takes two loops to get through, so each loop plays half of it.',
+    before: 'note("[c3 d3 eb3 g3]")', after: 'note("[c3 d3 eb3 g3]/2")', cycles: 2, see: ['slow', 'repeat'],
+  },
+  {
+    id: 'rest', names: ['~', '-'], group: 'Mini-notation', title: 'A step of silence',
+    analogy: "['bd', null, 'sd', null]",
+    text: 'Takes up a step and plays nothing. Gaps are what make a rhythm groove, so removing a hit is often better than adding one.',
+    before: 's("bd bd sd bd")', after: 's("bd ~ sd ~")', see: ['steps', 'struct'],
+  },
+  {
+    id: 'layers', names: [','], group: 'Mini-notation', title: 'Play these at the same time',
+    analogy: 'Promise.all([kick(), hats()])',
+    text: 'Commas separate parts that run in parallel, each with the whole loop to itself. With notes it makes a chord: "c3,e3,g3".',
+    before: 's("bd sd")', after: 's("bd sd, hh*4")', see: ['stack', 'chord'],
+  },
+  {
+    id: 'replicate', names: ['!'], group: 'Mini-notation', title: 'Copy into more steps',
+    analogy: "[...Array(3).fill('bd'), 'sd']",
+    text: 'bd!3 is the same as writing bd bd bd, three full steps. Compare bd*3, which crams three hits into one step.',
+    before: 's("bd sd")', after: 's("bd!3 sd")', see: ['repeat', 'weight'],
+  },
+  {
+    id: 'weight', names: ['@'], group: 'Mini-notation', title: 'Hold it for longer',
+    analogy: 'flex-grow: 3',
+    text: 'Gives an item more than one share of the time. "c3@3 g3" holds the first note three times as long as the second.',
+    before: 'note("c3 g3")', after: 'note("c3@3 g3")', see: ['replicate', 'steps'],
+  },
+  {
+    id: 'maybe', names: ['?'], group: 'Mini-notation', title: 'Maybe play it',
+    analogy: 'if (Math.random() < 0.5) play(hh)',
+    text: 'A coin flip for every hit. A little chance keeps hi-hats from sounding like a machine. hh?0.2 skips only 20% of them.',
+    before: 's("hh*8")', after: 's("hh*8?")', cycles: 2, see: ['degradeBy', 'sometimes'],
+  },
+  {
+    id: 'variant', names: [':'], group: 'Mini-notation', title: 'Pass a second value',
+    analogy: "samples['hh'][2]",
+    text: 'After a drum sound it picks which recording to use, starting at 0. In a scale name it joins the parts: "C4:minor" is the home note and the scale type.',
+    before: 's("hh hh hh hh")', after: 's("hh hh:1 hh:2 hh:3")', see: ['n', 'scale'],
+  },
+  {
+    id: 'euclid-mini', names: ['()'], group: 'Mini-notation', title: 'Spread hits evenly',
+    analogy: 'slots.filter((_, i) => (i * 3) % 8 < 3)',
+    text: 'bd(3,8) spreads 3 hits over 8 slots as evenly as whole numbers allow. Rhythms from Cuba to West Africa come out of this one rule. A third number rotates the result.',
+    before: 's("bd*8")', after: 's("bd(3,8)")', see: ['euclid', 'struct'],
+  },
+  {
+    id: 'polymeter', names: ['{}'], group: 'Mini-notation', title: 'Loop at its own length',
+    analogy: 'items[step++ % items.length]',
+    text: '{a b c}%4 plays 4 steps per loop however many items there are. Three items over four steps start somewhere new each loop, so the pattern drifts.',
+    before: 'note("[c3 eb3 g3]")', after: 'note("{c3 eb3 g3}%4")', cycles: 3, see: ['alternate'],
+  },
+
+  // ---- time
+  {
+    id: 'fast', names: ['fast', 'density'], group: 'Time', title: 'Run the loop faster',
+    analogy: 'for (let i = 0; i < 2; i++) playLoop({ speed: 2 })',
+    text: 'Plays the whole pattern that many times per loop. The notes keep their pitch; only the timing gets denser.',
+    before: 's("bd hh sd hh")', after: 's("bd hh sd hh").fast(2)', see: ['slow', 'repeat', 'ply'],
+  },
+  {
+    id: 'slow', names: ['slow', 'sparsity'], group: 'Time', title: 'Stretch the loop out',
+    analogy: 'playLoop({ speed: 1 / 2 })',
+    text: 'Spreads one pass of the pattern over that many loops. Good for chords and slow sweeps underneath a fast beat.',
+    before: 'note("c3 eb3 g3 bb3")', after: 'note("c3 eb3 g3 bb3").slow(2)', cycles: 2, see: ['fast', 'slowdown'],
+  },
+  {
+    id: 'rev', names: ['rev'], group: 'Time', title: 'Play each loop backwards',
+    analogy: 'loop.toReversed()',
+    text: 'Reverses the order of the notes within every loop. The sounds themselves still play forwards.',
+    before: 'note("c3 d3 eb3 g3")', after: 'note("c3 d3 eb3 g3").rev()', see: ['palindrome', 'jux'],
+  },
+  {
+    id: 'palindrome', names: ['palindrome'], group: 'Time', title: 'Forwards, then backwards',
+    analogy: 'loop % 2 ? notes.toReversed() : notes',
+    text: 'Every second loop runs in reverse. A cheap way to make a one-loop melody feel twice as long.',
+    before: 'note("c3 d3 eb3 g3")', after: 'note("c3 d3 eb3 g3").palindrome()', cycles: 2, see: ['rev', 'iter'],
+  },
+  {
+    id: 'iter', names: ['iter', 'iterBack'], group: 'Time', title: 'Start one step later each loop',
+    analogy: '[...notes.slice(loop % 4), ...notes.slice(0, loop % 4)]',
+    text: 'Rotates the pattern by one step per loop, so the same notes keep landing in new places. iter(4) is back where it started after four loops. iterBack rotates the other way.',
+    before: 'note("c3 d3 eb3 g3")', after: 'note("c3 d3 eb3 g3").iter(4)', cycles: 4, see: ['palindrome', 'early'],
+  },
+  {
+    id: 'early', names: ['early', 'late'], group: 'Time', title: 'Shift it in time',
+    analogy: 'event.time += 1/8   // late(1/8)',
+    text: 'late pushes a pattern back and early pulls it forward, in fractions of a loop. Tiny amounts, like late(.01), make a beat feel relaxed.',
+    before: 's("bd sd")', after: 's("bd sd").late(1/8)', see: ['off', 'swingBy'],
+  },
+  {
+    id: 'swingBy', names: ['swingBy', 'swing'], group: 'Time', title: 'Make it swing',
+    analogy: 'if (step % 2 === 1) event.time += delay',
+    text: 'Delays every second hit a little so the rhythm goes long-short, long-short. It is the lilt in jazz and lo-fi. The last number is how many pairs fit in a loop.',
+    before: 's("hh*8")', after: 's("hh*8").swingBy(1/3, 4)', see: ['early'],
+  },
+  {
+    id: 'struct', names: ['struct'], group: 'Time', title: 'Give it a new rhythm',
+    analogy: "rhythm.map(x => x && valueAt(x.time))",
+    text: 'Rhythm comes from the string, notes come from the pattern: x plays and ~ rests. It lets you write the notes once and change the groove separately.',
+    before: 'note("<c2 g2>")', after: 'note("<c2 g2>").struct("x ~ x x")', cycles: 2, see: ['mask', 'euclid'],
+  },
+  {
+    id: 'mask', names: ['mask'], group: 'Time', title: 'Let only some of it through',
+    analogy: 'notes.filter(n => mask[n.time])',
+    text: 'Keeps notes where the mask is 1 and mutes them where it is 0. With <1 0> a whole part drops in and out from loop to loop.',
+    before: 's("hh*4")', after: 's("hh*4").mask("<1 0>")', cycles: 2, see: ['struct', 'alternate'],
+  },
+  {
+    id: 'euclid', names: ['euclid', 'euclidRot', 'euclidLegato'], group: 'Time', title: 'Spread hits evenly',
+    analogy: 'slots.filter((_, i) => (i * 3) % 8 < 3)',
+    text: 'euclid(3, 8) places 3 hits over 8 slots as evenly as whole numbers allow. Try (5, 8) or (7, 16) for instant rhythms that sound deliberate.',
+    before: 's("bd")', after: 's("bd").euclid(3, 8)', see: ['euclid-mini', 'struct'],
+  },
+  {
+    id: 'ply', names: ['ply'], group: 'Time', title: 'Stutter every note',
+    analogy: 'notes.flatMap(n => [n, n])',
+    text: 'Repeats each note inside its own slot. fast(2) would play the whole phrase twice; ply(2) doubles each note where it stands.',
+    before: 'note("c3 eb3 g3")', after: 'note("c3 eb3 g3").ply(2)', see: ['fast', 'repeat'],
+  },
+  {
+    id: 'segment', names: ['segment', 'seg'], group: 'Time', title: 'Sample a moving value',
+    analogy: 'Array.from({ length: 8 }, (_, i) => f(i / 8))',
+    text: 'Turns something continuous, like sine, into a fixed number of steps per loop, so it can trigger notes.',
+    before: 'n(sine.range(0, 7).segment(2)).scale("C4:minor")', after: 'n(sine.range(0, 7).segment(8)).scale("C4:minor")', see: ['signal', 'range'],
+  },
+  {
+    id: 'clip', names: ['clip', 'legato'], group: 'Time', title: 'How long notes are held',
+    analogy: 'note.duration *= 0.4',
+    text: 'Below 1 the notes are cut short and feel punchy. At 1 each one lasts exactly until the next. Above 1 they overlap.',
+    before: 'note("c3 eb3 g3 bb3")', after: 'note("c3 eb3 g3 bb3").clip(.4)', see: ['sustain', 'release'],
+  },
+
+  // ---- repeat and vary
+  {
+    id: 'every', names: ['every', 'firstOf'], group: 'Repeat and vary', title: 'Change it every few loops',
+    analogy: 'if (loop % 4 === 0) f()',
+    text: 'Runs the function on the first of every 4 loops and leaves the others alone. It turns a loop into something that sounds like it has sections.',
+    before: 's("bd hh sd hh")', after: 's("bd hh sd hh").every(4, x => x.fast(2))', cycles: 4, see: ['lastOf', 'sometimes', 'alternate'],
+  },
+  {
+    id: 'lastOf', names: ['lastOf'], group: 'Repeat and vary', title: 'Change the last of every few loops',
+    analogy: 'if (loop % 4 === 3) f()',
+    text: 'Like every, but on the last loop of the group. That is where drummers put a fill, to announce that the next part is coming.',
+    before: 's("bd hh sd hh")', after: 's("bd hh sd hh").lastOf(4, x => x.ply(2))', cycles: 4, see: ['every'],
+  },
+  {
+    id: 'sometimes', names: ['sometimes', 'sometimesBy', 'often', 'rarely', 'almostNever', 'almostAlways', 'someCycles', 'someCyclesBy'], group: 'Repeat and vary', title: 'Change it at random',
+    analogy: 'notes.map(n => Math.random() < 0.5 ? f(n) : n)',
+    text: 'Flips a coin for each note and applies the function if it wins. rarely is about 25%, often 75%, and sometimesBy takes your own odds. someCycles flips once per loop instead.',
+    before: 'note("c3 c3 c3 c3 c3 c3 c3 c3")', after: 'note("c3 c3 c3 c3 c3 c3 c3 c3").sometimes(add(note(12)))', cycles: 2, see: ['degradeBy', 'every'],
+  },
+  {
+    id: 'degradeBy', names: ['degradeBy', 'degrade'], group: 'Repeat and vary', title: 'Drop notes at random',
+    analogy: 'notes.filter(() => Math.random() >= 0.5)',
+    text: 'Throws away that share of the notes, differently each loop. Try degradeBy(.2) on busy hi-hats.',
+    before: 's("hh*8")', after: 's("hh*8").degradeBy(.5)', cycles: 2, see: ['maybe', 'sometimes'],
+  },
+  {
+    id: 'chunk', names: ['chunk'], group: 'Repeat and vary', title: 'Change one part at a time',
+    analogy: 'parts[loop % 4] = f(parts[loop % 4])',
+    text: 'Cuts the loop into 4 parts and applies the function to a different part each loop, walking through it.',
+    before: 's("hh*4")', after: 's("hh*4").chunk(4, x => x.ply(2))', cycles: 4, see: ['every', 'iter'],
+  },
+  {
+    id: 'cat', names: ['cat', 'slowcat'], group: 'Repeat and vary', title: 'One after another',
+    analogy: 'for (const part of parts) await part()',
+    text: 'Plays each pattern for one whole loop, then the next, then starts over. It is <> for whole patterns.',
+    before: 's("bd hh sd hh")', after: 'cat(s("bd hh sd hh"), s("bd*4"))', cycles: 2, see: ['alternate', 'seq', 'arrange'],
+  },
+  {
+    id: 'seq', names: ['seq', 'fastcat', 'sequence'], group: 'Repeat and vary', title: 'One after another, in one loop',
+    analogy: '[...a, ...b]   // squeezed into one loop',
+    text: 'Like cat, but all the patterns share a single loop, so each one gets faster. Same as writing them side by side in a string.',
+    before: 's("bd sd")', after: 'seq(s("bd sd"), s("hh*3"))', see: ['cat', 'steps'],
+  },
+  {
+    id: 'arrange', names: ['arrange'], group: 'Repeat and vary', title: 'Lay out a whole song',
+    analogy: 'await intro({ loops: 2 }); await drop({ loops: 2 })',
+    text: 'Each pair is [how many loops, what to play]. This is how a loop becomes a song: intro, build, drop, outro.',
+    before: 's("bd*4")', after: 'arrange([2, s("hh*4")], [2, s("bd*4, hh*8")])', cycles: 4, see: ['cat', 'mask'],
+  },
+
+  // ---- layers
+  {
+    id: 'stack', names: ['stack'], group: 'Layers', title: 'Play patterns together',
+    analogy: 'Promise.all([drums(), bass()])',
+    text: 'Runs several patterns in parallel on the same clock. A song is mostly this: drums, bass, chords and melody, stacked.',
+    before: 's("bd sd")', after: 'stack(s("bd sd"), s("hh*4"))', see: ['layers', 'cat', 'superimpose'],
+  },
+  {
+    id: 'off', names: ['off'], group: 'Layers', title: 'Add a delayed, changed copy',
+    analogy: '[...notes, ...f(notes).map(n => delay(n, 1/8))]',
+    text: 'Plays the original plus a copy that starts later and goes through your function. A copy 1/8 later and an octave up makes a simple tune answer itself.',
+    before: 'note("c3 eb3 g3 ~")', after: 'note("c3 eb3 g3 ~").off(1/8, add(note(12)))', see: ['superimpose', 'delay', 'jux'],
+  },
+  {
+    id: 'superimpose', names: ['superimpose'], group: 'Layers', title: 'Add a changed copy on top',
+    analogy: '[...notes, ...f(notes)]',
+    text: 'Keeps the original and plays a changed copy with it. Adding a copy 7 steps up thickens a line; adding .1 makes it shimmer, like two singers slightly out of tune.',
+    before: 'note("c3 eb3 g3")', after: 'note("c3 eb3 g3").superimpose(add(note(7)))', see: ['layer', 'off'],
+  },
+  {
+    id: 'layer', names: ['layer', 'apply'], group: 'Layers', title: 'Run several versions at once',
+    analogy: 'fns.flatMap(f => f(notes))',
+    text: 'Sends the pattern through each function and plays all the results together. Unlike superimpose, the original is only heard if one of the functions returns it.',
+    before: 'note("c3 eb3 g3")', after: 'note("c3 eb3 g3").layer(x => x.sub(note(12)), x => x.add(note(7)))', see: ['superimpose', 'stack'],
+  },
+  {
+    id: 'jux', names: ['jux', 'juxBy'], group: 'Layers', title: 'A different version in each ear',
+    analogy: 'left = notes; right = f(notes)',
+    text: 'The left speaker plays the original and the right one plays the changed copy. jux(rev) sounds huge on headphones for so little code.',
+    before: 'note("c3 d3 eb3 g3")', after: 'note("c3 d3 eb3 g3").jux(rev)', rows: 'ears', see: ['pan', 'rev', 'superimpose'],
+  },
+
+  // ---- pitch
+  {
+    id: 'scale', names: ['scale'], group: 'Pitch', title: 'Choose which notes are allowed',
+    analogy: "const scale = ['C', 'Eb', 'F', 'G', 'Bb']; scale[n]",
+    text: 'A scale is an array of notes that sound good together, and your numbers are indexes into it. Go past the end and it carries on in the next octave. minor:pentatonic is the hardest one to make sound wrong.',
+    before: 'note("60 61 62 63 64")', after: 'n("0 1 2 3 4").scale("C4:minor:pentatonic")', see: ['n', 'scaleTranspose'],
+  },
+  {
+    id: 'voicing', names: ['voicing', 'voicings'], group: 'Pitch', title: 'Spread a chord out nicely',
+    analogy: 'minimizeDistance(prevChord, nextChord)',
+    text: 'Turns a chord name into notes a pianist would choose, moving as little as possible from chord to chord so the changes sound smooth instead of jumpy.',
+    before: 'note("<[c4,eb4,g4,bb4] [f4,ab4,c5,eb5]>")', after: 'chord("<Cm7 Fm7>").voicing()', cycles: 2, see: ['chord', 'rootNotes'],
+  },
+  {
+    id: 'rootNotes', names: ['rootNotes'], group: 'Pitch', title: "Just the chord's home note",
+    analogy: 'chords.map(c => c[0])',
+    text: 'Takes the letter out of each chord name and plays it in the octave you give. That is a bass line that always agrees with the chords.',
+    before: 'chord("<Cm7 Fm7>").voicing()', after: '"<Cm7 Fm7>".rootNotes(2).note()', cycles: 2, see: ['chord', 'voicing'],
+  },
+  {
+    id: 'arp', names: ['arp', 'arpWith'], group: 'Pitch', title: 'Play a chord one note at a time',
+    analogy: '[0, 1, 2, 1].map(i => chord[i])',
+    text: 'Short for arpeggio. The numbers are indexes into the chord, so the same notes arrive as a ripple instead of a block.',
+    before: 'note("[c4,eb4,g4]")', after: 'note("[c4,eb4,g4]").arp("0 1 2 1")', see: ['chord', 'n'],
+  },
+  {
+    id: 'add', names: ['add', 'sub'], group: 'Pitch', title: 'Shift every note',
+    analogy: 'notes.map(n => n + 7)',
+    text: 'Adds to every value. On note, 12 is one octave up and 7 is a fifth, the friendliest jump there is. sub goes down.',
+    before: 'note("c3 eb3 g3")', after: 'note("c3 eb3 g3").add(note("7"))', see: ['transpose', 'scaleTranspose'],
+  },
+  {
+    id: 'transpose', names: ['transpose', 'trans'], group: 'Pitch', title: 'Move the tune up or down',
+    analogy: 'notes.map(n => n + 5)',
+    text: 'Moves everything by a number of semitones (piano keys, counting black ones). The tune keeps its shape and starts from a different place.',
+    before: 'note("c3 d3 eb3 g3")', after: 'note("c3 d3 eb3 g3").transpose(5)', see: ['add', 'scaleTranspose'],
+  },
+  {
+    id: 'scaleTranspose', names: ['scaleTranspose', 'scaleTrans', 'strans'], group: 'Pitch', title: 'Move up without leaving the scale',
+    analogy: 'notes.map(i => scale[i + 2])',
+    text: 'Moves by steps of the scale instead of semitones, so the result still fits the key.',
+    before: 'n("0 1 2 4").scale("C4:minor")', after: 'n("0 1 2 4").scale("C4:minor").scaleTranspose(2)', see: ['scale', 'transpose'],
+  },
+  {
+    id: 'range', names: ['range', 'rangex'], group: 'Pitch', title: 'Rescale 0 to 1',
+    analogy: 'lo + x * (hi - lo)',
+    text: 'Maps a value that moves between 0 and 1 onto the range you need, like sine.range(200, 2000) for a filter that opens and closes.',
+    before: 's("hh*16").gain(sine)', after: 's("hh*16").gain(sine.range(.5, .9))', see: ['signal', 'lpf'],
+  },
+
+  // ---- shape the sound
+  {
+    id: 'gain', names: ['gain', 'velocity', 'postgain'], group: 'Shape the sound', title: 'How loud',
+    analogy: 'samples.map(x => x * 0.5)',
+    text: 'Multiplies the volume. Balancing the layers with gain is most of what mixing is. A pattern of values, louder then softer, gives hi-hats a human feel.',
+    before: 's("hh*8")', after: 's("hh*8").gain(".9 .4 .6 .4")', see: ['pan', 'signal'],
+  },
+  {
+    id: 'lpf', names: ['lpf', 'cutoff', 'ctf', 'lp'], group: 'Shape the sound', title: 'Turn down the highs',
+    analogy: 'frequencies.filter(hz => hz < 500)',
+    text: 'A low-pass filter lets everything below the number (in Hz) through and fades out what is above. Low values sound muffled, like music through a wall; raising it slowly is the classic build-up.',
+    before: saw, after: `${saw}.lpf(500)`,
+    art: [{ kind: 'spectrum' }, { kind: 'spectrum', filter: 'low', at: 0.35 }], see: ['lpq', 'hpf', 'signal'],
+  },
+  {
+    id: 'hpf', names: ['hpf', 'hcutoff', 'hp'], group: 'Shape the sound', title: 'Turn down the lows',
+    analogy: 'frequencies.filter(hz => hz > 1000)',
+    text: 'The mirror image of lpf: only what is above the number gets through. Use it to thin out chords so they stay out of the way of the bass.',
+    before: saw, after: `${saw}.hpf(1000)`,
+    art: [{ kind: 'spectrum' }, { kind: 'spectrum', filter: 'high', at: 0.5 }], see: ['lpf', 'bpf'],
+  },
+  {
+    id: 'bpf', names: ['bpf', 'bandf', 'bp'], group: 'Shape the sound', title: 'Keep only the middle',
+    analogy: 'frequencies.filter(hz => near(hz, 1000))',
+    text: 'A band-pass filter keeps what is around the number and fades out both sides. It makes things sound like a telephone or an old radio.',
+    before: saw, after: `${saw}.bpf(1000)`,
+    art: [{ kind: 'spectrum' }, { kind: 'spectrum', filter: 'band', at: 0.5 }], see: ['lpf', 'hpf'],
+  },
+  {
+    id: 'lpq', names: ['lpq', 'resonance'], group: 'Shape the sound', title: 'Emphasize the filter edge',
+    analogy: 'gain[cutoff] *= 4',
+    text: 'Boosts the frequencies right at the lpf cutoff. A little adds bite, a lot whistles. Move the cutoff at the same time and you get the squelch of acid house.',
+    before: `${saw}.lpf(500)`, after: `${saw}.lpf(500).lpq(12)`,
+    art: [{ kind: 'spectrum', filter: 'low', at: 0.35 }, { kind: 'spectrum', filter: 'low', at: 0.35, q: 1 }], see: ['lpf'],
+  },
+  {
+    id: 'attack', names: ['attack', 'att'], group: 'Shape the sound', title: 'How slowly it fades in',
+    analogy: 'transition: volume 0.3s ease-in',
+    text: 'Seconds to go from silence to full volume. Near 0 it hits like a drum or a plucked string; longer and it swells like a bowed one.',
+    before: pluck, after: `${pluck}.attack(.3)`,
+    art: [pluckArt, { ...pluckArt, a: 0.3 }], see: ['decay', 'sustain', 'release'],
+  },
+  {
+    id: 'decay', names: ['decay', 'dec'], group: 'Shape the sound', title: 'How fast it drops after the hit',
+    analogy: 'volume = lerp(1, sustain, t / decay)',
+    text: 'Seconds to fall from the peak down to the sustain level. Short decay with sustain(0) gives a pluck, which is how most synth bass lines get their punch.',
+    before: `${pluck}.sustain(0).decay(.4)`, after: `${pluck}.sustain(0).decay(.1)`,
+    art: [{ kind: 'envelope', a: 0.01, d: 0.4, s: 0, r: 0.02 }, { kind: 'envelope', a: 0.01, d: 0.1, s: 0, r: 0.02 }], see: ['sustain', 'attack'],
+  },
+  {
+    id: 'sustain', names: ['sustain', 'sus'], group: 'Shape the sound', title: 'The level while a note is held',
+    analogy: 'while (keyDown) volume = 0.6',
+    text: 'A level from 0 to 1, not a time. At 0 the note dies away on its own, like a piano or a pluck. Higher values hold, like an organ.',
+    before: `${pluck}.decay(.15).sustain(0)`, after: `${pluck}.decay(.15).sustain(.7)`,
+    art: [{ kind: 'envelope', a: 0.01, d: 0.15, s: 0, r: 0.02 }, { kind: 'envelope', a: 0.01, d: 0.15, s: 0.7, r: 0.02 }], see: ['decay', 'release'],
+  },
+  {
+    id: 'release', names: ['release', 'rel'], group: 'Shape the sound', title: 'How slowly it fades out',
+    analogy: 'onKeyUp = () => fadeOut({ seconds: 0.5 })',
+    text: 'Seconds the note takes to die away after it ends. Longer releases let notes melt into each other, which suits pads and chords.',
+    before: pluck, after: `${pluck}.release(.5)`,
+    art: [pluckArt, { ...pluckArt, r: 0.5 }], see: ['sustain', 'attack', 'room'],
+  },
+  {
+    id: 'adsr', names: ['adsr'], group: 'Shape the sound', title: 'The whole volume curve at once',
+    analogy: 'const [attack, decay, sustain, release] = "…".split(":")',
+    text: 'Attack, decay, sustain and release in one string. Together they decide whether a sound plucks, stabs, swells or drones.',
+    before: pluck, after: `${pluck}.adsr(".1:.1:.4:.4")`,
+    art: [pluckArt, { kind: 'envelope', a: 0.1, d: 0.1, s: 0.4, r: 0.4 }], see: ['attack', 'decay', 'sustain', 'release'],
+  },
+  {
+    id: 'speed', names: ['speed'], group: 'Shape the sound', title: 'Play the recording faster',
+    analogy: 'audio.playbackRate = 2',
+    text: 'Speeds a sample up, which also raises its pitch, like a tape running fast. 2 is an octave up, .5 an octave down, and negative numbers play it backwards.',
+    before: 's("sd sd")', after: 's("sd sd").speed(2)',
+    art: [{ kind: 'wave', shape: 'sine', freq: 3 }, { kind: 'wave', shape: 'sine', freq: 6 }], see: ['note', 'slice'],
+  },
+  {
+    id: 'slice', names: ['slice', 'splice'], group: 'Shape the sound', title: 'Cut up a recording',
+    analogy: '[0, 3, 2, 6].map(i => audio.chunks(8)[i])',
+    text: 'Splits a sample into equal pieces and plays them in the order you give. Chopping up drum breaks like this is how hip-hop and jungle were made.',
+    before: 's("breaks125").slice(8, "0 1 2 3")', after: 's("breaks125").slice(8, "0 3 2 6")', see: ['chop', 'speed'],
+  },
+  {
+    id: 'chop', names: ['chop', 'striate'], group: 'Shape the sound', title: 'Break a sound into grains',
+    analogy: 'chunk(sample, sample.length / 4).forEach(play)',
+    text: 'Cuts each sound into equal pieces played in a row. On its own it sounds much the same; add .rev() after it to play the pieces in reverse order, or .degradeBy(.3) to drop some.',
+    before: 's("breaks125")', after: 's("breaks125").chop(4)', see: ['slice', 'ply'],
+  },
+  {
+    id: 'vib', names: ['vib', 'vibrato'], group: 'Shape the sound', title: 'Wobble the pitch',
+    analogy: 'pitch += depth * Math.sin(2 * Math.PI * hz * t)',
+    text: 'Bends the note slightly up and down that many times a second, the way singers and violinists do. "4:.5" is 4 times a second by half a semitone.',
+    before: 'note("c4").s("sawtooth")', after: 'note("c4").s("sawtooth").vib("6:.5")',
+    art: [{ kind: 'wave', shape: 'sine', freq: 8 }, { kind: 'wave', shape: 'sine', freq: 8, vib: 1 }], see: ['fm'],
+  },
+  {
+    id: 'fm', names: ['fm', 'fmi', 'fmh'], group: 'Shape the sound', title: 'Bells and metal from two waves',
+    analogy: 'Math.sin(t + amount * Math.sin(ratio * t))',
+    text: 'One wave wobbles another so quickly that you hear a new tone instead of a wobble. Small amounts are bell-like, large ones harsh and metallic.',
+    before: 'note("c4 g4").s("sine")', after: 'note("c4 g4").s("sine").fm(4)',
+    art: [{ kind: 'wave', shape: 'sine', freq: 4 }, { kind: 'wave', shape: 'sine', freq: 4, fm: 2 }], see: ['vib'],
+  },
+
+  // ---- space and effects
+  {
+    id: 'room', names: ['room', 'roomsize', 'rsize', 'size'], group: 'Space and effects', title: 'Put it in a room',
+    analogy: 'out = dry + wet * echoesOffTheWalls(dry)',
+    text: 'Reverb: the smear of reflections you hear in a hall. room is how much of it, roomsize how long it lasts. A lot pushes a sound into the distance, so keep it low on kick and bass.',
+    before: 's("cp ~ ~ ~")', after: 's("cp ~ ~ ~").room(.8)',
+    art: [{ kind: 'reverb', wet: 0, size: 0.5 }, { kind: 'reverb', wet: 0.8, size: 0.7 }], see: ['delay', 'release'],
+  },
+  {
+    id: 'delay', names: ['delay', 'delaytime', 'delayfeedback', 'delayfb', 'delayt'], group: 'Space and effects', title: 'Add echoes',
+    analogy: 'function echo(v) { if (v > 0.01) { play(v); wait(time); echo(v * feedback) } }',
+    text: 'Repeats the sound, quieter each time. delay is how loud the echoes are, delaytime the gap in seconds, and delayfeedback how much survives each pass. Keep feedback below 1 or it never stops.',
+    before: 'note("c4 ~ ~ ~")', after: 'note("c4 ~ ~ ~").delay(.6)',
+    art: [{ kind: 'echo', gap: 0.22, feedback: 0.5, wet: 0 }, { kind: 'echo', gap: 0.22, feedback: 0.55, wet: 0.7 }], see: ['room', 'off'],
+  },
+  {
+    id: 'pan', names: ['pan'], group: 'Space and effects', title: 'Left or right',
+    analogy: 'left = x * (1 - pan); right = x * pan',
+    text: '0 is the left speaker, 1 the right and .5 the middle. Moving layers apart gives each its own space. Leave kick and bass in the middle.',
+    before: 's("hh*4").pan(.5)', after: 's("hh*4").pan("0 1")', rows: 'ears', see: ['jux', 'gain'],
+  },
+  {
+    id: 'crush', names: ['crush'], group: 'Space and effects', title: 'Fewer bits',
+    analogy: 'Math.round(x * 2 ** bits) / 2 ** bits',
+    text: 'Rounds the sound wave to fewer levels, like saving it at a low bit depth. 16 is clean, 8 gritty, 4 sounds like an old game console.',
+    before: 'note("c3 eb3 g3").s("sine")', after: 'note("c3 eb3 g3").s("sine").crush(3)',
+    art: [{ kind: 'wave', shape: 'sine', freq: 2 }, { kind: 'wave', shape: 'sine', freq: 2, crush: 3 }], see: ['distort', 'coarse'],
+  },
+  {
+    id: 'coarse', names: ['coarse'], group: 'Space and effects', title: 'Lower the sample rate',
+    analogy: 'samples.map((_, i) => samples[i - (i % 8)])',
+    text: 'Holds each sample for several ticks, so the wave turns into steps in time. Bright sounds get a gritty, digital ring.',
+    before: 'note("c4 eb4 g4").s("triangle")', after: 'note("c4 eb4 g4").s("triangle").coarse(16)',
+    art: [{ kind: 'wave', shape: 'sine', freq: 2 }, { kind: 'wave', shape: 'sine', freq: 2, hold: 22 }], see: ['crush'],
+  },
+  {
+    id: 'distort', names: ['distort', 'dist', 'shape'], group: 'Space and effects', title: 'Push it until it breaks up',
+    analogy: 'Math.tanh(x * drive)',
+    text: 'Turns the sound up and squashes the peaks flat, which adds buzz and weight. It is what an overdriven guitar amp does. It also gets louder, so lower the gain to match.',
+    before: 'note("c2 eb2 g2").s("sine")', after: 'note("c2 eb2 g2").s("sine").distort("2:.4")',
+    art: [{ kind: 'wave', shape: 'sine', freq: 2 }, { kind: 'wave', shape: 'sine', freq: 2, drive: 6 }], see: ['crush', 'gain'],
+  },
+];
+
+export const cardById = new Map(cards.map((c) => [c.id, c]));
+
+const byName = new Map(cards.flatMap((c) => c.names.map((n) => [n, c] as const)));
+export const cardFor = (name: string): Card | undefined => byName.get(name);

@@ -1,0 +1,232 @@
+/* Concept cards: names in the editor that have one, and the card itself. */
+
+.cm-editor .cc-spot:not(.cc-symbol) {
+  text-decoration: underline dotted color-mix(in srgb, currentColor 38%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+@media (hover: hover) {
+  .cm-editor .cc-spot:hover {
+    border-radius: 3px;
+    background: rgba(95, 179, 255, 0.16);
+  }
+}
+
+.cc-card {
+  position: fixed;
+  z-index: 40;
+  width: min(372px, calc(100vw - 16px));
+  max-height: min(560px, calc(100dvh - 16px));
+  overflow: auto;
+  padding: 12px 14px;
+  border: 1px solid #3a4252;
+  border-radius: 10px;
+  background: #1b1f28;
+  box-shadow: 0 14px 44px rgba(0, 0, 0, 0.55);
+  color: var(--ui-text);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.cc-card[hidden] {
+  display: none;
+}
+.cc-card:focus {
+  outline: none;
+}
+.cc-card:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 1px;
+}
+
+.cc-card code {
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.cc-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.cc-card .cc-name {
+  color: var(--ui-accent);
+  font-size: 15px;
+  font-weight: 600;
+}
+.cc-title {
+  font-weight: 600;
+}
+.cc-close {
+  align-self: flex-start;
+  margin: -4px -6px 0 0;
+  padding: 4px 8px;
+  border: none;
+  background: none;
+  color: var(--ui-muted);
+}
+
+.cc-label {
+  flex: none;
+  color: var(--ui-muted);
+  font-size: 11px;
+}
+
+.cc-analogy {
+  display: grid;
+  gap: 2px;
+  margin: 9px 0;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: #12151b;
+}
+.cc-analogy code {
+  color: var(--ui-warm);
+}
+
+.cc-text {
+  margin: 0 0 10px;
+}
+
+.cc-compare {
+  display: grid;
+  gap: 8px;
+}
+.cc-line-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-height: 22px;
+}
+.cc-line-head .cc-label {
+  width: 36px;
+}
+.cc-line-head code {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.cc-side.before .cc-line-head code {
+  color: var(--ui-muted);
+}
+.cc-play {
+  flex: none;
+  width: 26px;
+  height: 22px;
+  padding: 0;
+  font-size: 10px;
+  line-height: 1;
+}
+.cc-play.on {
+  border-color: var(--ui-warm);
+  color: var(--ui-warm);
+}
+.cc-busy {
+  flex: none;
+  color: var(--ui-warm);
+  font-size: 11px;
+}
+
+/* The slot keeps its height while the picture is worked out, so the card doesn't jump. */
+.cc-pic-slot {
+  aspect-ratio: 300 / 54;
+  border-radius: 6px;
+  background: #12151b;
+  overflow: hidden;
+}
+.cc-pic {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.cc-grid {
+  stroke: rgba(255, 255, 255, 0.07);
+}
+.cc-grid.loop {
+  stroke: rgba(255, 255, 255, 0.24);
+}
+.cc-row {
+  fill: var(--ui-muted);
+  font-size: 8.5px;
+}
+.cc-evtext {
+  fill: #0c0e12;
+  font-size: 9px;
+  font-weight: 600;
+  text-anchor: middle;
+}
+.cc-ev.new {
+  stroke: #fff;
+  stroke-width: 1;
+}
+.cc-fill {
+  fill: var(--ui-accent);
+}
+.cc-line {
+  fill: none;
+  stroke: var(--ui-warm);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.cc-playhead {
+  display: none;
+  stroke: var(--ui-warm);
+  stroke-width: 1.5;
+}
+.cc-playhead.on {
+  display: inline;
+}
+
+.cc-foot,
+.cc-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.cc-foot {
+  margin-top: 11px;
+}
+.cc-chip,
+.cc-all {
+  padding: 2px 8px;
+  font-size: 12px;
+}
+.cc-chip {
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+}
+.cc-all {
+  margin-left: auto;
+  border-color: transparent;
+  background: none;
+  color: var(--ui-accent);
+}
+.cc-index {
+  display: grid;
+  gap: 5px;
+  margin-top: 10px;
+}
+.cc-group {
+  margin-bottom: 7px;
+}
+
+/* On a phone the card is a sheet along the bottom edge. */
+.cc-card.sheet {
+  inset: auto 0 0 0;
+  width: 100%;
+  max-height: 58dvh;
+  border-width: 1px 0 0;
+  border-radius: 14px 14px 0 0;
+  padding: 14px 16px calc(16px + env(safe-area-inset-bottom));
+}
+.cc-card.sheet .cc-close {
+  min-width: 44px;
+  min-height: 40px;
+}
+.cc-card.sheet .cc-play {
+  width: 44px;
+  height: 34px;
+}
+.cc-card.sheet .cc-chip,
+.cc-card.sheet .cc-all {
+  padding: 7px 12px;
+}
