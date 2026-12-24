@@ -21,6 +21,7 @@ import { ArrangePanel } from './arrange/ArrangePanel';
 import { JamPanel } from './jam/JamPanel';
 import { TakesPanel } from './takes/TakesPanel';
 import {
+  connectHarmony,
   connectStageLink,
   createDefaultPainter,
   hapColor,
@@ -33,6 +34,8 @@ import {
 import { CodeLink, StageHover, type LinkHap } from './codelink';
 import { valueToMidi, midiToName } from './pianoroll/pitch';
 import { LayerPanel } from './layers';
+import { Harmony, bindHarmonyButton, harmonyLegend } from './harmony';
+import { StageMode, previewHaps } from './stagemode';
 import { StarterPicker } from './starters/StarterPicker';
 import { isStarterCode } from './starters/starters';
 import { templates as arrangeForms } from './arrange/model';
@@ -158,6 +161,13 @@ const layerPanel = new LayerPanel($('layers'), {
   },
 });
 
+// ---- harmony colours: pitched notes coloured by how they sit in the song's key
+
+const harmony = new Harmony();
+connectHarmony((hap, lightness) => harmony.colorOf(hap, lightness));
+bindHarmonyButton($('harmony'), harmony);
+canvas.parentElement!.after(harmonyLegend(harmony));
+
 // ---- the workbench panels (built before the editor so their hooks exist)
 
 // The editor is created below; the panels reach it lazily through this host.
@@ -189,12 +199,17 @@ const editor = new StrudelMirror({
   solo: false,
   // Patterns that don't draw anything themselves get the app's visual.
   editPattern: (pattern) => {
+    const preview = previewHaps(pattern);
     // Mute/solo filters events but keeps painters, which travel in the query state.
     pattern = layerPanel.editPattern(pattern);
     resetVisualState();
+    harmony.listen(preview);
+    stageMode.assignRoles(preview);
     return pattern.getPainters().length ? pattern : pattern.onPaint(defaultPainter);
   },
   onDraw: (haps, time, painters) => {
+    stageMode.feed(haps, time);
+    if (stageMode.active) return;
     drawContext.clearRect(0, 0, canvas.width, canvas.height);
     for (const paint of painters) paint(drawContext, time, haps, DRAW_TIME);
   },
@@ -219,7 +234,10 @@ editorRef = editor;
 
 const codeLink: CodeLink = new CodeLink(editor.editor, {
   colorOf: (hap) => hapColor(hap as unknown as Hap),
-  onFocusChange: (label) => stageHover.showFocus(label),
+  onFocusChange: (label) => {
+    stageHover.showFocus(label);
+    stageMode.showFocus(label);
+  },
 });
 // Replace Strudel's own outline highlight with ours, which uses each sound's colour.
 editor.highlight = (haps) => codeLink.highlight(haps as unknown as LinkHap[]);
@@ -228,7 +246,7 @@ connectStageLink(codeLink);
 function hapLabel(hap: LinkHap): string {
   const name = trackName(hap as unknown as Hap);
   const midi = valueToMidi(hap.value);
-  return midi === null ? name : `${name} · ${midiToName(Math.round(midi))}`;
+  return midi === null ? name : `${name} · ${midiToName(Math.round(midi))}${harmony.describe(hap as unknown as Hap)}`;
 }
 
 const stageHover: StageHover = new StageHover({
@@ -239,6 +257,23 @@ const stageHover: StageHover = new StageHover({
   labelOf: hapLabel,
   colorOf: (hap) => hapColor(hap as unknown as Hap),
 });
+
+// ---- stage mode: a fullscreen view where every layer plays its own visual
+
+const stageMode: StageMode = new StageMode({
+  layers: layerPanel,
+  harmony,
+  link: codeLink,
+  cps: () => editor.repl.scheduler.cps,
+  isPlaying: () => editor.repl.scheduler.started,
+  play: () => void editor.evaluate(),
+  stop: () => void editor.stop(),
+  colorOf: (hap) => hapColor(hap),
+  soundOf: trackName,
+  labelOf: hapLabel,
+  statusEl,
+});
+$('stage-mode').addEventListener('click', () => stageMode.enter());
 
 // ---- dock tabs
 
@@ -323,4 +358,4 @@ $('new-song').addEventListener('click', () => starterPicker.open());
 if (!localStorage.getItem(STORAGE_CODE) && !location.hash.includes('code=')) starterPicker.open();
 
 // Escape hatch for debugging in the console.
-Object.assign(window, { strudelEditor: editor });
+Object.assign(window, { strudelEditor: editor, stageMode });

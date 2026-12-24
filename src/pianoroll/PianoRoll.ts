@@ -113,7 +113,7 @@ export class PianoRollRenderer {
       const key = `${begin}|${end}|${midi}|${sound}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      const color = typeof v.color === 'string' ? v.color : this.opts.colorOf?.(hap, sound) ?? this.colorFor(sound);
+      const color = this.opts.colorOf?.(hap, sound) ?? (typeof v.color === 'string' ? v.color : this.colorFor(sound));
       const gain = typeof v.gain === 'number' ? Math.max(0.15, Math.min(1, v.gain)) : 1;
       out.push({ begin, end, midi, sound, color, gain, hap });
     }

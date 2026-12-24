@@ -18,6 +18,31 @@ sound in your pattern gets its own lane or ring, and hits light up as you hear t
   takes over the canvas. Underscore versions such as `._punchcard()` draw inline in the editor.
 - **Share** copies a link with your code in it. Your code is also saved in the browser as you type.
 
+### Stage mode
+
+**⛶ Stage** fills the screen. The code shrinks to a live column on the left and every layer plays
+its own visual, so muting a layer (in the code, or with its chip) takes its visual away:
+
+- **Drums** are an eclipse. One lap of the rim is one cycle, and hits sit where they fall in it.
+- **Bass** is the floor. It rolls toward you, two cycles deep; each hill is a note, low notes left.
+- **Chords** are curtains of light in the sky, one per note, low notes left.
+- **Melody** is stars. Higher notes sit higher, and each one ignites when it plays.
+- Long unpitched samples drift by as dust.
+
+Click a chip or press 1 to 9 to mute, Shift+click to hear one part alone, and point at anything
+to see the code behind it. Esc leaves.
+
+### Harmony colors
+
+**Harmony colors** paints every note, on every visual and in the code, by how it sits in the key:
+
+- **Home**: the note the song rests on.
+- **Settled**: the rest of the home chord (steps 3 and 5 of the scale).
+- **Passing**: other notes of the key.
+- **Tense**: a semitone away from a home chord note, or outside the key. It wants to move.
+
+The key comes from the `.scale()` in your code, or is guessed from the notes if there is none.
+
 ### Which code made that sound?
 
 - While music plays, the exact characters that made each sound glow in that sound's colour,
@@ -68,6 +93,10 @@ Code layout:
   event (`hap.context.locations`), keeps them mapped through edits in a CodeMirror field, and
   takes over the editor's highlight hook. Painters report where they drew each event to its
   `HitList` so the stage can find the event under the pointer.
+- `src/harmony/` finds the key and sorts notes into home, settled, passing and tense (`tones.ts`
+  is the pure rule). It recolours pitched notes through `hapColor` in `src/visuals.ts`.
+- `src/stagemode/` is Stage mode: `roles.ts` picks an instrument for each layer, `Scene.ts` draws
+  one frame from the events around now, `StageMode.ts` handles the chips, controls and fullscreen.
 
 ## Deploying
 
