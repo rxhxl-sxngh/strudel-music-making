@@ -5,7 +5,7 @@ import { expect, test } from './app';
 test('stage mode opens while playing, and Esc leaves it', async ({ app, page }) => {
   await app.open();
   await app.play();
-  await page.locator('#stage-mode').click();
+  await (await app.topBarControl('#stage-mode')).click();
   await expect(page.locator('.stage-mode')).toBeVisible();
   await expect(page.locator('.sm-chip')).not.toHaveCount(0);
   await app.makesSound();
@@ -24,7 +24,7 @@ test('a concept card opens from the keyboard', async ({ app, page }) => {
   await app.open();
   await page.waitForFunction(() => performance.getEntriesByType('resource').some((r) => /concepts.*\.js/.test(r.name)));
   await app.editor.click();
-  await page.keyboard.press('ControlOrMeta+Home');
+  await app.shortcut('Home');
   await page.keyboard.press('ArrowDown');
   for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight');
   await page.keyboard.press('F1');
@@ -35,7 +35,7 @@ test('a part that cannot be fetched says so, and the song goes on', async ({ app
   await page.route(/assets\/stagemode.*\.js/, (route) => route.abort());
   await app.open();
   await app.play();
-  await page.locator('#stage-mode').click();
+  await (await app.topBarControl('#stage-mode')).click();
   await expect(page.locator('#status')).toHaveClass(/error/);
   await app.makesSound();
 });

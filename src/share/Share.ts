@@ -1,5 +1,6 @@
 import { decodeSong, encodeSong, hasSong, MAX_NAME, type SharedSong } from './link';
 import { el, Popover } from './popover';
+import { focusUnlessTouch, isTouch } from '../touch';
 
 /*
  * Sharing: the Share button's panel, and what happens when someone opens a
@@ -209,7 +210,7 @@ export class Share {
       this.url.value = '';
       this.popover.open();
       void this.refresh();
-      this.name.focus();
+      focusUnlessTouch(this.name);
     });
     this.name.addEventListener('input', () => void this.refresh());
     this.name.addEventListener('keydown', (e) => {
@@ -224,7 +225,7 @@ export class Share {
         setTimeout(() => (this.copy.textContent = 'Copy link'), 1600);
       } catch {
         this.url.focus();
-        this.copy.textContent = 'Press Ctrl+C to copy';
+        this.copy.textContent = isTouch ? 'Hold the link to copy' : `Press ${/Mac/.test(navigator.platform) ? '⌘C' : 'Ctrl+C'} to copy`;
       }
     });
     this.send.addEventListener('click', () => {
