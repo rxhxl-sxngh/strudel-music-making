@@ -36,7 +36,7 @@ everywhere, and hits light up as you hear them.
 
 The code and the visuals come first; everything else opens when you want it.
 
-- Click a name under the visuals (**Quests**, **Arrange**, **Chords**…) to open that tool. Click it again, or ✕, to
+- Click a name under the visuals (**Guide**, **Arrange**, **Shape**…) to open that tool. Click it again, or ✕, to
   give the space back.
 - **Song map** and **Layers** are one slim line each: jump to a bar, mute (M) or hear one part alone (S) from
   there. Click ▸ to see every part in detail.

@@ -193,3 +193,11 @@ test('between finds the smallest change', () => {
   assert.deepEqual(between('a(12)', 'a(132)'), { from: 3, to: 3, insert: '3' });
   assert.deepEqual(between('aa', 'a'), { from: 1, to: 2, insert: '' });
 });
+
+test("the mask of the song's sections stays last, and out of what is played alone", () => {
+  const code = 's("sawtooth").decay(.1)\n  .mask("<0!8 1!8>")';
+  assert.equal(setParam(code, 0, 'room', 0.4), 's("sawtooth").decay(.1).room(.4)\n  .mask("<0!8 1!8>")');
+  assert.equal(playable(code, 0), 's("sawtooth").decay(.1)');
+  // A mask that is part of the rhythm is sound like any other.
+  assert.equal(playable('s("hh*8").mask("1 0 1 1")', 0), 's("hh*8").mask("1 0 1 1")');
+});

@@ -313,11 +313,11 @@ export function definitionsIn(code: string): string {
   }
 }
 
-/** The layer's code up to the calls that draw it, to play it outside the song. */
+/** The layer's code up to the calls that draw it or silence it in some sections, to play it outside the song. */
 export function playable(code: string, start: number): string {
   const { calls } = chainOf(parseExpressionAt(code, start, PARSE));
   let i = calls.length;
-  while (i > 1 && LAST.test(calls[i - 1].name)) i--;
+  while (i > 1 && comesLast(calls[i - 1])) i--;
   const sound = readSound(code, start)!;
   return code.slice(sound.from, i > 0 ? calls[i - 1].to : sound.to);
 }
@@ -342,6 +342,9 @@ const WIDE = 58;
 const TOGETHER = 10;
 /** Calls that draw or route the finished layer and read best last. */
 const LAST = /^(_.*|pianoroll|punchcard|wordfall|scope|tscope|fscope|spectrum|spiral|pitchwheel|markcss|color|p|play|hush|log)$/;
+/** So does the mask that says in which sections the layer plays. Arrange and the guide look for it at the end. */
+const SECTIONS = /^<[01](?:!\d+)?(?: [01](?:!\d+)?)*>$/;
+const comesLast = ({ name, args }: Call) => LAST.test(name) || (name === 'mask' && args.length === 1 && args[0].type === 'Literal' && SECTIONS.test(String(args[0].value)));
 
 function insertCall(code: string, sound: Sound, param: Param, text: string): string {
   const call = `.${text}`;
@@ -359,7 +362,7 @@ function insertCall(code: string, sound: Sound, param: Param, text: string): str
   else if (relatives.length && !relatives[0].first) at = dotOf(code, relatives[0].from);
   else {
     let i = calls.length;
-    while (i > 1 && LAST.test(calls[i - 1].name)) i--;
+    while (i > 1 && comesLast(calls[i - 1])) i--;
     // Notes that a function treats differently must stay different, so set the usual value before it.
     const special = calls.findIndex((c) => !c.first && !CALLS.has(c.name) && setInside(c).includes(param));
     if (special > 0) i = Math.min(i, special);

@@ -75,11 +75,13 @@ test('untouched starters and quest answers are told apart from your own code', (
   for (const s of starters) assert.equal(ids(starterCode(s))[0], 'yours', s.name);
   for (const s of starters) assert.equal(ids(starterCode(s, true))[0], 'yours', s.name);
   const s = step(questSong, 'yours');
-  assert.match(s.see, /^Drums, bass, chords and melody are still exactly as the quests wrote them\.$/);
+  assert.match(s.see, /^Drums, bass, chords and melody still play exactly what the quests wrote\.$/);
   assert.ok(!ids(OWN).includes('yours'));
+  // Turning knobs is not writing notes.
+  assert.ok(ids(questSong.replace('.lpf(1800)', '.lpf(900).room(.4)').replace('.decay(.2)', '')).includes('yours'));
   // New chords alone leave most of it stock; with a new beat too it is a song of its own.
   const chords = questSong.replace('<Cm Ab Eb Bb>', '<Cm Fm Ab G>');
-  assert.match(step(chords, 'yours').see, /^Drums, bass and melody are/);
+  assert.match(step(chords, 'yours').see, /^Drums, bass and melody still play/);
   assert.ok(!ids(chords.replace('bd*4', 'bd ~ bd [~ bd]')).includes('yours'));
 });
 

@@ -42,7 +42,8 @@ const whole = (label: string, min: number, max: number, less?: string, more?: st
 const SPECS: Record<string, ScrubSpec> = {};
 const define = (names: string, spec: ScrubSpec) => names.split(' ').forEach((n) => (SPECS[n] = spec));
 
-define('lpf cutoff ctf lp', hertz('low-pass filter', 'darker, muffled', 'brighter'));
+// Lower than this and nothing of the sound is left.
+define('lpf cutoff ctf lp', { ...hertz('low-pass filter', 'darker, muffled', 'brighter'), min: 30 });
 define('hpf hcutoff hp', hertz('high-pass filter', 'full', 'thin, no bass'));
 define('bpf bandf bp', hertz('band-pass filter', 'low band', 'high band'));
 define('freq', hertz('pitch', 'lower', 'higher'));

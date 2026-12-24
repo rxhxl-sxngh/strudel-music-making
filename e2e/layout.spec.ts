@@ -113,3 +113,10 @@ test('with Arrange steering, the closed song map says so instead of showing sect
   await expect(page.locator('.sm-note')).toBeVisible();
   await expect(page.locator('.sm-grid')).toBeHidden();
 });
+
+test('the picture in Shape is in view on a laptop', async ({ app, page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await app.open();
+  await app.openTab('shape');
+  await expect(page.locator('.shp-plot').first()).toBeInViewport({ ratio: 1 });
+});

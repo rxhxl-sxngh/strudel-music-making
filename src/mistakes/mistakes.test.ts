@@ -1,44 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as core from '@strudel/core';
-import * as mini from '@strudel/mini';
-import * as tonal from '@strudel/tonal';
-import { transpiler } from '@strudel/transpiler';
 import { examples } from '../examples.ts';
 import { questCode, quests, solvedLayers } from '../quests/quests.ts';
 import { starterCode, starters } from '../starters/starters.ts';
 import { review } from './check.ts';
-import { knownFrom } from './known.ts';
-import { explainError } from './runtime.ts';
-import { applyChanges, type Mistake } from './types.ts';
-
-await core.evalScope(core, mini, tonal, { samples: () => {} });
-// These come from @strudel/draw, which needs a browser.
-for (const view of ['pianoroll', '_punchcard']) {
-  core.Pattern.prototype[view] = function (this: unknown) {
-    return this;
-  };
-}
-
-const RECORDED = 'bd sd sn hh oh cp rim cr 808 808bd 808sd 808hc 808oh piano bass casio jazz gm_epiano1 gm_vibraphone gm_flute gm_piano gm_pad_warm gm_acoustic_guitar_nylon gm_violin rolandtr909_bd rolandtr909_sd rolandtr909_hh rolandtr909_cp'.split(' ');
-const SYNTHS = 'sawtooth saw square triangle tri sine supersaw white pink'.split(' ');
-const registry = Object.fromEntries([...RECORDED.map((s) => [s, { data: { type: 'sample' } }]), ...SYNTHS.map((s) => [s, { data: { type: 'synth' } }])]);
-let loaded = true;
-const known = knownFrom([core, mini, tonal], { sounds: () => registry, banks: () => ['RolandTR909', 'RolandTR808'], loaded: () => loaded });
-
-/** Runs code the way the editor does and returns what the person would be told. */
-async function told(code: string): Promise<Mistake[]> {
-  let error: unknown;
-  const log = [console.log, console.error, console.warn] as const;
-  console.log = console.error = console.warn = () => {};
-  try {
-    const repl = core.repl({ onSchedule: () => {}, getTime: () => 0, transpiler, onEvalError: (e: unknown) => (error = e) });
-    const pattern = await repl.evaluate(code, false);
-    return error ? [explainError(code, error, known)] : review(code, pattern, known).mistakes;
-  } finally {
-    [console.log, console.error, console.warn] = log;
-  }
-}
+import { known, sounds, told } from './told.ts';
+import { applyChanges } from './types.ts';
 
 /**
  * [the code, words the message must have, the marked text, the code after its first fix].
@@ -199,13 +167,13 @@ test('says nothing about code that is fine', async () => {
 });
 
 test("doesn't call a sound misspelt while the sounds are still loading", async () => {
-  loaded = false;
+  sounds.loaded = false;
   try {
     const [m] = await told('s("gretsch")');
     assert.match(m.text, /haven't loaded/);
     assert.equal(m.fixes.length, 0);
   } finally {
-    loaded = true;
+    sounds.loaded = true;
   }
 });
 

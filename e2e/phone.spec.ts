@@ -57,7 +57,8 @@ test('a note about a mistake fits the screen, and its fix can be tapped', async 
   expect(await page.evaluate(() => document.activeElement?.closest('#editor'))).toBeNull();
 });
 
-test('a finger can drag a sound shape without scrolling the page', async ({ app, page, context }) => {
+test('a finger can drag a sound shape without scrolling the page', async ({ app, page, context, browserName }) => {
+  test.skip(browserName !== 'chromium', 'only Chromium lets a test move a finger');
   await app.open();
   await app.openTab('shape');
   const knob = page.locator('.shp-knob[data-handle="decay"]');
@@ -82,7 +83,7 @@ test('tapping a text field does not make an iPhone zoom in', async ({ app, page 
   await expect(page.locator('.share-url')).toHaveValue(/#song=/);
   await expect(page.locator('.share-name')).not.toBeFocused(); // the keyboard would cover the panel
   await page.keyboard.press('Escape');
-  for (const tab of ['chords', 'jam', 'sounds', 'arrange']) {
+  for (const tab of ['chords', 'shape', 'jam', 'sounds', 'arrange']) {
     await app.openTab(tab);
     // Safari zooms in on a focused field whose text is smaller than 16px.
     const small = () =>

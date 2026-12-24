@@ -225,7 +225,7 @@ export class ShaperPanel {
     this.plots.append(this.main.root, this.sweep.root);
     const foot = el('div', 'shp-row');
     foot.append(this.source, this.withoutBtn, this.removeBtn);
-    this.body.append(this.words, this.pipe, about, this.plots, this.asCode, this.knobs, this.notes, foot);
+    this.body.append(this.words, this.pipe, this.plots, about, this.asCode, this.knobs, this.notes, foot);
     this.root.append(head, this.empty, this.body);
   }
 
@@ -361,7 +361,7 @@ export class ShaperPanel {
       for (const s of STAGES) {
         const b = el('button', 'shp-step');
         b.dataset.stage = s.id;
-        b.append(el('b', '', s.title), el('small'));
+        b.append(el('b', '', s.id === 'volume' ? 'Volume' : s.title), el('small'));
         b.addEventListener('click', () => {
           this.settle();
           this.message = '';

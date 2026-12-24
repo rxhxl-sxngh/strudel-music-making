@@ -68,3 +68,11 @@ test('comments wrap by hand on a laptop and are left to the editor on a phone', 
 test('every starter has drums, bass, chords and melody', () => {
   for (const s of starters) assert.deepEqual(s.layers.map((l) => l.label), ['drums', 'bass', 'chords', 'melody']);
 });
+
+test('what a comment tells you to change is there to be changed', () => {
+  for (const s of starters) {
+    for (const l of s.layers) {
+      for (const [, old] of l.tryThis.matchAll(/(?:change|replace|swap) "([^"]+)"/g)) assert.ok(l.code.includes(old), `${s.name}, ${l.label}: ${old}`);
+    }
+  }
+});

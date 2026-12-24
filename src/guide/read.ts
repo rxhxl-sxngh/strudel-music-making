@@ -25,7 +25,7 @@ export interface Part {
   end: number;
   /** The expression with comments blanked out, so offsets still hold. */
   text: string;
-  /** Still exactly what the app put there. */
+  /** Still plays exactly what the app put there. */
   origin: Origin | null;
 }
 
@@ -47,8 +47,11 @@ const DEFAULT_CPS = 0.5;
 /** A mask on a line of its own at the end of a part, the way Arrange and the last quest write it. */
 export const LAST_MASK = /\n?[ \t]*\.mask\("<[01](?:!\d+)?(?: [01](?:!\d+)?)*>"\)\s*$/;
 
-/** The same code gives the same text here, however it is laid out and whichever bars it plays in. */
-const fingerprint = (text: string) => withoutComments(text).trimEnd().replace(/;$/, '').replace(LAST_MASK, '').replace(/\s+/g, '');
+/** Plain numbers that set how a part sounds, not what it plays. */
+const SOUND_NUMBERS = /\.(?:attack|att|decay|dec|sustain|sus|release|rel|gain|lpf|cutoff|hpf|hcutoff|lpq|resonance|hpq|lpenv|lpattack|lpdecay|lpsustain|lprelease|crush|shape|distort|distortvol|pan|delay|delaysync|delaytime|delayfeedback|room|roomsize|orbit)\([-\d.\/\s]*\)/g;
+
+/** The same notes and hits give the same text here, however they are laid out, shaped, and whichever bars they play in. */
+const fingerprint = (text: string) => withoutComments(text).trimEnd().replace(/;$/, '').replace(LAST_MASK, '').replace(SOUND_NUMBERS, '').replace(/\s+/g, '');
 
 let shipped: Map<string, Origin> | undefined;
 function originOf(text: string): Origin | null {

@@ -50,7 +50,7 @@ export const starters: Starter[] = [
         label: 'drums',
         role: 'drums',
         what: 'Three rhythms stacked with commas: kick, snare, hats. Each string is one bar cut into equal slots; ~ is a rest.',
-        tryThis: 'add .swing(4) at the end for a lazy shuffle, or change "hh*8" to "hh*16".',
+        tryThis: 'add .swing(4) at the end for a lazy shuffle, or change "[hh hh:1]*4" to "[hh hh:1]*8".',
         code: `s("bd ~ [~ bd] ~, ~ sn ~ sn, [hh hh:1]*4")
   .lpf(3500).gain(.7)`,
       },

@@ -325,3 +325,10 @@
     width: 100%;
   }
 }
+
+/* So that the whole picture shows without scrolling. */
+@media (min-width: 801px) and (max-height: 820px) {
+  .shp-plot {
+    height: 124px;
+  }
+}

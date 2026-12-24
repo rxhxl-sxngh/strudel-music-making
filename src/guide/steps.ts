@@ -29,7 +29,7 @@ export const STAGES: { id: Stage; name: string; about: string }[] = [
   { id: 'done', name: 'Finished', about: 'Named, shared or recorded' },
 ];
 
-export type Tab = 'arrange' | 'chords' | 'jam' | 'takes' | 'sounds';
+export type Tab = 'arrange' | 'chords' | 'shape' | 'jam' | 'takes' | 'sounds';
 
 export type Action =
   | { kind: 'open'; label: string; tab: Tab }
@@ -196,7 +196,7 @@ export function stepsFor(r: Reading, ctx: Context): Step[] {
     const beat = stock.find((p) => p.role === 'drums' || p.role === 'perc');
     if (beat) actions.push({ kind: 'show', label: 'Change the beat', from: beat.start, to: beat.end });
     if (!actions.length) actions.push({ kind: 'show', label: `Change ${stock[0].name}`, from: stock[0].start, to: stock[0].end });
-    const same = `${names(stock)} ${stock.length === 1 ? 'is' : 'are'} still exactly as ${ORIGINS[stock[0].origin!]} wrote ${stock.length === 1 ? 'it' : 'them'}`;
+    const same = `${names(stock)} still ${stock.length === 1 ? 'plays' : 'play'} exactly what ${ORIGINS[stock[0].origin!]} wrote`;
     out.push({
       id: 'yours',
       stage: 'yours',
@@ -352,6 +352,7 @@ export function stepsFor(r: Reading, ctx: Context): Step[] {
             preview: `${p.name}: … ${call}`,
             plan: change({ from: at, to: at + m[0].length, insert: call }, 'Turn the number into a wave'),
           },
+          { kind: 'open', label: 'See what the filter does', tab: 'shape' },
         ],
         won: 'The sound moves over time.',
       });
