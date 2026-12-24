@@ -1,0 +1,89 @@
+/* Edit diff: the card in the corner of the stage. */
+
+.edit-diff {
+  position: absolute;
+  /* Over the past half of the scrolling views and an empty corner of Orbit, never over what comes next. */
+  bottom: 10px;
+  left: 10px;
+  z-index: 3;
+  max-width: min(280px, 46%);
+  max-height: calc(100% - 20px);
+  overflow: auto;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  background: rgba(24, 27, 34, 0.9);
+  font-size: 12px;
+}
+
+.edit-diff[hidden] {
+  display: none;
+}
+
+.edit-diff-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 10px;
+  border: none;
+  background: none;
+  color: var(--ui-muted);
+  font-size: 12px;
+}
+
+.edit-diff-head::after {
+  content: '▾';
+  margin-left: auto;
+}
+.edit-diff.folded .edit-diff-head::after {
+  content: '▸';
+}
+.edit-diff.folded > :not(.edit-diff-head) {
+  display: none;
+}
+
+.edit-diff-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0 10px;
+}
+
+.edit-diff-rows li {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 6px;
+  align-items: baseline;
+  line-height: 1.6;
+}
+
+.edit-diff-rows .sign {
+  width: 1ch;
+  font-weight: 700;
+}
+.edit-diff-rows code {
+  white-space: nowrap;
+}
+.edit-diff-rows .count,
+.edit-diff-rows .detail,
+.edit-diff-rows .more {
+  color: var(--ui-muted);
+}
+.edit-diff-rows .removed code {
+  text-decoration: line-through;
+}
+
+.edit-diff .added {
+  color: #4be08a;
+}
+.edit-diff .removed {
+  color: #ff8585;
+}
+.edit-diff .altered {
+  color: #ffc145;
+}
+
+.edit-diff-note {
+  margin: 4px 10px 8px;
+  color: var(--ui-muted);
+  font-size: 11px;
+}

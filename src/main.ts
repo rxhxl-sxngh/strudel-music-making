@@ -38,6 +38,9 @@ import { QuestPanel } from './quests/QuestPanel';
 import { StarterPicker } from './starters/StarterPicker';
 import { isStarterCode } from './starters/starters';
 import { templates as arrangeForms } from './arrange/model';
+import { EditDiff } from './diff/EditDiff';
+import { Share, setAside, takeSharedSong } from './share';
+import { Recorder } from './record/Recorder';
 
 const STORAGE_CODE = 'smm:code';
 const STORAGE_VISUAL = 'smm:visual';
@@ -46,36 +49,24 @@ const DRAW_TIME: [number, number] = [-2, 2];
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const playBtn = $<HTMLButtonElement>('play');
 const stopBtn = $<HTMLButtonElement>('stop');
-const shareBtn = $<HTMLButtonElement>('share');
 const exampleSelect = $<HTMLSelectElement>('example');
 const visualSelect = $<HTMLSelectElement>('visual');
 const statusEl = $<HTMLSpanElement>('status');
 const hintEl = $<HTMLDivElement>('stage-hint');
 const canvas = $<HTMLCanvasElement>('test-canvas');
 
-// ---- code persistence: a #code= link wins, then the last session, then the first example
+// ---- code persistence: a shared link wins, then the last session, then the first example
 
-function encodeCode(code: string): string {
-  const bytes = new TextEncoder().encode(code);
-  let bin = '';
-  bytes.forEach((b) => (bin += String.fromCharCode(b)));
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-function decodeCode(encoded: string): string | null {
-  try {
-    const bin = atob(encoded.replace(/-/g, '+').replace(/_/g, '/'));
-    return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
-  } catch {
-    return null;
-  }
-}
+const opened = await takeSharedSong();
 
 function initialCode(): string {
-  const match = location.hash.match(/code=([^&]+)/);
-  const fromLink = match && decodeCode(match[1]);
-  if (fromLink) return fromLink;
-  return localStorage.getItem(STORAGE_CODE) ?? examples[0].code;
+  const saved = localStorage.getItem(STORAGE_CODE);
+  if (opened && 'song' in opened) {
+    setAside(saved, opened.song.code);
+    localStorage.setItem(STORAGE_CODE, opened.song.code);
+    return opened.song.code;
+  }
+  return saved ?? examples[0].code;
 }
 
 // ---- canvas: keep the backing store matched to its on-screen size
@@ -102,7 +93,6 @@ visualSelect.addEventListener('change', () => {
   visualMode = visualSelect.value as VisualMode;
   localStorage.setItem(STORAGE_VISUAL, visualMode);
 });
-const defaultPainter = createDefaultPainter(() => visualMode);
 
 // ---- status
 
@@ -195,6 +185,18 @@ const quests = new QuestPanel({
   },
 });
 
+// ---- edit diff: after a re-run, ghosts of removed notes and marks on new ones, for one loop
+
+const editDiff = new EditDiff({
+  host,
+  container: canvas.parentElement!,
+  hits: stageHits,
+  identify: (hap) => ({ name: trackName(hap), midi: valueToMidi(hap.value) }),
+  pitchName: midiToName,
+  onGhostsGone: resetVisualState,
+});
+const defaultPainter = editDiff.wrap(createDefaultPainter(() => visualMode));
+
 const editor = new StrudelMirror({
   root: $('editor'),
   initialCode: initialCode(),
@@ -207,6 +209,7 @@ const editor = new StrudelMirror({
   solo: false,
   // Patterns that don't draw anything themselves get the app's visual.
   editPattern: (pattern) => {
+    editDiff.beforeSwap();
     // Mute/solo filters events but keeps painters, which travel in the query state.
     pattern = layerPanel.editPattern(pattern);
     resetVisualState();
@@ -228,10 +231,13 @@ const editor = new StrudelMirror({
     arrange.afterEval();
     takes.afterEval(bag);
     void quests.afterEval(bag);
+    editDiff.afterEval(bag);
+    share.afterEval();
   },
   onToggle: (started) => {
     if (!started) codeLink.clearPlaying();
     arrange.onToggle(started);
+    recorder.onToggle(started);
   },
 });
 editorRef = editor;
@@ -250,7 +256,10 @@ const codeLink: CodeLink = new CodeLink(editor.editor, {
 });
 // Replace Strudel's own outline highlight with ours, which uses each sound's colour.
 editor.highlight = (haps) => codeLink.highlight(haps as unknown as LinkHap[]);
-connectStageLink(codeLink);
+connectStageLink({
+  emphasis: (hap) => (editDiff.isGhost(hap) ? 'dim' : codeLink.emphasis(hap)),
+  focusAge: () => codeLink.focusAge(),
+});
 
 function hapLabel(hap: LinkHap): string {
   const name = trackName(hap as unknown as Hap);
@@ -324,17 +333,34 @@ exampleSelect.addEventListener('change', () => {
   if (editor.repl.scheduler.started) editor.evaluate();
 });
 
-shareBtn.addEventListener('click', async () => {
-  const url = `${location.origin}${location.pathname}#code=${encodeCode(editor.code)}`;
-  history.replaceState(null, '', url);
-  try {
-    await navigator.clipboard.writeText(url);
-    shareBtn.textContent = 'Link copied';
-  } catch {
-    shareBtn.textContent = 'Link in address bar';
-  }
-  setTimeout(() => (shareBtn.textContent = 'Share'), 1600);
-});
+// ---- share links and recording
+
+const share = new Share(
+  {
+    ...host,
+    stop: () => void editor.stop(),
+    getView: () => visualMode,
+    setView: (view) => {
+      if (!visualModes.some((m) => m.id === view)) return;
+      visualSelect.value = view;
+      visualSelect.dispatchEvent(new Event('change'));
+    },
+    isSongMode: () => arrange.isOn,
+    leaveSongMode: () => arrange.turnOff(),
+  },
+  $<HTMLButtonElement>('share'),
+  document.querySelector<HTMLElement>('.editor-pane')!,
+  opened,
+);
+const recorder = new Recorder(
+  {
+    isPlaying: host.isPlaying,
+    play: () => editor.evaluate(),
+    mustWaitForPlay: () => share.isUnplayed,
+    songName: () => share.songName,
+  },
+  $<HTMLButtonElement>('record'),
+);
 
 // ---- starter songs: a genre skeleton instead of a blank page
 
@@ -347,8 +373,8 @@ const starterPicker = new StarterPicker({
   isKnownCode: (code) => isStarterCode(code) || examples.some((ex) => ex.code === code),
 });
 $('new-song').addEventListener('click', () => starterPicker.open());
-// First visit (nothing saved, no shared link): offer a starter right away.
-if (!localStorage.getItem(STORAGE_CODE) && !location.hash.includes('code=')) starterPicker.open();
+// First visit (nothing saved; a shared link was saved above): offer a starter right away.
+if (!localStorage.getItem(STORAGE_CODE) && !opened) starterPicker.open();
 
 // Escape hatch for debugging in the console.
 Object.assign(window, { strudelEditor: editor });
