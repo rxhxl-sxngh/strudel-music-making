@@ -39,16 +39,12 @@ const SHELF = inScope('stored-sounds.json');
 
 self.addEventListener('install', (e) => {
   // Safe while pages of the previous build are open: their files are kept.
+  // Chrome lets the previous worker finish first, which can take it 30 seconds.
   void self.skipWaiting();
   if (on) e.waitUntil(storeApp());
 });
 
-self.addEventListener('activate', (e) => e.waitUntil(on ? takeOver() : retire()));
-
-async function takeOver() {
-  await self.clients.claim();
-  await tidy();
-}
+self.addEventListener('activate', (e) => e.waitUntil(on ? self.clients.claim() : retire()));
 
 async function retire() {
   for (const name of await caches.keys()) if (name.startsWith(OURS)) await caches.delete(name);
@@ -126,11 +122,19 @@ async function appFile(request: Request, address: string): Promise<Response> {
   return (await findAppFile(address).catch(() => undefined)) ?? fetch(request);
 }
 
-/** Deletes builds no open page runs. Every page holds a lock with the name of its build. */
+/**
+ * Deletes builds no open page runs. Every page holds a lock with the name of its build.
+ * Pages ask for this once they have started. Doing it when a worker takes over would be
+ * too early, since a page that is just opening may not hold its lock yet.
+ */
 async function tidy() {
   const held = new Set((await self.navigator.locks?.query())?.held?.map((lock) => lock.name));
-  for (const name of await caches.keys()) {
-    if (name.startsWith(APPS) && name !== APP && !held.has(name)) await caches.delete(name);
+  const names = await caches.keys();
+  // A build nobody runs may also be the next one, being stored right now. That one does the tidying then.
+  const { installing, waiting } = self.registration;
+  const replaced = self.serviceWorker?.state === 'redundant';
+  if (!installing && !waiting && !replaced) {
+    for (const name of names) if (name.startsWith(APPS) && name !== APP && !held.has(name)) await caches.delete(name);
   }
   await shelfWork(async () => {
     const cache = await caches.open(SOUNDS);

@@ -21,6 +21,13 @@ const SWITCHED = 'smm:switched-to';
 
 const BUILD = document.querySelector<HTMLMetaElement>('meta[name="build"]')!.content;
 
+/**
+ * Held for as long as this page is open, so the worker keeps this build's files.
+ * Taken as soon as the code runs: a new version can arrive while the page is
+ * still waiting for its sounds, before it has fetched the parts that load later.
+ */
+if (import.meta.env.PROD && OFFLINE) void navigator.locks?.request(`smm:app:${BUILD}`, { mode: 'shared' }, () => new Promise(() => {}));
+
 let touched = false;
 for (const type of ['pointerdown', 'keydown', 'wheel', 'touchstart']) {
   addEventListener(type, () => (touched = true), { capture: true, passive: true, once: true });
@@ -34,9 +41,6 @@ export async function startVersions(host: VersionHost) {
     for (const name of await caches.keys()) if (name.startsWith('smm:')) await caches.delete(name);
     return;
   }
-
-  // Held for as long as this page is open, so the worker keeps this build's files.
-  void navigator.locks?.request(`smm:app:${BUILD}`, { mode: 'shared' }, () => new Promise(() => {}));
 
   let ready = false;
   const compare = async () => {

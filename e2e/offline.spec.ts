@@ -11,6 +11,9 @@ const test = base.extend<{ site: Site }>({
   },
 });
 test.use({ serviceWorkers: 'allow' });
+/** Chrome may let the previous worker sit idle for 30 seconds before the next one takes over. */
+const HANDOVER = { timeout: 45_000 };
+test.setTimeout(100_000);
 
 const missing = (page: Page) => page.locator('[data-test="missing-sounds"]');
 const newVersion = (page: Page) => page.locator('[data-test="new-version"]');
@@ -32,6 +35,16 @@ const stored = (page: Page, version: number) =>
 
 /** Have the browser look for a new version, as it does when the app is opened. */
 const look = (page: Page) => page.evaluate(async () => void (await (await navigator.serviceWorker.getRegistration())!.update()));
+
+/** Nothing is being downloaded any more. */
+const downloaded = (page: Page) => expect.poll(() => page.evaluate(async () => !(await navigator.serviceWorker.getRegistration())!.installing)).toBe(true);
+
+/** Close the app and open it again, which is when a worker that was still waiting takes over. */
+async function reopen(page: Page, site: Site) {
+  await page.goto('about:blank');
+  await page.waitForTimeout(500);
+  await page.goto(site.url, { waitUntil: 'domcontentloaded' });
+}
 
 const drums = (site: Site, sound = 'mydrum') => `samples({ mydrum: ['a.wav'], other: ['b.wav'] }, '${site.soundsUrl}')\n$: s("${sound}*8")\n`;
 
@@ -77,7 +90,7 @@ test('a new version waits while a song plays, and keeps the song', async ({ app,
 
   site.version = 2;
   await look(page);
-  await expect(newVersion(page)).toBeVisible();
+  await expect(newVersion(page)).toBeVisible(HANDOVER);
   await app.isPlaying();
   await app.makesSound();
   expect(await version(page)).toBe(1);
@@ -95,8 +108,10 @@ test('opening the app after a release gives the new version', async ({ app, page
   await page.goto('about:blank');
   site.version = 2;
   await page.goto(site.url, { waitUntil: 'domcontentloaded' });
-  // Nothing was touched yet, so it may switch by itself.
-  await expect.poll(() => version(page).catch(() => 0), { timeout: 20_000 }).toBe(2);
+  // Nothing was touched yet, so it may switch by itself. If the new worker took long to start, the next opening does it.
+  await expect.poll(async () => (await version(page).catch(() => 0)) === 2 || (await newVersion(page).isVisible()), HANDOVER).toBe(true);
+  if ((await version(page)) === 1) await reopen(page, site);
+  expect(await version(page)).toBe(2);
   await expect(app.editor).toBeVisible();
   // And the old files go.
   await expect.poll(() => page.evaluate(async () => (await caches.keys()).filter((k) => k.startsWith('smm:app:')).length)).toBe(1);
@@ -109,7 +124,7 @@ test('an open page keeps the files of its own version', async ({ app, page, cont
   const [old] = await page.evaluate(() => caches.keys().then((keys) => keys.filter((k) => k.startsWith('smm:app:'))));
   site.version = 2;
   await look(page);
-  await expect(newVersion(page)).toBeVisible();
+  await expect(newVersion(page)).toBeVisible(HANDOVER);
   const other = await context.newPage();
   await other.goto(site.url, { waitUntil: 'domcontentloaded' });
   await expect.poll(() => version(other).catch(() => 0)).toBe(2);
@@ -133,8 +148,32 @@ test('a release that is only half there changes nothing', async ({ app, page, si
   // The browser's own check may still be busy failing, and asking then only joins it. So ask until it is there.
   await expect(async () => {
     await look(page);
-    await expect(newVersion(page)).toBeVisible({ timeout: 1500 });
+    expect((await page.evaluate(() => caches.keys())).some((k) => k.startsWith('smm:app:') && k.endsWith('v2'))).toBe(true);
   }).toPass({ timeout: 20_000 });
+  await downloaded(page);
+  await reopen(page, site);
+  expect(await version(page)).toBe(2);
+});
+
+test('a page that opens while a new version is being stored leaves its files alone', async ({ app, page, site }) => {
+  await visit(app, site);
+  await stored(page, 1);
+  await page.mouse.click(5, 5);
+  let arrive = () => {};
+  site.held = new Promise((resolve) => (arrive = resolve));
+  site.slow = /manifest/;
+  site.version = 2;
+  void look(page).catch(() => {});
+  await stored(page, 2);
+  // What every page asks for once it has started.
+  await page.evaluate(() => navigator.serviceWorker.controller!.postMessage({ type: 'tidy' }));
+  await page.waitForTimeout(500);
+  arrive();
+  await downloaded(page);
+  site.connect(false);
+  await reopen(page, site);
+  await expect(app.editor).toBeVisible();
+  expect(await version(page)).toBe(2);
 });
 
 test('a release can switch it all off', async ({ app, page, site }) => {
@@ -144,7 +183,7 @@ test('a release can switch it all off', async ({ app, page, site }) => {
   site.switchedOff = true;
   await page.mouse.click(5, 5);
   await look(page);
-  await expect.poll(() => page.evaluate(async () => (await caches.keys()).length)).toBe(0);
+  await expect.poll(() => page.evaluate(async () => (await caches.keys()).length), HANDOVER).toBe(0);
   expect(await app.code()).toBe(OWN_SONG);
   await page.goto('about:blank');
   // From the network again: whatever the server has is what opens.
@@ -176,7 +215,7 @@ test('a new version does not take a shared song away before it is played', async
   site.version = 2;
   const shared = '$: note("c4 e4").s("sawtooth") // a gift\n';
   await page.goto(`${site.url}#${await encodeSong({ code: shared, name: 'A gift', view: '' })}`, { waitUntil: 'domcontentloaded' });
-  await expect(newVersion(page)).toBeVisible({ timeout: 20_000 });
+  await expect(newVersion(page)).toBeVisible(HANDOVER);
   expect(await version(page)).toBe(1);
   await expect(page.locator('[data-test="shared-play"]')).toBeVisible();
 });

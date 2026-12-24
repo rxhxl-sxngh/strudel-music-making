@@ -60,6 +60,9 @@ export class Site {
   switchedOff = false;
   /** Files the server no longer has. */
   gone = /^$/;
+  /** Files that only arrive once `held` resolves. */
+  slow = /^$/;
+  held: Promise<void> = Promise.resolve();
   readonly soundsAsked: string[] = [];
   url = '';
   soundsUrl = '';
@@ -67,6 +70,7 @@ export class Site {
   private app = new Plug(async (path) => {
     const file = path.replace(/^\/music\//, '') || 'index.html';
     if (!path.startsWith('/music/') || this.gone.test(file)) return { status: 404 };
+    if (this.slow.test(file)) await this.held;
     try {
       const body = await readFile(join(DIST, file));
       const type = TYPES[extname(file)];
