@@ -14,6 +14,7 @@ import {
   initAudio,
   registerSynthSounds,
   samples,
+  soundMap,
   superdough,
   webaudioOutput,
 } from '@strudel/webaudio';
@@ -53,7 +54,7 @@ import { loadLater } from './loadLater';
 import { SongMap, seekTo } from './songmap';
 import { Splitter } from './layout/Splitter';
 import { NumberScrub } from './scrub';
-import { loadSoundPacks } from './sounds/packs';
+import { loadSoundPacks, machineMap } from './sounds/packs';
 import type { Plan } from './sounds/insert';
 import type { ChordPanel } from './chords';
 import { KeyStore } from './key';
@@ -64,6 +65,7 @@ import { templates as arrangeForms } from './arrange/model';
 import { EditDiff } from './diff/EditDiff';
 import { Share, setAside, takeSharedSong } from './share';
 import { Recorder } from './record/Recorder';
+import type { Mistakes, Run } from './mistakes';
 
 const STORAGE_CODE = 'smm:code';
 const STORAGE_VISUAL = 'smm:visual';
@@ -126,6 +128,7 @@ function setStatus(text: string, kind: 'idle' | 'playing' | 'error' = 'idle') {
 }
 
 let soundsReady = false;
+let packsLoaded = false;
 let scrub: NumberScrub | undefined;
 /** Set once the dock exists; the quests can change before that, when a shared link opens. */
 let placeQuests = () => {};
@@ -134,15 +137,65 @@ function onUpdateState(state: ReplState) {
   playBtn.classList.toggle('playing', state.started);
   playBtn.textContent = state.started ? '↻ Update' : '▶ Play';
   hintEl.classList.toggle('hidden', state.started);
-  if (state.error) {
-    quests.onError();
-    setStatus(String(state.error.message ?? state.error), 'error');
+  if (state.error) quests.onError();
+  if (state.error && state.error !== lastError) {
+    lastError = state.error;
+    checkRun({ code: (state as ReplState & { code: string }).code, error: state.error });
+  } else if (!state.error) lastError = undefined;
+  showState(state);
+}
+
+let lastError: Error | undefined;
+
+function showState(state: ReplState) {
+  // While its cause is being repaired, an old error has nothing left to say.
+  const stopped = state.error && (mistakes ? mistakes.stopped : "This code can't run yet.");
+  const hint = mistakes?.hint;
+  if (stopped) {
+    setStatus(state.started ? `${stopped} The version before keeps playing.` : stopped, 'error');
   } else if (state.started) {
-    setStatus(state.isDirty && !scrub?.active ? `Playing · code changed, ${playKey} to update` : 'Playing', 'playing');
+    setStatus((state.isDirty || state.error) && !scrub?.active ? `Playing · code changed, ${playKey} to update` : hint ? `Playing · ${hint}` : 'Playing', 'playing');
   } else if (soundsReady) {
     setStatus(`Stopped · ${playKey} to play`);
   }
+  statusEl.classList.toggle('has-note', !!stopped || !!hint);
 }
+
+// ---- mistakes: what is wrong with the code that just ran, in words, at the right line
+
+let mistakes: Mistakes | undefined;
+let lastRun: Run | undefined;
+const loadMistakes = loadLater(async () => {
+  const { Mistakes, knownFrom } = await import('./mistakes');
+  const known = knownFrom([core, draw, mini, tonal, webaudio], {
+    sounds: () => soundMap.get(),
+    banks: () => [...new Set(Object.keys(machineMap).map((s) => s.slice(0, s.lastIndexOf('_'))))],
+    loaded: () => packsLoaded,
+  });
+  return (mistakes = new Mistakes(editor.editor, {
+    known,
+    onSounds: (fn) => void soundMap.listen(fn),
+    onFixed: (wasStopped) => {
+      localStorage.setItem(STORAGE_CODE, editor.code);
+      if (mayRerun()) host.evaluate();
+      // It was run before, so this is the rest of that; silently if only a check was asked for.
+      else if (wasStopped) void editor.evaluate(wantedPlay);
+    },
+    onChange: () => showState((editor.repl as unknown as { state: ReplState }).state),
+  }));
+});
+
+function checkRun(run: Run) {
+  lastRun = run;
+  loadMistakes()
+    .then((m) => void (lastRun === run && m.check(run)))
+    .catch((e) => {
+      console.warn('the mistake checker failed', e);
+      if ('error' in run) setStatus(String((run.error as Error)?.message ?? run.error), 'error');
+    });
+}
+
+statusEl.addEventListener('click', () => mistakes?.reveal());
 
 // ---- the editor + REPL
 
@@ -160,7 +213,7 @@ const prebake = async () => {
   // GUESS: these sample packs are a sensible default set; swap or add more as the project grows.
   // index.html starts these downloads early; keep the addresses there in step.
   const packs = Promise.all([samples('github:tidalcycles/dirt-samples'), loadSoundPacks()]).then(
-    () => true,
+    () => (packsLoaded = true),
     (e) => {
       console.warn('sample sounds failed to load', e);
       return false;
@@ -240,6 +293,8 @@ function openSong(code: string, shared = false) {
   songKey.songReplaced();
   songKey.refresh(code);
   chordPanel?.songReplaced();
+  lastRun = undefined;
+  mistakes?.clear();
 }
 const songHost = { ...host, setCode: (code: string) => openSong(code) };
 
@@ -379,6 +434,8 @@ const chords = loadLater(async () => {
 });
 
 let lastPreview: Hap[] = [];
+/** The song as written, before mute, solo and the visuals. */
+let lastPattern: any;
 
 const editor = new StrudelMirror({
   root: $('editor'),
@@ -395,7 +452,7 @@ const editor = new StrudelMirror({
     editDiff.beforeSwap();
     const preview = (lastPreview = previewHaps(pattern));
     // Mute/solo filters events but keeps painters, which travel in the query state.
-    const unmuted = pattern;
+    const unmuted = (lastPattern = pattern);
     pattern = layerPanel.editPattern(pattern, preview);
     // After the layer panel, which gives new layers the colours the map asks for.
     songMap.setPattern(unmuted);
@@ -428,6 +485,7 @@ const editor = new StrudelMirror({
     void quests.afterEval(bag);
     editDiff.afterEval(bag);
     share?.afterEval();
+    if (!scrub?.active) checkRun({ code: bag.code, pattern: lastPattern });
   },
   onToggle: (started) => {
     if (!started) codeLink.clearPlaying();
@@ -437,6 +495,16 @@ const editor = new StrudelMirror({
   },
 });
 editorRef = editor;
+
+/** Whether the last run was meant to be heard, or only checked. */
+let wantedPlay = true;
+const evaluate = editor.evaluate.bind(editor);
+editor.evaluate = async (autostart = true) => {
+  wantedPlay = autostart;
+  if (editor.code) return evaluate(autostart);
+  await editor.stop();
+  setStatus('There is no code to play. Write some, or pick ✦ New song.');
+};
 songKey.refresh(editor.code);
 setInterval(() => songKey.refresh(editor.code), 300);
 if (opened && 'song' in opened) {
@@ -789,7 +857,7 @@ if (!localStorage.getItem(STORAGE_CODE) && !opened) starterPicker.open(true);
 /** Fetch what isn't needed to start playing, once there is a quiet moment. */
 function loadExtras() {
   const idle = window.requestIdleCallback ?? ((run: () => void) => setTimeout(run, 200));
-  for (const load of [conceptCards, loadStageMode, chords, sounds]) {
+  for (const load of [loadMistakes, conceptCards, loadStageMode, chords, sounds]) {
     idle(() => void load().catch((e) => console.warn('a part of the app failed to load', e)));
   }
 }

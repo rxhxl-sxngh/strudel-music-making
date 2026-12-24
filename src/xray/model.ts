@@ -1,4 +1,5 @@
 import { m, mini2ast } from '@strudel/mini';
+import { badNumber, explainMini } from '../mistakes/mini.ts';
 
 /**
  * The pure half of the rhythm x-ray: find the mini-notation string under the
@@ -141,8 +142,9 @@ export function analyze(content: string, cycle = 0): Xray {
   try {
     ast = mini2ast(quoted);
     pattern = m(content, 0);
-  } catch (e) {
-    return { ...base, error: friendlyError(content, String((e as Error)?.message ?? e)) };
+  } catch {
+    // The same words the message under the code uses, so the two never disagree.
+    return { ...base, error: (explainMini(content) ?? badNumber(content))?.text ?? 'This pattern is not finished.' };
   }
 
   // Content coordinates are quoted coordinates minus the opening quote.
@@ -406,18 +408,6 @@ export function analyze(content: string, cycle = 0): Xray {
   const grid = [...new Set(top.flatMap((b) => [b.from, b.to]).map((x) => +x.toFixed(6)))].sort((a, b) => a - b);
 
   return { ...base, boxes, rows, events, tokens, notes: explain(ast, content, text, (el: Ast) => { const r = innerRange(el, srcOf(el.location_)); return content.slice(r[0], r[1]); }), grid, period };
-}
-
-function friendlyError(content: string, message: string): string {
-  const pairs: [string, string][] = [['[', ']'], ['<', '>'], ['{', '}'], ['(', ')']];
-  for (const [open, close] of pairs) {
-    const opens = content.split(open).length - 1;
-    const closes = content.split(close).length - 1;
-    if (opens > closes) return `a ${open} isn't closed yet. Add a ${close}.`;
-    if (closes > opens) return `there's a ${close} without a matching ${open}.`;
-  }
-  const at = message.match(/but "(.+?)" found/);
-  return at ? `Strudel didn't expect "${at[1]}" there.` : message.replace(/^\[mini\] /, '').slice(0, 120);
 }
 
 /** Plain-language notes, one per mini-notation feature used, each with its first example. */

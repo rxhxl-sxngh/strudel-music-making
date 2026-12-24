@@ -1,0 +1,106 @@
+/* Notes about mistakes: a wavy line under the place and a note below its line. */
+
+.cm-editor .mk-spot {
+  text-decoration: underline wavy var(--mk) 1.5px;
+  text-decoration-skip-ink: none;
+  text-underline-offset: 4px;
+}
+
+.mk-stops {
+  --mk: var(--ui-error);
+}
+
+.mk-warns {
+  --mk: var(--ui-warm);
+}
+
+.mk-box {
+  padding: 4px 0 8px 6px;
+}
+
+.mk-note {
+  position: sticky;
+  left: 6px;
+  display: flow-root;
+  width: fit-content;
+  max-width: min(560px, var(--mk-width, 100%));
+  padding: 8px 10px 9px 12px;
+  border: 1px solid color-mix(in srgb, var(--mk) 35%, transparent);
+  border-left: 3px solid var(--mk);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--mk) 9%, var(--ui-panel));
+  color: var(--ui-text);
+  font: 13px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  white-space: normal;
+  cursor: default;
+}
+
+.mk-note p {
+  margin: 0;
+}
+
+.mk-note code,
+.xray-detail.error code {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.09);
+  font: 12px ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+
+.mk-fixes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.mk-note .mk-fix {
+  padding: 4px 10px;
+  border: 1px solid color-mix(in srgb, var(--mk) 55%, transparent);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ui-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mk-note .mk-fix:hover {
+  background: color-mix(in srgb, var(--mk) 22%, transparent);
+}
+
+.mk-note .mk-close {
+  float: right;
+  margin: -4px -6px 0 8px;
+  padding: 4px 8px;
+  border: none;
+  background: none;
+  color: var(--ui-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.mk-note .mk-close:hover {
+  color: var(--ui-text);
+}
+
+@media (pointer: coarse) {
+  .mk-note .mk-fix {
+    min-height: 40px;
+  }
+  .mk-note .mk-close {
+    min-width: 40px;
+    min-height: 40px;
+    margin-top: -8px;
+  }
+}
+
+/* Sentences now, not parser output. */
+.statusbar .status.error {
+  font-family: inherit;
+}
+
+.status.has-note {
+  cursor: pointer;
+}

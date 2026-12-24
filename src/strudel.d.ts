@@ -5,6 +5,7 @@ declare module '@strudel/core' {
   export function evalScope(...modules: unknown[]): Promise<unknown>;
   export function evaluate(code: string, transpiler?: unknown): Promise<{ pattern: any }>;
   export const Pattern: any;
+  export function reify(value: unknown): any;
 }
 
 declare module '@strudel/codemirror' {

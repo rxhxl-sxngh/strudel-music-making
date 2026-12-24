@@ -43,6 +43,20 @@ The code and the visuals come first; everything else opens when you want it.
 - Drag the line between code and visuals, or the top edge of an open tool. The arrow keys work too, and a
   double-click resets. All of this is remembered.
 
+### When something is wrong
+
+Run code with a mistake in it and a note appears under the line, in plain words, with a wavy line
+under the exact place and a button that fixes it when the fix is clear. That covers code that can't
+run (a bracket that is never closed, `s(bd)` without quotes, `.volume(.5)`) and code that runs but
+isn't what you hear: a misspelt sound or drum machine, lines without `$:`, two layers with one
+name, `note("0 2 4")` far below hearing, chords without `.voicing()`, a scale or chord that
+doesn't exist, `setcpm(120)` where 120 BPM was meant.
+
+Notes only come after Play or Update, never while you type. They go when you work on the place they
+mark, and **✕** hides one for the rest of the visit. Until broken code is repaired, the version
+before it keeps playing. The words and checks live in `src/mistakes`, and
+`src/mistakes/mistakes.test.ts` lists every mistake it knows with its message and its fix.
+
 ### What did my edit change?
 
 Change something while it plays and press Ctrl+Enter. For the next loop the stage shows the
