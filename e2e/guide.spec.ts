@@ -24,11 +24,11 @@ async function atLastQuest(app: App) {
       if (sessionStorage.getItem('test:quest')) return;
       sessionStorage.setItem('test:quest', '1');
       localStorage.setItem('smm:quests', JSON.stringify({ active: true, index, done: [], stash: '// waiting\n$: s("bd")', questCode: code }));
-      localStorage.setItem('smm:tab', 'quests');
     },
     [code, LAST] as const,
   );
   await app.open({ song: code });
+  await app.openTab('quests');
 }
 
 test('the last quest leads into a song of your own', async ({ app, page }) => {
